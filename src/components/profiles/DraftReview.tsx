@@ -4,6 +4,7 @@ import { num } from "../../lib/format";
 import { joinArgs, rowsFrom, type KvRow } from "./AdvancedEditor";
 import { Button, Modal, Notice, TableWrap } from "../ui";
 import "./drafts.css";
+import { msg, t } from "../../lib/i18n";
 
 /** A page-local snapshot. Keep incomplete rows and unparsed text exactly as the user left them. */
 export interface Draft {
@@ -20,15 +21,15 @@ export function fromProfile(profile: Profile): Draft {
 
 type Field = keyof Profile;
 const LABELS: Record<Field, string> = {
-  name: "Name", engine: "Engine", model: "Model", context: "Context", parallel: "Parallel", gpu_layers: "GPU layers",
-  kv_cache: "KV cache", kv_cache_v: "Value cache", flash_attention: "Flash attention", thinking: "Thinking", port: "Port",
-  own_server: "Own server", cpu_moe: "MoE experts on CPU", experts: "Experts per token", batch: "Batch", ubatch: "Physical batch",
-  threads: "Threads", threads_batch: "Batch threads", fit_target: "Fit target", mlock: "Lock in RAM", no_mmap: "No mmap",
-  tensor_split: "Tensor split", main_gpu: "Main GPU", mmproj: "Vision projector", draft_model: "Draft model",
-  draft_max: "Draft max", draft_min: "Draft min", spec_type: "Speculative type", moe_cache_mib: "MoE expert cache",
-  cache_ram_mib: "Prompt cache RAM", temperature: "Temperature", top_k: "Top K", top_p: "Top P", min_p: "Min P",
-  repeat_penalty: "Repeat penalty", extra: "Extra flags", args: "Raw arguments", env: "Environment variables",
-  allow_loader_env: "Allow PATH and library variables",
+  name: "Name", engine: msg("Engine"), model: msg("Model"), context: msg("Context"), parallel: msg("Parallel"), gpu_layers: msg("GPU layers"),
+  kv_cache: msg("KV cache"), kv_cache_v: msg("Value cache"), flash_attention: msg("Flash attention"), thinking: msg("Thinking"), port: msg("Port"),
+  own_server: msg("Own server"), cpu_moe: msg("MoE experts on CPU"), experts: msg("Experts per token"), batch: msg("Batch"), ubatch: msg("Physical batch"),
+  threads: msg("Threads"), threads_batch: msg("Batch threads"), fit_target: msg("Fit target"), mlock: msg("Lock in RAM"), no_mmap: msg("No mmap"),
+  tensor_split: msg("Tensor split"), main_gpu: msg("Main GPU"), mmproj: msg("Vision projector"), draft_model: msg("Draft model"),
+  draft_max: msg("Draft max"), draft_min: msg("Draft min"), spec_type: msg("Speculative type"), moe_cache_mib: msg("MoE expert cache"),
+  cache_ram_mib: msg("Prompt cache RAM"), temperature: msg("Temperature"), top_k: msg("Top K"), top_p: msg("Top P"), min_p: msg("Min P"),
+  repeat_penalty: msg("Repeat penalty"), extra: msg("Extra flags"), args: msg("Raw arguments"), env: msg("Environment variables"),
+  allow_loader_env: msg("Allow PATH and library variables"),
 };
 
 // Copy only typed performance and request settings. Do not transfer local files, bind ports,
@@ -54,15 +55,15 @@ export function changedFields(a: Draft, b: Draft) {
 
 function display(draft: Draft, key: Field) {
   const v = value(draft, key);
-  if (key === "args") return draft.argsText ? "Set (hidden)" : "None";
+  if (key === "args") return draft.argsText ? t("Set (hidden)") : t("None");
   if (key === "env" || key === "extra") {
     const n = key === "env" ? draft.envRows.length : draft.extraRows.length;
-    return n ? `${n} ${n === 1 ? "row" : "rows"} (hidden)` : "None";
+    return n ? n === 1 ? t("{n} row (hidden)", { n }) : t("{n} rows (hidden)", { n }) : t("None");
   }
   if (key === "engine") return ENGINE_NAMES[draft.profile.engine] ?? draft.profile.engine;
-  if (key === "kv_cache_v" && v == null) return "Same as key";
-  if (v === null || v === "") return key === "model" || key === "name" ? "Empty" : "Default";
-  if (typeof v === "boolean") return v ? "On" : "Off";
+  if (key === "kv_cache_v" && v == null) return t("Same as key");
+  if (v === null || v === "") return key === "model" || key === "name" ? t("Empty") : t("Default");
+  if (typeof v === "boolean") return v ? t("On") : t("Off");
   if (typeof v === "number" && Number.isInteger(v)) return num(v);
   return String(v);
 }
@@ -84,7 +85,7 @@ function withFields(target: Draft, source: Draft, fields: Field[]): Draft {
 
 function contextSummary(p: Profile) {
   const tokens = totalContext(p);
-  return `${tokens == null ? "Auto context" : num(tokens) + " total tokens"} · ${p.parallel === "auto" ? "Auto slots" : num(p.parallel) + (p.parallel === 1 ? " slot" : " slots")} · thinking ${p.thinking}`;
+  return `${tokens == null ? t("Auto context") : t("{tokens} total tokens", { tokens: num(tokens) })} · ${p.parallel === "auto" ? t("Auto slots") : num(p.parallel) + (p.parallel === 1 ? ` ${t("slot")}` : ` ${t("slots")}`)} · ${t("thinking {thinking}", { thinking: t(p.thinking) })}`;
 }
 
 function Comparison({ profiles, draft, original, onApply, onClose }: {
@@ -99,40 +100,41 @@ function Comparison({ profiles, draft, original, onApply, onClose }: {
   const source = fromProfile(chosen);
   const fields = changedFields(draft, source);
   return (
-    <Modal title="Compare settings" onClose={onClose} width={780} className="profile-differences"
+    <Modal title={t("Compare settings")} onClose={onClose} width={780} className="profile-differences"
       footer={<>
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{t("Cancel")}</Button>
         {sameEngine && (
           <Button variant="primary" disabled={!selected.length} onClick={() => onApply(withFields(draft, source, selected.filter((k) => TRANSFERABLE.has(k))))}>
-            Apply {selected.length} {selected.length === 1 ? "setting" : "settings"}
+            {selected.length === 1 ? t("Apply {n} setting", { n: selected.length }) : t("Apply {n} settings", { n: selected.length })}
           </Button>
         )}
       </>}>
       <div className="stack">
-        <label>Source profile
+        <label>
+          {t("Source profile")}
           <select value={name} onChange={(e) => { setName(e.target.value); setSelected([]); }}>
             {sources.map((p) => <option key={p.name} value={p.name}>{p.name} · {ENGINE_NAMES[p.engine]}</option>)}
           </select>
         </label>
         <div className="small">
-          <p><strong>Draft</strong> · {contextSummary(draft.profile)}</p>
-          <p><strong>Source</strong> · {contextSummary(chosen)}</p>
+          <p><strong>{t("Draft")}</strong> · {contextSummary(draft.profile)}</p>
+          <p><strong>{t("Source")}</strong> · {contextSummary(chosen)}</p>
         </div>
-        {draft.profile.thinking !== chosen.thinking && <Notice tone="warn">Thinking differs. Use the same thinking setting for an engine comparison.</Notice>}
+        {draft.profile.thinking !== chosen.thinking && <Notice tone="warn">{t("Thinking differs. Use the same thinking setting for an engine comparison.")}</Notice>}
         {sameEngine ? (
-          <p className="small muted">Choose settings to copy into the draft. Identity, ports, model files, raw arguments, extra flags and environment stay with each profile. Nothing is saved or started.</p>
-        ) : <Notice>Different engines have different options. This comparison is read-only.</Notice>}
+          <p className="small muted">{t("Choose settings to copy into the draft. Identity, ports, model files, raw arguments, extra flags and environment stay with each profile. Nothing is saved or started.")}</p>
+        ) : <Notice>{t("Different engines have different options. This comparison is read-only.")}</Notice>}
         <TableWrap maxHeight={410}>
-          <table aria-label="Different settings">
-            <thead><tr><th>Setting</th><th>Draft</th><th>Source</th>{sameEngine && <th>Use</th>}</tr></thead>
+          <table aria-label={t("Different settings")}>
+            <thead><tr><th>{t("Setting")}</th><th>{t("Draft")}</th><th>{t("Source")}</th>{sameEngine && <th>{t("Use")}</th>}</tr></thead>
             <tbody>
               {fields.map((key) => (
                 <tr key={key}>
-                  <th scope="row">{LABELS[key]}</th>
+                  <th scope="row">{t(LABELS[key])}</th>
                   <td>{display(draft, key)}</td>
                   <td>{display(source, key)}</td>
                   {sameEngine && <td>{TRANSFERABLE.has(key) && (
-                    <input type="checkbox" aria-label={`Use ${LABELS[key]}`} checked={selected.includes(key)}
+                    <input type="checkbox" aria-label={t("Use {labels}", { labels: t(LABELS[key]) })} checked={selected.includes(key)}
                       onChange={(e) => setSelected(e.target.checked ? [...selected, key] : selected.filter((k) => k !== key))} />
                   )}</td>}
                 </tr>
@@ -161,21 +163,21 @@ export function HeldDrafts({ drafts, onResume, onDismiss }: {
 }) {
   if (!drafts.length) return null;
   return (
-    <section className="profile-held stack" aria-label="Unsaved drafts">
-      <h2>Unsaved drafts</h2>
-      <p className="small muted">Kept in memory until you leave Profiles.</p>
+    <section className="profile-held stack" aria-label={t("Unsaved drafts")}>
+      <h2>{t("Unsaved drafts")}</h2>
+      <p className="small muted">{t("Kept in memory until you leave Profiles.")}</p>
       {drafts.map((held) => {
         const p = held.draft.profile;
-        const label = p.name || "Untitled";
+        const label = p.name || t("Untitled");
         return (
           <div key={held.id} className="row">
             <div className="truncate">
               <strong>{label}</strong>
               <div className="small muted">{ENGINE_NAMES[p.engine]} · {contextSummary(p)}</div>
             </div>
-            <Button size="sm" aria-label={`Resume ${label}`} onClick={() => onResume(held)}>Resume</Button>
-            <Button size="sm" variant="ghost" icon="x" aria-label={`Discard ${label}`} onClick={() => {
-              if (window.confirm(`Discard the unsaved draft “${label}”? Saved profiles will stay unchanged.`)) onDismiss(held);
+            <Button size="sm" aria-label={t("Resume {label}", { label })} onClick={() => onResume(held)}>{t("Resume")}</Button>
+            <Button size="sm" variant="ghost" icon="x" aria-label={t("Discard {label}", { label })} onClick={() => {
+              if (window.confirm(t("Discard the unsaved draft “{label}”? Saved profiles will stay unchanged.", { label }))) onDismiss(held);
             }} />
           </div>
         );
@@ -202,32 +204,32 @@ export function DraftReview({ profiles, draft, baseline, original, previous, app
   return (
     <div className="profile-differences">
       <div className="row">
-        {canCompare && <Button size="sm" onClick={() => setComparing(true)}>Compare settings</Button>}
+        {canCompare && <Button size="sm" onClick={() => setComparing(true)}>{t("Compare settings")}</Button>}
         {previous && restored && (
-          <Button size="sm" onClick={() => apply(restored, previous.label === "Redo" ? "Undo" : "Redo")}>{previous.label}</Button>
+          <Button size="sm" onClick={() => apply(restored, previous.label === "Redo" ? t("Undo") : t("Redo"))}>{previous.label}</Button>
         )}
-        {fields.length > 0 && <Button size="sm" variant="ghost" onClick={() => apply(baseline, "Undo revert")}>Revert draft</Button>}
+        {fields.length > 0 && <Button size="sm" variant="ghost" onClick={() => apply(baseline, t("Undo revert"))}>{t("Revert draft")}</Button>}
       </div>
       {spelling && (
         <Notice tone="warn">
-          <p>Changing capitalization alone could replace “{spelling.name}”. Keep its spelling or pick a distinct name.</p>
-          <Button size="sm" onClick={() => apply({ ...draft, profile: { ...draft.profile, name: spelling.name } }, "Undo spelling")}>Keep saved spelling</Button>
+          <p>{t("Changing capitalization alone could replace “{name}”. Keep its spelling or pick a distinct name.", { name: spelling.name })}</p>
+          <Button size="sm" onClick={() => apply({ ...draft, profile: { ...draft.profile, name: spelling.name } }, t("Undo spelling"))}>{t("Keep saved spelling")}</Button>
         </Notice>
       )}
-      {clash && <Notice tone="warn">Another saved profile already uses this name. Pick a different name to keep both.</Notice>}
+      {clash && <Notice tone="warn">{t("Another saved profile already uses this name. Pick a different name to keep both.")}</Notice>}
       {!!fields.length && (
         <details>
-          <summary>{fields.length} unsaved {fields.length === 1 ? "change" : "changes"}</summary>
+          <summary>{fields.length === 1 ? t("{n} unsaved change", { n: fields.length }) : t("{n} unsaved changes", { n: fields.length })}</summary>
           <TableWrap maxHeight={290}>
-            <table aria-label="Unsaved settings">
-              <thead><tr><th>Setting</th><th>{original ? "Saved" : "Initial"}</th><th>Draft</th><th>Action</th></tr></thead>
+            <table aria-label={t("Unsaved settings")}>
+              <thead><tr><th>{t("Setting")}</th><th>{original ? t("Saved") : t("Initial")}</th><th>{t("Draft")}</th><th>{t("Action")}</th></tr></thead>
               <tbody>{fields.map((key) => (
                 <tr key={key}>
-                  <th scope="row">{LABELS[key]}</th>
+                  <th scope="row">{t(LABELS[key])}</th>
                   <td>{display(baseline, key)}</td>
                   <td>{display(draft, key)}</td>
-                  <td><Button size="sm" variant="ghost" aria-label={`Restore ${LABELS[key]}`}
-                    onClick={() => apply(withFields(draft, baseline, [key]), "Undo restore")}>Restore</Button></td>
+                  <td><Button size="sm" variant="ghost" aria-label={t("Restore {labels}", { labels: t(LABELS[key]) })}
+                    onClick={() => apply(withFields(draft, baseline, [key]), t("Undo restore"))}>{t("Restore")}</Button></td>
                 </tr>
               ))}</tbody>
             </table>
@@ -236,7 +238,7 @@ export function DraftReview({ profiles, draft, baseline, original, previous, app
       )}
       {comparing && canCompare && (
         <Comparison draft={draft} profiles={profiles} original={original} onClose={() => setComparing(false)}
-          onApply={(next) => { setComparing(false); apply(next, "Undo transfer"); }} />
+          onApply={(next) => { setComparing(false); apply(next, t("Undo transfer")); }} />
       )}
     </div>
   );

@@ -1,3 +1,4 @@
+import { fromData } from "../lib/fromData";
 import { tokensText } from "../components/bench/context";
 import { useEffect, useState } from "react";
 import type { PageId } from "../App";
@@ -17,15 +18,16 @@ import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { presenceTone } from "../components/engines/presence";
 import { Badge, Button, Card, Chip, EmptyState, Notice, PageHeader, Section, SkeletonCards, TableWrap, type Tone } from "../components/ui";
+import { msg, t } from "../lib/i18n";
 
 /** Dashboard cards the user can hide. */
 const CARDS = [
-  { id: "engines", label: "Engines" },
-  { id: "loaded", label: "Loaded models" },
-  { id: "reviews", label: "Saved run review" },
-  { id: "profiles", label: "Profile file checks" },
-  { id: "versions", label: "Engine versions" },
-  { id: "library", label: "Model library" },
+  { id: "engines", label: msg("Engines") },
+  { id: "loaded", label: msg("Loaded models") },
+  { id: "reviews", label: msg("Saved run review") },
+  { id: "profiles", label: msg("Profile file checks") },
+  { id: "versions", label: msg("Engine versions") },
+  { id: "library", label: msg("Model library") },
 ] as const;
 type CardId = (typeof CARDS)[number]["id"];
 const HIDDEN_KEY = "anvil.dashboard.hidden";
@@ -53,17 +55,17 @@ interface VersionRow { kind: string; name: string; installed: string | null; lat
 
 function versionRows(updates: UpdateCheck[]): VersionRow[] {
   return updates.map((u) => ({
-    kind: u.kind, name: ENGINE_NAMES[u.kind] ?? "Engine", installed: u.installed, latest: u.latest, releaseUrl: u.release_url, source: u.source,
+    kind: u.kind, name: ENGINE_NAMES[u.kind] ?? t("Engine"), installed: u.installed, latest: u.latest, releaseUrl: u.release_url, source: u.source,
     state: u.state === "update_available" && u.held ? "held" : u.state === "update_available" ? "update_available" : u.state === "up_to_date" ? "up_to_date" : u.state === "not_installed" ? "not_installed" : "unknown",
   }));
 }
 
 const VERSION_BADGE: Record<VersionRow["state"], [Tone, string]> = {
-  update_available: ["warn", "Update available"],
-  held: ["neutral", "Older version in use, newer one kept"],
-  up_to_date: ["ok", "Up to date"],
-  not_installed: ["neutral", "Not installed"],
-  unknown: ["neutral", "Installed, latest unknown"],
+  update_available: ["warn", msg("Update available")],
+  held: ["neutral", msg("Older version in use, newer one kept")],
+  up_to_date: ["ok", msg("Up to date")],
+  not_installed: ["neutral", msg("Not installed")],
+  unknown: ["neutral", msg("Installed, latest unknown")],
 };
 
 /** An engine card: from presence when the backend has it, else from detection. Both come from
@@ -84,8 +86,8 @@ export interface EngineCardData {
 function fromPresence(p: EnginePresence): EngineCardData {
   return {
     key: p.base_url ?? `app:${p.kind}`, kind: p.kind, name: ENGINE_NAMES[p.kind], baseUrl: p.base_url, label: p.label, tone: presenceTone(p),
-    detail: p.app === "background" ? "The app is running in the background." : p.app === "headless" ? "Running as a service." :
-      p.app === "window_open" ? "The app window is open." : null,
+    detail: p.app === "background" ? t("The app is running in the background.") : p.app === "headless" ? t("Running as a service.") :
+      p.app === "window_open" ? t("The app window is open.") : null,
     locked: p.server === "locked", models: p.loaded, up: p.server !== "off",
   };
 }
@@ -95,7 +97,7 @@ function fromDetected(d: EngineStatus): EngineCardData {
   const locked = d.running && !d.models.length && /key|token|401|auth/i.test(d.note ?? "");
   return {
     key: d.base_url, kind: d.kind, name: ENGINE_NAMES[d.kind], baseUrl: d.base_url,
-    label: !d.running ? "Stopped" : locked ? "Needs an API key" : loaded.length ? "Model loaded" : "Server on, no model",
+    label: !d.running ? t("Stopped") : locked ? t("Needs an API key") : loaded.length ? t("Model loaded") : t("Server on, no model"),
     tone: !d.running ? "neutral" : loaded.length ? "ok" : "warn",
     detail: null, locked, models: loaded.map((m) => ({ id: m.id, context_length: m.context_length })), up: d.running,
   };
@@ -137,7 +139,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
 
   async function stopProfile(server: EngineStatus, owner: StartedEngine) {
     if (unavailable || stopping || privateView || !owner.launch_id || (owner.pid ?? 0) <= 0) return;
-    if (!window.confirm("Stop " + owner.profile + " at " + cleanServer(server.base_url) + "? Active requests may be interrupted.")) return;
+    if (!window.confirm(t("Stop {profile} at {base_url}? Active requests may be interrupted.", { profile: owner.profile, base_url: cleanServer(server.base_url) }))) return;
     setStopping(true);
     setActionError(null);
     try {
@@ -145,7 +147,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
       // can disappear, move to another port or be assigned to another process.
       const found = activeRun(server, await api.enginesStarted(), engines.runs);
       if (!found || found.profile !== owner.profile || found.pid !== owner.pid || found.launch_id !== owner.launch_id) {
-        setActionError("The running profile changed. Review the current server before stopping it.");
+        setActionError(t("The running profile changed. Review the current server before stopping it."));
         return;
       }
       const outcome = await api.engineStopConfirmed(owner.profile, owner.launch_id);
@@ -184,38 +186,38 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
   const idle = cards.filter((c) => c.up && !c.locked && c.models.length === 0);
   const lockedOnly = !idle.length && cards.some((c) => c.locked);
   const snapshots = [
-    { label: "History", data: local.history, show: shown("reviews") || shown("loaded") },
-    { label: "Library", data: local.files, show: shown("library") || shown("profiles") },
-    { label: "Profiles", data: local.profiles, show: shown("profiles") || shown("engines") || shown("library") },
+    { label: t("History"), data: local.history, show: shown("reviews") || shown("loaded") },
+    { label: t("Library"), data: local.files, show: shown("library") || shown("profiles") },
+    { label: t("Profiles"), data: local.profiles, show: shown("profiles") || shown("engines") || shown("library") },
   ].filter((s) => s.show);
   const engineTime = engines.updatedAt && !engines.error ? new Date(engines.updatedAt).toLocaleTimeString() : null;
-  const address = (base: string | null, index: number) => privateView ? "Server " + (index + 1) : cleanServer(base);
-  const model = (id: string, index: number, i: number) => privateView ? "Model " + (index + 1) + "." + (i + 1) : modelText(id);
+  const address = (base: string | null, index: number) => privateView ? t("Server {index}", { index: index + 1 }) : cleanServer(base);
+  const model = (id: string, index: number, i: number) => privateView ? t("Model {index}.{i}", { index: index + 1, i: i + 1 }) : modelText(id);
 
   return (
     <div className="page">
       <PageHeader
-        title="Dashboard"
-        description={showGuidance ? "Engines refresh every 10 seconds. Refresh to rescan local files, profiles, saved results and available releases." : undefined}
+        title={t("Dashboard")}
+        description={showGuidance ? t("Engines refresh every 10 seconds. Refresh to rescan local files, profiles, saved results and available releases.") : undefined}
         actions={
           <>
             <Button variant="ghost" aria-pressed={privateView} onClick={togglePrivacy}>
-              {privateView ? "Show private details" : "Hide private details"}
+              {privateView ? t("Show private details") : t("Hide private details")}
             </Button>
             <Button icon="settings" variant="ghost" aria-expanded={customizing} onClick={() => setCustomizing((c) => !c)}>
-              Customize
+              {t("Customize")}
             </Button>
             <Button icon="refresh" loading={refreshing} onClick={() => { refresh(); local.reload(); void checkEngineUpdates(true); }}>
-              {refreshing ? "Refreshing" : "Refresh"}
+              {refreshing ? t("Refreshing") : t("Refresh")}
             </Button>
           </>
         }
       />
 
       {customizing && (
-        <Card as="section" aria-label="Choose dashboard cards">
+        <Card as="section" aria-label={t("Choose dashboard cards")}>
           <div className="stack" style={{ gap: 8 }}>
-            <p className="small muted">Pick the cards to show. The choice is kept on this computer.</p>
+            <p className="small muted">{t("Pick the cards to show. The choice is kept on this computer.")}</p>
             <div className="dash-customize">
               {CARDS.map((c) => (
                 <label key={c.id}>
@@ -228,45 +230,44 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
       )}
 
       {privateView && (
-        <Notice>Private details are hidden on Dashboard only. Other pages and the status bar may show identifiers. Reveal details here to stop a server.</Notice>
+        <Notice>{t("Private details are hidden on Dashboard only. Other pages and the status bar may show identifiers. Reveal details here to stop a server.")}</Notice>
       )}
       {!!snapshots.length && (
-        <div className="dash-context small muted" aria-label="Last checks">
-          {(shown("engines") || shown("loaded")) && engineTime && <span>Engines {engineTime}</span>}
+        <div className="dash-context small muted" aria-label={t("Last checks")}>
+          {(shown("engines") || shown("loaded")) && engineTime && <span>{t("Engines {engineTime}", { engineTime })}</span>}
           {snapshots.map(({ label, data }) => (
-            <span key={label}>{label} {data.loading ? "checking" : data.failed ? "unavailable" : data.updated}</span>
+            <span key={label}>{label} {data.loading ? t("checking") : data.failed ? t("unavailable") : data.updated}</span>
           ))}
         </div>
       )}
       {snapshots.filter(({ data }) => data.failed).map(({ label, data }) => (
         <Notice key={label} tone="warn">
-          {label} could not be read. {data.updated && "Showing the earlier reading from " + data.updated + ". "}
-          <Button size="sm" loading={data.loading} onClick={data.retry}>Retry {label.toLowerCase()}</Button>
+          {data.updated ? `${t("{label} could not be read. Showing the earlier reading from {updated}.", { label, updated: data.updated })} ` : `${t("{label} could not be read.", { label })} `}
+          <Button size="sm" loading={data.loading} onClick={data.retry}>{t("Retry {label}", { label: label.toLowerCase() })}</Button>
         </Notice>
       ))}
       {detectError && <Notice tone="error">
-        {privateView ? "Engine check or action failed." : detectError}
-        {engines.error && " Current server status is unavailable. Any earlier readings may be out of date."}
+        {engines.error ? t("{detectError} Current server status is unavailable. Any earlier readings may be out of date.", { detectError: privateView ? t("Engine check or action failed.") : detectError }) : privateView ? t("Engine check or action failed.") : detectError}
       </Notice>}
-      {versionError && <Notice tone="error">{privateView ? "Release check failed." : versionError} Earlier versions may be out of date.</Notice>}
+      {versionError && <Notice tone="error">{t("{versionError} Earlier versions may be out of date.", { versionError: privateView ? t("Release check failed.") : versionError })}</Notice>}
 
       {shown("engines") && (
         <Section
-          title="Engines"
-          hint={cards.length ? `${upCount} of ${cards.length} up` : undefined}
-          actions={onNavigate && <Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => go("engines", "engine-status")}>Engine status</Button>}
+          title={t("Engines")}
+          hint={cards.length ? t("{upCount} of {n} up", { upCount, n: cards.length }) : undefined}
+          actions={onNavigate && <Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => go("engines", "engine-status")}>{t("Engine status")}</Button>}
         >
           {!loaded ? (
-            <SkeletonCards count={3} label="Checking engines" />
+            <SkeletonCards count={3} label={t("Checking engines")} />
           ) : engines.error && !cards.length ? null : cards.length === 0 ? (
             <EmptyState
               icon="engine"
-              title="No engines detected"
-              action={onNavigate && <Button icon="engine" onClick={() => go("engines", "engine-packages")}>Open Engines</Button>}
+              title={t("No engines detected")}
+              action={onNavigate && <Button icon="engine" onClick={() => go("engines", "engine-packages")}>{t("Open Engines")}</Button>}
             >
-              Nothing answers on the usual ports and no engine app is open.{" "}
-              <ForNewcomers>Install an engine from the Engines page, then press Launch on its card. Servers you started elsewhere show up here by themselves.{" "}</ForNewcomers>
-              For a server on an unusual port, add its address in Settings.
+              {t("Nothing answers on the usual ports and no engine app is open.")}{" "}
+              <ForNewcomers>{t("Install an engine from the Engines page, then press Launch on its card. Servers you started elsewhere show up here by themselves.")}{" "}</ForNewcomers>
+              {t("For a server on an unusual port, add its address in Settings.")}
             </EmptyState>
           ) : (
             <div className="grid-cards">
@@ -275,7 +276,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                 const server = c.up ? liveServer(c.kind, c.baseUrl, engines.detected) : null;
                 const startedFor = server && activeRun(server, engines.started, engines.runs);
                 const profile = startedFor && local.profiles.ready && local.profiles.rows?.find((p) => p.name === startedFor.profile && p.engine === c.kind);
-                const label = c.locked ? "Needs an API key" : privateView ? (!c.up ? "Stopped" : c.models.length ? "Model loaded" : "Server on, no model") : c.label;
+                const label = c.locked ? t("Needs an API key") : privateView ? (!c.up ? t("Stopped") : c.models.length ? t("Model loaded") : t("Server on, no model")) : fromData(c.label);
                 const meta = engineMeta(c.kind);
                 // Before the first server answer the app-only card has no address.
                 // Use a unique placeholder only for display, never to identify a process.
@@ -287,7 +288,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                   <Card
                     as="article"
                     key={c.key + index}
-                    aria-label={`${c.name} dashboard`}
+                    aria-label={t("{name} dashboard", { name: c.name })}
                     className="package dash-card"
                     onClick={(e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest("button, a")) go("engines", "engine-status"); }}
                   >
@@ -296,10 +297,10 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                       <div className="titles">
                         <h3>{c.name}</h3>
                         <div className="row" style={{ marginTop: 6, gap: 6 }}>
-                          {starting ? <Badge tone="warn" dot>Starting</Badge> : <Badge tone={c.tone} dot>{label}</Badge>}
+                          {starting ? <Badge tone="warn" dot>{t("Starting")}</Badge> : <Badge tone={c.tone} dot>{label}</Badge>}
                           {!privateView && vInfo?.installed && <Chip>{fmtVersion(vInfo.installed)}</Chip>}
                           {!privateView && vInfo?.state === "update_available" && vInfo.latest && (
-                            <Badge tone="warn" title={`Latest is ${fmtVersion(vInfo.latest)}`}>Update to {fmtVersion(vInfo.latest)}</Badge>
+                            <Badge tone="warn" title={t("Latest is {latest}", { latest: fmtVersion(vInfo.latest) })}>{t("Update to {latest}", { latest: fmtVersion(vInfo.latest) })}</Badge>
                           )}
                         </div>
                       </div>
@@ -310,47 +311,47 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                       {!starting && c.detail && <p className="presence-detail small">{c.detail}</p>}
                       {c.up ? (
                         <dl className="dl">
-                          <dt>Endpoint</dt>
+                          <dt>{t("Endpoint")}</dt>
                           <dd className="mono">{address(c.baseUrl, index)}</dd>
                           {c.models.map((m, i) => (
                             <div key={i} style={{ display: "contents" }}>
-                              <dt>Model</dt>
-                              <dd className="truncate" title={model(m.id, index, i)}>{model(m.id, index, i)}{m.context_length ? <span className="small subtle num"> · {tokensText(m.context_length)} ctx</span> : null}</dd>
+                              <dt>{t("Model")}</dt>
+                              <dd className="truncate" title={model(m.id, index, i)}>{model(m.id, index, i)}{m.context_length ? <span className="small subtle num">{" · "}{t("{context_length} ctx", { context_length: tokensText(m.context_length) })}</span> : null}</dd>
                             </div>
                           ))}
                           {c.models.length === 0 && (
                             <>
-                              <dt>Model</dt>
-                              <dd className="muted">{c.locked ? "Unknown" : "None loaded"}</dd>
+                              <dt>{t("Model")}</dt>
+                              <dd className="muted">{c.locked ? t("Unknown") : t("None loaded")}</dd>
                             </>
                           )}
                           {startedFor && (
                             <>
-                              <dt>Anvil run</dt>
-                              <dd>{privateView ? "Managed" : runName(startedFor.profile)}</dd>
+                              <dt>{t("Anvil run")}</dt>
+                              <dd>{privateView ? t("Managed") : runName(startedFor.profile)}</dd>
                             </>
                           )}
-                          <dt>Health</dt>
-                          <dd><span className="small muted">{engines.error ? "Last seen answering" : "Answering"}</span></dd>
+                          <dt>{t("Health")}</dt>
+                          <dd><span className="small muted">{engines.error ? t("Last seen answering") : t("Answering")}</span></dd>
                         </dl>
                       ) : (
-                        <p className="muted small">Not answering on its usual port.</p>
+                        <p className="muted small">{t("Not answering on its usual port.")}</p>
                       )}
                     </div>
 
                     <div className="package-foot">
-                      {profile && open && <Button size="sm" onClick={() => open("profiles", selectProfileIntent(profile.name))}>Saved profile</Button>}
+                      {profile && open && <Button size="sm" onClick={() => open("profiles", selectProfileIntent(profile.name))}>{t("Saved profile")}</Button>}
                       {!privateView && startedFor?.launch_id && (startedFor.pid ?? 0) > 0 && server && !starting && (
                         <Button variant="danger" size="sm" icon="stop" disabled={unavailable || stopping} onClick={() => void stopProfile(server, startedFor)}>
-                          Stop {c.name}
+                          {t("Stop {name}", { name: c.name })}
                         </Button>
                       )}
                       {onNavigate && (
                         <Button size="sm" iconEnd="chevronRight" onClick={() => go("engines", c.up && !c.locked && c.models.length === 0 ? "engine-packages" : "engine-status")}>
-                          {c.up && !c.locked && c.models.length === 0 ? "Load a model" : "Go to Engines"}
+                          {c.up && !c.locked && c.models.length === 0 ? t("Load a model") : t("Go to Engines")}
                         </Button>
                       )}
-                      {c.up && !startedFor && <span className="small subtle">No confirmed Anvil run</span>}
+                      {c.up && !startedFor && <span className="small subtle">{t("No confirmed Anvil run")}</span>}
                     </div>
                   </Card>
                 );
@@ -362,24 +363,22 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
 
       {shown("loaded") && loaded && (!engines.error || !!loadedModels.length) && (
         <Section
-          title="Loaded models"
-          hint={loadedModels.length ? `${loadedModels.length} in memory` : undefined}
-          actions={onNavigate && <Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => go("engines", "engine-running")}>Open in Engines</Button>}
+          title={t("Loaded models")}
+          hint={loadedModels.length ? t("{n} in memory", { n: loadedModels.length }) : undefined}
+          actions={onNavigate && <Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => go("engines", "engine-running")}>{t("Open in Engines")}</Button>}
         >
           {!loadedModels.length && lockedOnly ? (
-            <EmptyState icon="engine" title="Model status unknown" compact action={onNavigate && <Button size="sm" onClick={() => go("engines", "engine-status")}>Check access</Button>}>
-              The server needs a key before it can list models.
+            <EmptyState icon="engine" title={t("Model status unknown")} compact action={onNavigate && <Button size="sm" onClick={() => go("engines", "engine-status")}>{t("Check access")}</Button>}>
+              {t("The server needs a key before it can list models.")}
             </EmptyState>
           ) : loadedModels.length === 0 ? (
-            <EmptyState icon="models" title="No model is loaded" compact action={onNavigate && <Button size="sm" icon="models" onClick={() => go("engines", "engine-packages")}>Load a model</Button>}>
-              {idle.length > 0
-                ? `${idle.map((c) => c.name).join(" and ")} ${idle.length === 1 ? "answers" : "answer"} with nothing in memory, so chat and benchmarks have nothing to talk to. Open Models on the engine's card and press Load, or use Run on the Models page.`
-                : "Start an engine and load a model. The Models menu on its card lists available downloads."}
+            <EmptyState icon="models" title={t("No model is loaded")} compact action={onNavigate && <Button size="sm" icon="models" onClick={() => go("engines", "engine-packages")}>{t("Load a model")}</Button>}>
+              {idle.length > 0 ? idle.length === 1 ? t("{idle} answers with nothing in memory, so chat and benchmarks have nothing to talk to. Open Models on the engine's card and press Load, or use Run on the Models page.", { idle: idle.map((c) => c.name).join(" and ") }) : t("{idle} answer with nothing in memory, so chat and benchmarks have nothing to talk to. Open Models on the engine's card and press Load, or use Run on the Models page.", { idle: idle.map((c) => c.name).join(" and ") }) : t("Start an engine and load a model. The Models menu on its card lists available downloads.")}
             </EmptyState>
           ) : (
-            <Card as="article" aria-label="Loaded model history">
+            <Card as="article" aria-label={t("Loaded model history")}>
               <div className="stack">
-                <p className="small muted">Matches use engine, local port and public model ID. A matching name cannot confirm the weights or settings.</p>
+                <p className="small muted">{t("Matches use engine, local port and public model ID. A matching name cannot confirm the weights or settings.")}</p>
                 {loadedModels.map((m, index) => {
                   const server = !engines.error && currentTarget(m.kind, m.baseUrl, m.id, engines.detected);
                   return (
@@ -387,7 +386,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                       <div className="dash-context">
                         <EngineIcon {...engineMeta(m.kind)} size={22} name={m.engine} />
                         <Chip accent>{model(m.id, m.index, m.i)}</Chip>
-                        <span className="small subtle">{m.engine} · {address(m.baseUrl, m.index)}{m.context_length ? " · " + tokensText(m.context_length) + " ctx" : ""}</span>
+                        <span className="small subtle">{m.engine}{" · "}{address(m.baseUrl, m.index)}{m.context_length ? ` · ${t("{context_length} ctx", { context_length: tokensText(m.context_length) })}` : ""}</span>
                       </div>
                       <Coverage server={server || null} id={m.id} ambiguous={!!server && ambiguousPort(server, engines.detected)} history={local.history} hidden={privateView} open={open} unavailable={unavailable} />
                     </div>
@@ -404,25 +403,25 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
 
       {shown("versions") && (
         <Section
-          title="Engine versions"
-          actions={onNavigate && <Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => go("engines", "engine-versions")}>Versions and updates</Button>}
+          title={t("Engine versions")}
+          actions={onNavigate && <Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => go("engines", "engine-versions")}>{t("Versions and updates")}</Button>}
         >
           {!versionsLoaded ? (
-            <SkeletonCards count={1} lines={3} label="Checking versions" />
+            <SkeletonCards count={1} lines={3} label={t("Checking versions")} />
           ) : rows.length === 0 ? (
-            <EmptyState icon="download" title="No version information yet" compact action={onNavigate && <Button size="sm" onClick={() => go("engines", "engine-versions")}>Open Engines</Button>}>
-              Anvil could not read installed or latest versions (offline, or GitHub rate limit). Press Refresh, or check on the Engines page.
+            <EmptyState icon="download" title={t("No version information yet")} compact action={onNavigate && <Button size="sm" onClick={() => go("engines", "engine-versions")}>{t("Open Engines")}</Button>}>
+              {t("Anvil could not read installed or latest versions (offline, or GitHub rate limit). Press Refresh, or check on the Engines page.")}
             </EmptyState>
           ) : (
             <TableWrap>
               <table>
                 <thead>
                   <tr>
-                    <th>Engine</th>
-                    <th>Installed</th>
-                    <th>Latest</th>
-                    <th>Status</th>
-                    <th><span className="sr-only">Actions</span></th>
+                    <th>{t("Engine")}</th>
+                    <th>{t("Installed")}</th>
+                    <th>{t("Latest")}</th>
+                    <th>{t("Status")}</th>
+                    <th><span className="sr-only">{t("Actions")}</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -431,19 +430,19 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                     return (
                       <tr key={v.kind}>
                         <td className="cell-main">{v.name}</td>
-                        <td className="mono">{privateView ? "Hidden" : v.installed ?? "none"}</td>
-                        <td className="mono" title={privateView ? undefined : v.source ?? undefined}>{privateView ? "Hidden" : v.latest ?? "none"}</td>
-                        <td><Badge tone={checking || versionError ? "neutral" : tone} dot>{checking ? "Checking" : versionError ? "Earlier reading" : text}</Badge></td>
+                        <td className="mono">{privateView ? t("Hidden") : v.installed ?? t("none")}</td>
+                        <td className="mono" title={privateView ? undefined : v.source ?? undefined}>{privateView ? t("Hidden") : v.latest ?? t("none")}</td>
+                        <td><Badge tone={checking || versionError ? "neutral" : tone} dot>{checking ? t("Checking") : versionError ? t("Earlier reading") : t(text)}</Badge></td>
                         <td className="actions">
                           <div className="row" style={{ gap: 12, justifyContent: "flex-end" }}>
                             {onNavigate && !checking && !versionError && v.state === "not_installed" && (
-                              <Button size="sm" icon="download" onClick={() => go("engines", "engine-packages")} aria-label={`Install ${v.name}`}>Install</Button>
+                              <Button size="sm" icon="download" onClick={() => go("engines", "engine-packages")} aria-label={t("Install {name}", { name: v.name })}>{t("Install")}</Button>
                             )}
                             {onNavigate && !checking && !versionError && v.state === "update_available" && (
-                              <Button size="sm" icon="download" onClick={() => go("engines", "engine-versions")} aria-label={`Update ${v.name}`}>Update</Button>
+                              <Button size="sm" icon="download" onClick={() => go("engines", "engine-versions")} aria-label={t("Update {name}", { name: v.name })}>{t("Update")}</Button>
                             )}
                             {!privateView && !checking && !versionError && (v.state === "update_available" || v.state === "unknown") && (
-                              <a href={v.releaseUrl} target="_blank" rel="noreferrer">Release page</a>
+                              <a href={v.releaseUrl} target="_blank" rel="noreferrer">{t("Release page")}</a>
                             )}
                           </div>
                         </td>
@@ -458,8 +457,8 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
       )}
 
       {hidden.length === CARDS.length && (
-        <EmptyState icon="dashboard" title="Every card is hidden" action={<Button onClick={() => { setHidden([]); writeHidden([]); }}>Show all cards</Button>}>
-          Use Customize to choose which cards appear here.
+        <EmptyState icon="dashboard" title={t("Every card is hidden")} action={<Button onClick={() => { setHidden([]); writeHidden([]); }}>{t("Show all cards")}</Button>}>
+          {t("Use Customize to choose which cards appear here.")}
         </EmptyState>
       )}
     </div>

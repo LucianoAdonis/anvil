@@ -1,5 +1,6 @@
 import type { CommunityRow } from "../../lib/community";
 import { TableWrap } from "../ui";
+import { t } from "../../lib/i18n";
 
 const number = (n: number, digits = 2) => (Number.isFinite(n) ? n.toFixed(digits) : "n/a");
 
@@ -11,14 +12,20 @@ export default function SharedEvidence({ row }: { row: CommunityRow }) {
       {quality && (
         <div>
           <p>
-            {quality.version} · {quality.questions} questions · {number(quality.mean_latency_s)} s per answer · {quality.errors} errors
+            {quality.version}
+            {" · "}
+            {t("{questions} questions", { questions: quality.questions })}
+            {" · "}
+            {t("{mean_latency_s} s per answer", { mean_latency_s: number(quality.mean_latency_s) })}
+            {" · "}
+            {t("{errors} errors", { errors: quality.errors })}
           </p>
           <TableWrap>
-            <table aria-label="Quality by category">
+            <table aria-label={t("Quality by category")}>
               <thead>
                 <tr>
-                  <th>Category</th>
-                  <th>Correct</th>
+                  <th>{t("Category")}</th>
+                  <th>{t("Correct")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -38,21 +45,25 @@ export default function SharedEvidence({ row }: { row: CommunityRow }) {
       {agents && (
         <div>
           <p>
-            {agents.turns} turns per agent · {agents.system_tokens} system tokens · Times in seconds
+            {t("{turns} turns per agent", { turns: agents.turns })}
+            {" · "}
+            {t("{system_tokens} system tokens", { system_tokens: agents.system_tokens })}
+            {" · "}
+            {t("Times in seconds")}
           </p>
           <TableWrap>
-            <table aria-label="Agent performance by count">
+            <table aria-label={t("Agent performance by count")}>
               <thead>
                 <tr>
-                  <th>Agents</th>
-                  <th>Total tok/s</th>
-                  <th>Turn p50</th>
-                  <th>Turn p95</th>
-                  <th>Finish</th>
-                  <th>Fairness</th>
-                  <th>Cache reuse</th>
-                  <th>Errors</th>
-                  <th>Timeouts</th>
+                  <th>{t("Agents")}</th>
+                  <th>{t("Total tok/s")}</th>
+                  <th>{t("Turn p50")}</th>
+                  <th>{t("Turn p95")}</th>
+                  <th>{t("Finish")}</th>
+                  <th>{t("Fairness")}</th>
+                  <th>{t("Cache reuse")}</th>
+                  <th>{t("Errors")}</th>
+                  <th>{t("Timeouts")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -64,7 +75,7 @@ export default function SharedEvidence({ row }: { row: CommunityRow }) {
                     <td>{number(l.latency_p95_s)}</td>
                     <td>{number(l.wall_s)}</td>
                     <td>{number(l.fairness)}</td>
-                    <td>{l.cache_reuse_pct == null ? "Unknown" : number(l.cache_reuse_pct, 1) + "%"}</td>
+                    <td>{l.cache_reuse_pct == null ? t("Unknown") : `${number(l.cache_reuse_pct, 1)}%`}</td>
                     <td>{l.errors}</td>
                     <td>{l.timeouts}</td>
                   </tr>
@@ -76,17 +87,17 @@ export default function SharedEvidence({ row }: { row: CommunityRow }) {
       )}
       {!!scenarios?.length && (
         <TableWrap>
-          <table aria-label="Requests by scenario">
+          <table aria-label={t("Requests by scenario")}>
             <thead>
               <tr>
-                <th>Scenario</th>
-                <th>Parallel</th>
-                <th>Samples</th>
-                <th>Prompt tokens</th>
-                <th>Output cap</th>
-                <th>First token (s)</th>
-                <th>Decode tok/s</th>
-                <th>Issues</th>
+                <th>{t("Scenario")}</th>
+                <th>{t("Parallel")}</th>
+                <th>{t("Samples")}</th>
+                <th>{t("Prompt tokens")}</th>
+                <th>{t("Output cap")}</th>
+                <th>{t("First token (s)")}</th>
+                <th>{t("Decode tok/s")}</th>
+                <th>{t("Issues")}</th>
               </tr>
             </thead>
             <tbody>
@@ -100,8 +111,9 @@ export default function SharedEvidence({ row }: { row: CommunityRow }) {
                   <td>{s.n ? number(s.ttft_s) : "n/a"}</td>
                   <td>{s.n ? number(s.decode_tps, 1) : "n/a"}</td>
                   <td>
-                    {s.errors} {s.errors === 1 ? "error" : "errors"} ·{" "}
-                    {s.ended_early == null ? "Early endings unknown" : s.ended_early + " early"}
+                    {s.errors === 1 ? t("{errors} error", { errors: s.errors }) : t("{errors} errors", { errors: s.errors })}
+                    {" ·"}{" "}
+                    {s.ended_early == null ? t("Early endings unknown") : t("{ended_early} early", { ended_early: s.ended_early })}
                   </td>
                 </tr>
               ))}

@@ -1,4 +1,5 @@
 import type { HardwareInfo } from "./api";
+import { t } from "./i18n";
 
 // How Home names the machine in one line, and memory sizes as people quote them: RAM and VRAM in
 // GiB, the one unit the app uses for files, VRAM and RAM (a 128 GiB kit reads "128 GiB", never
@@ -53,7 +54,7 @@ export function gibFromMb(mb: number): string {
 export function rigParts(hw: HardwareInfo): string[] {
   const gpus = [...new Set(hw.gpus.filter((g) => g.vendor !== "none").map((g) => shortGpu(g.name)))];
   const cpu = shortCpu(hw.cpu_brand);
-  const memory = `${gib(hw.ram_total_bytes)} GiB ${hw.gpus.some((g) => g.vendor === "apple") ? "unified" : "RAM"}`;
+  const memory = hw.gpus.some((g) => g.vendor === "apple") ? t("{ram_total_bytes} GiB unified", { ram_total_bytes: gib(hw.ram_total_bytes) }) : `${gib(hw.ram_total_bytes)} GiB RAM`;
   const parts = [gpus.join(" + "), gpus.includes(cpu) ? "" : cpu, memory, osLine(hw.os, hw.os_version)];
   return parts.filter(Boolean);
 }

@@ -1,3 +1,4 @@
+import { FromData, fromData } from "../lib/fromData";
 import { tokensText } from "../components/bench/context";
 import { useEffect, useRef, useState } from "react";
 import { CheckEnvironment } from "../components/integrations/CheckEnvironment";
@@ -19,6 +20,7 @@ import { Badge, Button, Card, CardHeader, Chip, Icon, Modal, Notice, PageHeader,
 import { engineProfilesIntent, useGoTo } from "../lib/nav";
 import { ForNewcomers, useExperience } from "../lib/experience";
 import IntegrationIcon from "../components/IntegrationIcon";
+import { t } from "../lib/i18n";
 
 function IntegrationView({
   integration, endpoint, showTitle = true,
@@ -38,9 +40,9 @@ function IntegrationView({
       {integration.env.length > 0 && (
         <Card flush>
           <div className="code-head" style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderBottom: "1px solid var(--line)" }}>
-            <h3 className="card-title-sm" style={{ margin: 0 }}>Environment</h3>
+            <h3 className="card-title-sm" style={{ margin: 0 }}>{t("Environment")}</h3>
             <span className="spacer" />
-            <CopyButton text={envText} label="Copy all" />
+            <CopyButton text={envText} label={t("Copy all")} />
           </div>
           <table>
             <tbody>
@@ -65,15 +67,15 @@ function IntegrationView({
       ))}
       {integration.run && (
         <p className="row">
-          <span className="small muted">Try it:</span> <code className="mono">{integration.run}</code>
+          <span className="small muted">{t("Try it:")}</span> <code className="mono">{integration.run}</code>
         </p>
       )}
       {integration.notes.length > 0 && (
         <Notice tone="warn">
-          <strong>Notes and caveats</strong>
+          <strong>{t("Notes and caveats")}</strong>
           <ul style={{ marginTop: 4 }}>
             {integration.notes.map((n, i) => (
-              <li key={i}>{n}</li>
+              <li key={i}><FromData text={n} /></li>
             ))}
           </ul>
         </Notice>
@@ -89,15 +91,13 @@ function TolerantTemplate() {
   const [template, setTemplate] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="card section" aria-label="Tolerant template">
-      <CardHeader title="Tolerant template" icon={<span className="stat-icon"><Icon name="file" size={15} /></span>} />
+    <div className="card section" aria-label={t("Tolerant template")}>
+      <CardHeader title={t("Tolerant template")} icon={<span className="stat-icon"><Icon name="file" size={15} /></span>} />
       <p className="small muted">
-        Qwen chat templates stop Claude Code with "System message must be at the beginning". Anvil can make a copy of a
-        model's template that merges every system message into the first one. Paste it into the model's Prompt Template
-        setting in LM Studio, or pass it to llama-server with --chat-template-file.
+        {t("Qwen chat templates stop Claude Code with \"System message must be at the beginning\". Anvil can make a copy of a model's template that merges every system message into the first one. Paste it into the model's Prompt Template setting in LM Studio, or pass it to llama-server with --chat-template-file.")}
       </p>
       <div className="row" style={{ marginTop: 12, flexWrap: "nowrap" }}>
-        <input aria-label="GGUF path" placeholder="C:/models/Qwen3.6.gguf" value={path} onChange={(e) => {
+        <input aria-label={t("GGUF path")} placeholder="C:/models/Qwen3.6.gguf" value={path} onChange={(e) => {
           request.current++;
           setReading(false);
           setTemplate(null);
@@ -120,7 +120,7 @@ function TolerantTemplate() {
             } finally { if (request.current === id) setReading(false); }
           }}
         >
-          Make tolerant template
+          {t("Make tolerant template")}
         </Button>
       </div>
       {error && <div style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></div>}
@@ -146,15 +146,15 @@ function Guides() {
 
   if (!view?.guides.length && !error) return null;
   return (
-    <Section title="Guides" hint="For apps Anvil does not configure itself">
+    <Section title={t("Guides")} hint={t("For apps Anvil does not configure itself")}>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="guide-list">
         {(view?.guides ?? []).map((g) => (
-          <details key={g.id} aria-label={g.title}>
-            <summary>{g.title}</summary>
+          <details key={g.id} aria-label={fromData(g.title)}>
+            <summary>{fromData(g.title)}</summary>
             <ol className="small" style={{ margin: "8px 0 0", paddingLeft: 18, display: "grid", gap: 4 }}>
               {g.steps.map((st, i) => (
-                <li key={i}>{st}</li>
+                <li key={i}><FromData text={st} /></li>
               ))}
             </ol>
             {g.id === "strata" && (
@@ -170,7 +170,7 @@ function Guides() {
                         .catch((e) => setError(errorText(e)))
                     }
                   >
-                    List Strata presets
+                    {t("List Strata presets")}
                   </Button>
                 </div>
                 {strata && (
@@ -178,23 +178,23 @@ function Guides() {
                     <table>
                       <thead>
                         <tr>
-                          <th>Preset</th>
-                          <th>Model</th>
-                          <th>Context</th>
-                          <th>Use</th>
-                          <th className="num">Writing tok/s</th>
+                          <th>{t("Preset")}</th>
+                          <th>{t("Model")}</th>
+                          <th>{t("Context")}</th>
+                          <th>{t("Use")}</th>
+                          <th className="num">{t("Writing tok/s")}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {strata.map((x) => (
                           <tr key={x.name}>
                             <td className="mono">
-                              {x.name} {x.active && <Badge tone="ok">active</Badge>}
+                              {x.name} {x.active && <Badge tone="ok">{t("active")}</Badge>}
                             </td>
-                            <td>{x.model ?? "none"}</td>
-                            <td className="num">{x.context ?? "none"}</td>
-                            <td>{x.use_case ?? "none"}</td>
-                            <td className="num">{x.decode_tok_s ?? "none"}</td>
+                            <td>{x.model ?? t("none")}</td>
+                            <td className="num">{x.context ?? t("none")}</td>
+                            <td>{x.use_case ?? t("none")}</td>
+                            <td className="num">{x.decode_tok_s ?? t("none")}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -243,10 +243,10 @@ export default function Integrations() {
     let live = true;
     api.integrationRender(tool, endpoint).then(setup => {
       if (!live) return;
-      if (setup.tool !== tool) setResponse({ endpoint, tool, error: "The settings belong to another tool. Try again." });
+      if (setup.tool !== tool) setResponse({ endpoint, tool, error: t("The settings belong to another tool. Try again.") });
       else setResponse({ endpoint, tool, setup });
     }, e => {
-      if (live) setResponse({ endpoint, tool, error: endpoint.api_key ? "Could not generate settings with this key. Check the key and try again." : errorText(e) });
+      if (live) setResponse({ endpoint, tool, error: endpoint.api_key ? t("Could not generate settings with this key. Check the key and try again.") : errorText(e) });
     });
     return () => { live = false; };
   }, [tool, endpoint, ready, retry]);
@@ -268,7 +268,7 @@ export default function Integrations() {
       const result = await api.integrationStrata(id, { ...endpoint, api_key: null });
       if (request !== extraRequest.current) return;
       if (result?.tool === id) setStrata(result);
-      else setStrataError("Strata has no setup for this tool.");
+      else setStrataError(t("Strata has no setup for this tool."));
     } catch (e) {
       if (request === extraRequest.current) setStrataError(errorText(e));
     } finally { if (request === extraRequest.current) setStrataBusy(false); }
@@ -276,67 +276,66 @@ export default function Integrations() {
 
   const current = response?.tool === tool && response?.endpoint === endpoint ? response : null;
   const integration = current?.setup;
-  const info = tools.find((t) => t.id === tool);
+  const info = tools.find((item) => item.id === tool);
 
   return (
     <ReceiptContext.Provider value={entry => setReceipts(list => [entry, ...list])}>
     <div className="page">
       <PageHeader
-        title="Integrations"
-        description={showGuidance ? "Point Claude Code, editors and scripts at a local model." : undefined}
+        title={t("Integrations")}
+        description={showGuidance ? t("Point Claude Code, editors and scripts at a local model.") : undefined}
       />
       {error && <Notice tone="error">{error}</Notice>}
 
       <EndpointPanel selection={selection} />
       <SaveHistory receipts={receipts} />
 
-      <Section title="Tools" hint="Pick one; its settings open in a window to copy or save">
-        <div className="tool-tiles" role="group" aria-label="Tools">
-          {tools.map((t) => (
+      <Section title={t("Tools")} hint={t("Pick one; its settings open in a window to copy or save")}>
+        <div className="tool-tiles" role="group" aria-label={t("Tools")}>
+          {tools.map((item) => (
             <button
-              key={t.id}
+              key={item.id}
               type="button"
               className="card interactive tile-button"
-              aria-pressed={tool === t.id}
-              aria-label={t.name}
+              aria-pressed={tool === item.id}
+              aria-label={item.name}
               onClick={() => {
-                setTool(t.id);
+                setTool(item.id);
                 setOpen(ready);
               }}
             >
               <div className="row" style={{ flexWrap: "nowrap", width: "100%" }}>
-                <span aria-hidden="true" style={{ display: "inline-flex" }}><IntegrationIcon id={t.id} name={t.name} monogram={t.monogram} color={t.color} size={34} /></span>
-                <strong style={{ flex: 1 }}>{t.name}</strong>
-                <Badge tone={t.protocol === "anthropic" ? "accent" : "neutral"}>{t.protocol === "anthropic" ? "Anthropic API" : "OpenAI API"}</Badge>
+                <span aria-hidden="true" style={{ display: "inline-flex" }}><IntegrationIcon id={item.id} name={item.name} monogram={item.monogram} color={item.color} size={34} /></span>
+                <strong style={{ flex: 1 }}>{item.name}</strong>
+                <Badge tone={item.protocol === "anthropic" ? "accent" : "neutral"}>{item.protocol === "anthropic" ? t("Anthropic API") : t("OpenAI API")}</Badge>
               </div>
-              <p className="small muted">{t.tagline}</p>
+              <p className="small muted">{fromData(item.tagline)}</p>
             </button>
           ))}
         </div>
       </Section>
 
-      {tool && !selection.complete && <div className="section"><Notice>Pick an engine address and a model to see the settings.</Notice></div>}
+      {tool && !selection.complete && <div className="section"><Notice>{t("Pick an engine address and a model to see the settings.")}</Notice></div>}
       {tool && ready && !open && info && (
         <div className="section">
           <Notice>
             <span className="row" style={{ gap: 8 }}>
-              {info.name} settings for {model}.
-              <Button size="sm" icon="file" onClick={() => setOpen(true)}>Show {info.name} settings</Button>
+              {t("{name} settings for {model}.", { name: info.name, model })}
+              <Button size="sm" icon="file" onClick={() => setOpen(true)}>{t("Show {name} settings", { name: info.name })}</Button>
             </span>
           </Notice>
         </div>
       )}
 
       <ForNewcomers>
-      <Section title="Ready-made profiles" hint="Built-in defaults are on the Profiles page">
+      <Section title={t("Ready-made profiles")} hint={t("Built-in defaults are on the Profiles page")}>
         <Card>
           <div className="row" style={{ gap: 12 }}>
             <span className="small muted" style={{ flex: "1 1 260px" }}>
-              Max quality, agents in parallel, coding agent, fast chat, long documents, batch JSON and low memory, per engine, with
-              the exact command and the VRAM each needs. Apply one, then come back here to point a tool at it.
+              {t("Max quality, agents in parallel, coding agent, fast chat, long documents, batch JSON and low memory, per engine, with the exact command and the VRAM each needs. Apply one, then come back here to point a tool at it.")}
             </span>
             <Button icon="profiles" onClick={() => goTo("profiles", engines.length > 0 ? engineProfilesIntent(engineKind) : undefined)}>
-              Open built-in defaults
+              {t("Open built-in defaults")}
             </Button>
           </div>
         </Card>
@@ -348,32 +347,30 @@ export default function Integrations() {
       {open && tool && ready && (
         <Modal
           className="modal-wide"
-          title={
-            info ? (
+          title={info ? (
               <span className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
                 <span aria-hidden="true" style={{ display: "inline-flex" }}><IntegrationIcon id={info.id} name={info.name} monogram={info.monogram} color={info.color} size={28} /></span>
                 {integration?.title ?? info.name}
               </span>
-            ) : (integration?.title ?? "Settings")
-          }
+            ) : (integration?.title ?? t("Settings"))}
           onClose={close}
         >
           <div className="stack">
             {error && <Notice tone="error">{error}</Notice>}
-            <div className="endpoint-summary small" aria-label="Endpoint in use">
+            <div className="endpoint-summary small" aria-label={t("Endpoint in use")}>
               <Chip>{ENGINE_NAMES[engineKind]}</Chip>
               <Chip>{endpoint.base_url}</Chip>
               <Chip>{model}</Chip>
-              <Chip>{tokensText(endpoint.context ?? 0)} ctx</Chip>
-              <Chip>thinking {thinking}</Chip>
+              <Chip>{t("{context} ctx", { context: tokensText(endpoint.context ?? 0) })}</Chip>
+              <Chip>{t("thinking {thinking}", { thinking })}</Chip>
               <span className="spacer" />
-              <button type="button" className="link-button small" onClick={close}>Change</button>
+              <button type="button" className="link-button small" onClick={close}>{t("Change")}</button>
             </div>
-            {endpoint.api_key && <Notice tone="warn">These settings may contain your API key in plain text. Check the destination before copying or saving.</Notice>}
+            {endpoint.api_key && <Notice tone="warn">{t("These settings may contain your API key in plain text. Check the destination before copying or saving.")}</Notice>}
             {info?.protocol === "anthropic" && !target?.anthropic_supported && <Notice tone="warn">
-              This engine has no confirmed Anthropic endpoint. Check support for /v1/messages, or use an OpenAI client.
+              {t("This engine has no confirmed Anthropic endpoint. Check support for /v1/messages, or use an OpenAI client.")}
             </Notice>}
-            {current?.error ? <Notice tone="error">{current.error} <Button size="sm" onClick={() => setRetry(n => n + 1)}>Retry</Button></Notice> : !integration ? (
+            {current?.error ? <Notice tone="error">{current.error} <Button size="sm" onClick={() => setRetry(n => n + 1)}>{t("Retry")}</Button></Notice> : !integration ? (
               <Skeleton height={180} />
             ) : (
               <IntegrationView
@@ -385,13 +382,12 @@ export default function Integrations() {
 
             {integration && info && info.docs.length > 0 && (
               <p className="small muted" style={{ margin: 0 }}>
-                Format checked against:{" "}
+                {t("Format checked against:")}{" "}
                 {info.docs.map((d, i) => (
                   <span key={d}>
-                    {i > 0 && ", "}
-                    <a href={d} target="_blank" rel="noreferrer">
+                    {i > 0 ? null : <a href={d} target="_blank" rel="noreferrer">
                       {d}
-                    </a>
+                    </a>}
                   </span>
                 ))}
               </p>
@@ -404,9 +400,9 @@ export default function Integrations() {
                   loading={strataBusy}
                   onClick={() => void showStrata(info.id)}
                 >
-                  Show Strata's tested setup
+                  {t("Show Strata's tested setup")}
                 </Button>
-                <span className="small muted">Runs strata connect {info.strata_harness} (read-only).</span>
+                <span className="small muted">{t("Runs strata connect {strata_harness} (read-only).", { strata_harness: info.strata_harness })}</span>
               </div>
             )}
             {strataError && <Notice tone="error">{strataError}</Notice>}

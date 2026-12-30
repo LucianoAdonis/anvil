@@ -3,6 +3,7 @@ import { api, type AgentCapacity, type BenchResult, type CapacityLimits } from "
 import { dateTime, errorText } from "../../lib/format";
 import { Button, TableWrap } from "../ui";
 import "./capacity.css";
+import { msg, t } from "../../lib/i18n";
 
 interface Props {
   selected: BenchResult[];
@@ -12,17 +13,17 @@ interface Props {
 export default function CapacityGuide({ selected, onOpen }: Props) {
   if (!selected.some((r) => r.run_type === "multi-agent")) return null;
   if (selected.some((r) => r.run_type !== "multi-agent") || selected.length > 20) {
-    return <p className="small subtle">For an agent capacity check, select only multi-agent runs, up to 20.</p>;
+    return <p className="small subtle">{t("For an agent capacity check, select only multi-agent runs, up to 20.")}</p>;
   }
   // A late response belongs to the previous selection, never the new one.
   return <Planner key={JSON.stringify(selected.map((r) => r.id))} selected={selected} onOpen={onOpen} />;
 }
 
 const fields = [
-  ["p95_s", "Turn p95 under (s)"],
-  ["wall_s", "Max finish time (s)"],
-  ["fairness", "Max fairness ratio"],
-  ["min_tps", "Minimum total tok/s"],
+  ["p95_s", msg("Turn p95 under (s)")],
+  ["wall_s", msg("Max finish time (s)")],
+  ["fairness", msg("Max fairness ratio")],
+  ["min_tps", msg("Minimum total tok/s")],
 ] as const;
 
 function Planner({ selected, onOpen }: Props) {
@@ -61,7 +62,7 @@ function Planner({ selected, onOpen }: Props) {
         "anvil-agent-capacity.json",
         new Blob([JSON.stringify(result, null, 2)], { type: "application/json" }),
       );
-      if (path) setSaved("Evidence saved.");
+      if (path) setSaved(t("Evidence saved."));
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -70,14 +71,12 @@ function Planner({ selected, onOpen }: Props) {
   }
   return (
     <details className="capacity-guide">
-      <summary>How many coding agents?</summary>
+      <summary>{t("How many coding agents?")}</summary>
       <p className="small">
-        Check the highest tested count that met your limits on every run with no errors or timeouts. Select at least three valid runs with
-        the same model, machine, script and settings.
+        {t("Check the highest tested count that met your limits on every run with no errors or timeouts. Select at least three valid runs with the same model, machine, script and settings.")}
       </p>
       <p className="small subtle">
-        Turn p95 is the time by which 95% of successful turns finish. Fairness compares the slowest agent’s finish time with the fastest. A
-        ratio of 1 means they finished together.
+        {t("Turn p95 is the time by which 95% of successful turns finish. Fairness compares the slowest agent’s finish time with the fastest. A ratio of 1 means they finished together.")}
       </p>
       <form
         onSubmit={(e) => {
@@ -94,7 +93,7 @@ function Planner({ selected, onOpen }: Props) {
               min={key === "fairness" ? 1 : 0.000001}
               required={key === "p95_s"}
               disabled={busy}
-              placeholder="Optional"
+              placeholder={t("Optional")}
               value={form[key]}
               onChange={(e) => {
                 setForm({ ...form, [key]: e.target.value });
@@ -106,21 +105,21 @@ function Planner({ selected, onOpen }: Props) {
           </label>
         ))}
         <Button size="sm" type="submit" disabled={busy}>
-          Check limits
+          {t("Check limits")}
         </Button>
       </form>
       <div role="status" className="small">
-        {busy ? "Working…" : saved || `${ids.length} selected. Uses saved turns only.`}
+        {busy ? t("Working…") : saved || t("{n} selected. Uses saved turns only.", { n: ids.length })}
       </div>
       {error && <p role="alert">{error}</p>}
       {result && (
-        <section aria-label="Agent capacity" className="capacity-results">
+        <section aria-label={t("Agent capacity")} className="capacity-results">
           <strong role="status">
             {result.reasons.length
-              ? "Review only"
+              ? t("Review only")
               : result.highest == null
-                ? "No tested count met every limit"
-                : `${result.highest} ${result.highest === 1 ? "agent" : "agents"} met every limit`}
+                ? t("No tested count met every limit")
+                : result.highest === 1 ? t("{highest} agent met every limit", { highest: result.highest }) : t("{highest} agents met every limit", { highest: result.highest })}
           </strong>
           {result.reasons.map((reason) => (
             <div className="small" key={reason}>
@@ -128,54 +127,59 @@ function Planner({ selected, onOpen }: Props) {
             </div>
           ))}
           <div className="small subtle">
-            Thinking {result.thinking} · {result.slots ?? "unknown"} slots · {result.turns} turns per agent. Untested counts remain unknown.
+            {t("Thinking {thinking}", { thinking: t(result.thinking) })}
+            {" · "}
+            {t("{slots} slots", { slots: result.slots ?? t("unknown") })}
+            {" · "}
+            {t("{turns} turns per agent. Untested counts remain unknown.", { turns: result.turns })}
           </div>
           {result.levels.map((l) => {
-            const missed = l.trials.filter((t) => t.misses.length).length;
+            const missed = l.trials.filter((item) => item.misses.length).length;
             return (
               <details key={l.agents}>
                 <summary>
-                  {l.agents} {l.agents === 1 ? "agent" : "agents"} · {l.clears ? "met limits" : missed ? `${missed} missed` : "review only"}
+                  {l.agents === 1 ? t("{agents} agent", { agents: l.agents }) : t("{agents} agents", { agents: l.agents })}
+                  {" · "}
+                  {l.clears ? t("met limits") : missed ? t("{missed} missed", { missed }) : t("review only")}
                 </summary>
                 <TableWrap>
                   <table>
                     <thead>
                       <tr>
-                        <th>Saved run</th>
-                        <th>p95 (s)</th>
-                        <th>Finish (s)</th>
-                        <th>Fairness</th>
-                        <th>Total tok/s</th>
-                        <th>Issues</th>
+                        <th>{t("Saved run")}</th>
+                        <th>{t("p95 (s)")}</th>
+                        <th>{t("Finish (s)")}</th>
+                        <th>{t("Fairness")}</th>
+                        <th>{t("Total tok/s")}</th>
+                        <th>{t("Issues")}</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {l.trials.map((t) => {
-                        const run = selected[t.run - 1];
+                      {l.trials.map((item) => {
+                        const run = selected[item.run - 1];
                         return (
-                          <tr key={t.run}>
+                          <tr key={item.run}>
                             <td>
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                aria-label={`Open run ${t.run} at ${l.agents} agents`}
+                                aria-label={t("Open run {run} at {agents} agents", { run: item.run, agents: l.agents })}
                                 onClick={() => onOpen(run.id)}
                               >
-                                #{t.run} · {dateTime(run.created_at)}
+                                #{item.run} · {dateTime(run.created_at)}
                               </Button>
                             </td>
-                            <td>{t.p95_s?.toFixed(2) ?? "n/a"}</td>
-                            <td>{t.wall_s.toFixed(2)}</td>
-                            <td>{t.fairness?.toFixed(2) ?? "n/a"}</td>
+                            <td>{item.p95_s?.toFixed(2) ?? "n/a"}</td>
+                            <td>{item.wall_s.toFixed(2)}</td>
+                            <td>{item.fairness?.toFixed(2) ?? "n/a"}</td>
                             <td>
-                              {t.tps.toFixed(1)}
-                              {t.estimated_tps ? " (est.)" : ""}
+                              {item.estimated_tps ? t("{tps} (est.)", { tps: item.tps.toFixed(1) }) : item.tps.toFixed(1)}
                             </td>
                             <td>
-                              {t.misses.join(", ") || "None"}
-                              {(t.errors > 0 || t.timeouts > 0) && (
+                              {item.misses.join(", ") || t("None")}
+                              {(item.errors > 0 || item.timeouts > 0) && (
                                 <div>
-                                  {t.errors} errors, {t.timeouts} timeouts
+                                  {t("{errors} errors, {timeouts} timeouts", { errors: item.errors, timeouts: item.timeouts })}
                                 </div>
                               )}
                             </td>
@@ -190,9 +194,9 @@ function Planner({ selected, onOpen }: Props) {
           })}
           <div className="row">
             <Button size="sm" onClick={() => void save()} disabled={busy}>
-              Save evidence
+              {t("Save evidence")}
             </Button>
-            <span className="small subtle">JSON includes limits and measurements. Run numbers replace private names and IDs.</span>
+            <span className="small subtle">{t("JSON includes limits and measurements. Run numbers replace private names and IDs.")}</span>
           </div>
         </section>
       )}

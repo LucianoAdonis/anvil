@@ -4,6 +4,7 @@
 import type { ChatDefaults, ChatPreset, ChatPresetSettings, ChatSettings, ChatTools, Delivery, RichMessage, SuggestOptions } from "./api";
 import { normalPace } from "./chatPace";
 import { normalDelivery } from "./chatDelivery";
+import { msg, t } from "./i18n";
 
 export const NO_DEFAULTS: ChatDefaults = { pace: null, suggestions: false, suggest_send: false, new_chat_preset: null };
 
@@ -15,16 +16,16 @@ export const MAX_SUGGEST = 8;
 export const MAX_KEPT_SUGGESTIONS = 2 * MAX_SUGGEST;
 
 export const SUGGEST_LENGTHS: { value: SuggestOptions["length"]; label: string }[] = [
-  { value: "short", label: "Short phrases" },
-  { value: "sentence", label: "Full sentences" },
-  { value: "mixed", label: "Mixed" },
+  { value: "short", label: msg("Short phrases") },
+  { value: "sentence", label: msg("Full sentences") },
+  { value: "mixed", label: msg("Mixed") },
 ];
 
 export const SUGGEST_STYLES: { value: SuggestOptions["style"]; label: string; hint: string }[] = [
-  { value: "varied", label: "Varied", hint: "a follow-up question, going deeper, a change of direction" },
-  { value: "questions", label: "Questions", hint: "every one a question to ask" },
-  { value: "actions", label: "Requests and decisions", hint: "things to ask for or decide, not questions" },
-  { value: "in_character", label: "In character", hint: "your side of a story or roleplay: what you say or do next" },
+  { value: "varied", label: msg("Varied"), hint: msg("a follow-up question, going deeper, a change of direction") },
+  { value: "questions", label: msg("Questions"), hint: msg("every one a question to ask") },
+  { value: "actions", label: msg("Requests and decisions"), hint: msg("things to ask for or decide, not questions") },
+  { value: "in_character", label: msg("In character"), hint: msg("your side of a story or roleplay: what you say or do next") },
 ];
 
 /** Suggestion options from settings with every field in range. */
@@ -127,12 +128,12 @@ export function matchesPreset(settings: ChatSettings, preset: ChatPreset): boole
 export function presetSummary(p: ChatPresetSettings): string {
   const parts: string[] = [];
   if (p.thinking === "on") parts.push("thinking on");
-  if (p.temperature != null) parts.push(`temp ${p.temperature}`);
-  if (p.delivery?.mode === "whole") parts.push(p.delivery.split ? "whole messages by paragraph" : "whole messages after a delay");
-  else if (p.pace) parts.push(`${p.pace} tok/s pace`);
-  if (p.suggestions) parts.push(p.suggest_options ? `${p.suggest_options.count} suggested replies` : "suggested replies");
+  if (p.temperature != null) parts.push(t("temp {temperature}", { temperature: p.temperature }));
+  if (p.delivery?.mode === "whole") parts.push(p.delivery.split ? t("whole messages by paragraph") : t("whole messages after a delay"));
+  else if (p.pace) parts.push(t("{pace} tok/s pace", { pace: p.pace }));
+  if (p.suggestions) parts.push(p.suggest_options ? t("{count} suggested replies", { count: p.suggest_options.count }) : t("suggested replies"));
   if (p.tools) parts.push("tools");
-  if (p.context_hint) parts.push(`${Math.round(p.context_hint / 1024)}K context`);
+  if (p.context_hint) parts.push(t("{context_hint}K context", { context_hint: Math.round(p.context_hint / 1024) }));
   return parts.join(", ");
 }
 

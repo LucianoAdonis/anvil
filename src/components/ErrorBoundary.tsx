@@ -21,7 +21,7 @@ export function logUiError(what: string, e: unknown, extra?: string) {
 
 /** The text "Copy details" puts on the clipboard. Pure. */
 export function errorDetails(area: string, error: Error, componentStack?: string | null): string {
-  return ["Anvil: " + area + " hit an error", `${error.name}: ${error.message}`, error.stack ?? "", componentStack ? `Components:${componentStack}` : ""].filter(Boolean).join("\n");
+  return [t("Anvil: {area} hit an error", { area }), `${error.name}: ${error.message}`, error.stack ?? "", componentStack ? `Components:${componentStack}` : ""].filter(Boolean).join("\n");
 }
 
 interface Props {
@@ -70,7 +70,7 @@ export class ErrorBoundary extends Component<Props, State> {
             {!this.props.root && <Button size="sm" onClick={() => this.setState({ error: null, stack: null })}>{t("Try again")}</Button>}
             <Button size="sm" icon="refresh" onClick={() => window.location.reload()}>{t("Reload page")}</Button>
             <Button size="sm" variant="ghost" onClick={this.copy}>{copied ? t("Copied") : t("Copy details")}</Button>
-            <ReportProblemButton size="sm" variant="ghost" what={capitalize(this.props.area) + " hit an error. What I was doing:"} logs={errorDetails(this.props.area, error, this.state.stack)} />
+            <ReportProblemButton size="sm" variant="ghost" what={t("{area} hit an error. What I was doing:", { area: capitalize(this.props.area) })} logs={errorDetails(this.props.area, error, this.state.stack)} />
           </div>
         </div>
       </div>

@@ -8,6 +8,7 @@ import { defaultGpuLimitGb, raisedGpuLimitGb } from "./macGpu";
 import raw from "../../data/simulator.json";
 import { quantOf } from "./format";
 import type { BenchResult, EngineKind, HardwareInfo } from "./api";
+import { t } from "./i18n";
 
 export type MachineKind = "apple" | "gpu" | "multi_gpu" | "cpu" | "apu";
 export type Platform = "mac" | "pc" | "cpu" | "shared";
@@ -204,8 +205,8 @@ export function estimateDecode(m: SimMachine, model: SimModel, quant: string = m
   const streamed = lookup > 0 && room >= lookup ? lookup : 0;
   const fCpu = Math.min(1, (need - streamed - budget) / (gb - streamed));
   const bwGpu = m.anchor_tg * A;
-  const t = ((1 - fCpu) * eff) / bwGpu + (fCpu * act) / cpu_offload_gbs;
-  return { tps: 1 / t, status: "offload", cpuShare: fCpu, needGb: need };
+  const item = ((1 - fCpu) * eff) / bwGpu + (fCpu * act) / cpu_offload_gbs;
+  return { tps: 1 / item, status: "offload", cpuShare: fCpu, needGb: need };
 }
 
 /**
@@ -273,7 +274,7 @@ export function simCell(m: SimMachine, model: SimModel, quant: string, e: SimEng
   const est = estimateDecode(m, model, quant, data);
   const base = { engine: e.id, status: est.status, cpuShare: est.cpuShare };
   if (!engineApplies(e, m)) {
-    const why = e.platforms === "apple" ? "Apple Silicon only" : "NVIDIA GPUs on Linux only";
+    const why = e.platforms === "apple" ? t("Apple Silicon only") : t("NVIDIA GPUs on Linux only");
     return { ...base, state: "not_applicable", decode: null, prefill: null, note: why };
   }
   const factor = model.moe ? e.moe : e.dense;
@@ -282,11 +283,11 @@ export function simCell(m: SimMachine, model: SimModel, quant: string, e: SimEng
   const own = atDefault ? measuredFor(measuredId, model.id, e.id, data) : undefined;
   // An engine without a factor (vLLM on MoE) still shows its own measurement.
   if (!own && (factor == null || range == null)) {
-    return { ...base, state: "no_data", decode: null, prefill: null, note: `No ${e.label} data for mixture-of-experts models` };
+    return { ...base, state: "no_data", decode: null, prefill: null, note: t("No {label} data for mixture-of-experts models", { label: e.label }) };
   }
   const ref = atDefault && e.id !== "llamacpp" && range != null ? measuredFor(measuredId, model.id, "llamacpp", data) : undefined;
   if (est.tps == null && !own && !ref) {
-    return { ...base, state: "no_fit", decode: null, prefill: null, note: `Needs about ${Math.round(est.needGb)} GB with an 8K context` };
+    return { ...base, state: "no_fit", decode: null, prefill: null, note: t("Needs about {needGb} GB with an 8K context", { needGb: Math.round(est.needGb) }) };
   }
   const status: FitStatus = est.status === "no_fit" ? "fits" : est.status;
   const [elo, ehi] = data.method.estimate_range;
@@ -297,12 +298,12 @@ export function simCell(m: SimMachine, model: SimModel, quant: string, e: SimEng
   } else if (ref && range) {
     const mid = (ref.decode[0] + ref.decode[1]) / 2;
     decode = { low: mid * range[0], high: mid * range[1], kind: "estimate" };
-    note = `${e.label} factor applied to the measured llama.cpp speed`;
+    note = t("{label} factor applied to the measured llama.cpp speed", { label: e.label });
   } else {
     const v = est.tps as number;
     const [rlo, rhi] = range ?? [1, 1];
     decode = { low: v * elo * rlo, high: v * ehi * rhi, kind: "estimate" };
-    note = e.id === "llamacpp" ? "Estimated from this machine's scoreboard anchor" : `llama.cpp estimate times the ${e.label} factor`;
+    note = e.id === "llamacpp" ? t("Estimated from this machine's scoreboard anchor") : t("llama.cpp estimate times the {label} factor", { label: e.label });
   }
   const refPrefill = ref?.prefill ?? null;
   let prefill: SpeedValue | null = null;
@@ -362,7 +363,7 @@ export function matchThisPc(hw: HardwareInfo, data: SimData = SIM): ThisPc {
   const ram = hw.ram_total_bytes / GIB;
   const ramGb = Math.round(ram);
   const make = (base: SimMachine, label: string, reason: string, patch: Partial<SimMachine>): ThisPc => ({
-    machine: { ...base, ...patch, id: "this-pc", name: `This PC: ${label}` },
+    machine: { ...base, ...patch, id: "this-pc", name: t("This PC: {label}", { label }) },
     baseId: base.id,
     label,
     reason,
@@ -370,47 +371,47 @@ export function matchThisPc(hw: HardwareInfo, data: SimData = SIM): ThisPc {
   const apple = hw.gpus.some((g) => g.vendor === "apple") || /^apple m\d/i.test(hw.cpu_brand);
   if (apple) {
     const m = /m(\d+)(\s+(pro|max|ultra))?/i.exec(hw.cpu_brand);
-    if (!m) return { machine: null, baseId: null, label: hw.cpu_brand, reason: "This Mac's chip is not recognised." };
+    if (!m) return { machine: null, baseId: null, label: hw.cpu_brand, reason: t("This Mac's chip is not recognised.") };
     const chip = `M${m[1]}${m[3] ? ` ${m[3][0].toUpperCase()}${m[3].slice(1).toLowerCase()}` : ""}`;
     const same = data.machines.filter((x) => x.chip === chip);
-    if (same.length === 0) return { machine: null, baseId: null, label: chip, reason: `The ${chip} is not in the dataset yet.` };
+    if (same.length === 0) return { machine: null, baseId: null, label: chip, reason: t("The {chip} is not in the dataset yet.", { chip }) };
     const exact = same.filter((x) => x.mem_gb === ramGb);
     const pick = (exact.length ? exact : same).reduce((a, b) => {
       const da = Math.abs(a.mem_gb - ramGb);
       const db = Math.abs(b.mem_gb - ramGb);
       return db < da || (db === da && (b.gpu_cores ?? 0) > (a.gpu_cores ?? 0)) ? b : a;
     });
-    const cores = exact.length ? "" : " GPU core count is a guess.";
-    return make(pick, `${chip}, ${ramGb} GB`, `Matched to ${pick.name}.${cores}`, { mem_gb: ramGb, ram_gb: ramGb });
+    const cores = exact.length ? "" : ` ${t("GPU core count is a guess.")}`;
+    return make(pick, `${chip}, ${ramGb} GB`, t("Matched to {name}.{cores}", { name: pick.name, cores }), { mem_gb: ramGb, ram_gb: ramGb });
   }
   const cpu = hw.cpu_brand.toLowerCase();
   const names = hw.gpus.map((g) => g.name.toLowerCase());
   if (cpu.includes("ai max") || names.some((n) => n.includes("8060s") || n.includes("8050s"))) {
     const base = byId("strix-halo-128", data)!;
-    return make(base, `Strix Halo, ${ramGb} GB`, "Matched to Strix Halo; the GPU share is assumed to be three quarters of RAM.", { mem_gb: Math.round(ram * 0.75), ram_gb: ramGb });
+    return make(base, t("Strix Halo, {ramGb} GB", { ramGb }), t("Matched to Strix Halo; the GPU share is assumed to be three quarters of RAM."), { mem_gb: Math.round(ram * 0.75), ram_gb: ramGb });
   }
   const discrete = hw.gpus.filter((g) => g.vendor !== "apple" && g.vram_total_mb >= 4096).sort((a, b) => b.vram_total_mb - a.vram_total_mb);
   if (discrete.length === 0) {
     const base = byId("cpu-ddr5", data)!;
-    return make(base, `CPU only, ${ramGb} GB`, "No GPU with 4 GB or more: matched to a CPU-only machine with dual-channel DDR5.", { ram_gb: ramGb });
+    return make(base, t("CPU only, {ramGb} GB", { ramGb }), t("No GPU with 4 GB or more: matched to a CPU-only machine with dual-channel DDR5."), { ram_gb: ramGb });
   }
   const top = discrete[0];
   const name = top.name.toLowerCase();
   if (name.includes("gb10") || name.includes("dgx")) {
     const base = byId("dgx-spark", data)!;
-    return make(base, top.name, `Matched to ${base.name}.`, { ram_gb: ramGb });
+    return make(base, top.name, t("Matched to {name}.", { name: base.name }), { ram_gb: ramGb });
   }
   const hit = GPU_PATTERNS.find(([re]) => re.test(name));
-  if (!hit) return { machine: null, baseId: null, label: top.name, reason: `${top.name} is not in the dataset yet. A benchmark on this PC tells you more than any table.` };
+  if (!hit) return { machine: null, baseId: null, label: top.name, reason: t("{name} is not in the dataset yet. A benchmark on this PC tells you more than any table.", { name: top.name }) };
   const vram = top.vram_total_mb / 1024;
   const twin = discrete.filter((g) => GPU_PATTERNS.find(([re]) => re.test(g.name.toLowerCase()))?.[1] === hit[1]);
   if (hit[1] === "rtx-3090-24" && twin.length >= 2) {
     const base = byId("2x-rtx-3090", data)!;
-    return make(base, `2x ${top.name}`, `Matched to ${base.name}.`, { mem_gb: twin[0].vram_total_mb / 1024 + twin[1].vram_total_mb / 1024, ram_gb: ramGb });
+    return make(base, `2x ${top.name}`, t("Matched to {name}.", { name: base.name }), { mem_gb: twin[0].vram_total_mb / 1024 + twin[1].vram_total_mb / 1024, ram_gb: ramGb });
   }
   const base = byId(hit[1], data)!;
-  const more = discrete.length > 1 ? " Only the largest GPU is counted." : "";
-  return make(base, `${top.name}, ${ramGb} GB RAM`, `Matched to ${base.name}.${more}`, { mem_gb: Math.round(vram * 10) / 10, ram_gb: ramGb });
+  const more = discrete.length > 1 ? ` ${t("Only the largest GPU is counted.")}` : "";
+  return make(base, `${top.name}, ${ramGb} GB RAM`, t("Matched to {name}.{more}", { name: base.name, more }), { mem_gb: Math.round(vram * 10) / 10, ram_gb: ramGb });
 }
 
 // ─── Your own benchmark results ───
@@ -489,9 +490,9 @@ function runSetup(r: BenchResult, preset: string, selectedQuant?: string) {
   if (selectedQuant && selectedQuant !== (quant ?? standard)) return null;
   const origin = measured ? "engine" : tagged ? "model name" : "assumed";
   const slotCount = state?.parallel || state?.assumed?.parallel || r.profile?.parallel;
-  const slots = typeof slotCount === "number" && slotCount > 0 ? String(slotCount) + (reported("slots") && state?.parallel ? "" : " (assumed)") : "unknown";
-  const observed = r.thinking_observed?.state === "off" ? "off" : "not recorded";
-  return [quant ? quant + " (" + origin + ")" : "Quant unknown", "Thinking requested off · observed " + observed, "Slots " + slots].join(" · ");
+  const slots = typeof slotCount === "number" && slotCount > 0 ? String(slotCount) + (reported("slots") && state?.parallel ? "" : ` ${t("(assumed)")}`) : "unknown";
+  const observed = r.thinking_observed?.state === "off" ? "off" : t("not recorded");
+  return [quant ? quant + " (" + origin + ")" : t("Quant unknown"), `${t("Thinking requested off")} · ${t("observed {observed}", { observed })}`, "Slots " + slots].join(" · ");
 }
 
 /** The newest eligible local short chat per preset and engine. Missing evidence
@@ -534,11 +535,11 @@ export function yourRuns(results: BenchResult[], hw: HardwareInfo | null, select
 /** Replace a cell's numbers with your own run, keeping the fit status. */
 export function withYourRun(cell: SimCell, run: YourRun | undefined): SimCell {
   if (!run || cell.state === "not_applicable" || cell.state === "no_fit") return cell;
-  const note = `Your short chat benchmark, ${run.date}. ${run.setup}`;
+  const note = t("Your short chat benchmark, {date}. {setup}", { date: run.date, setup: run.setup });
   return {
     ...cell,
     state: "ok",
-    runSetup: run.setup + (cell.status === "no_fit" ? " · 8K fit unknown" : ""),
+    runSetup: run.setup + (cell.status === "no_fit" ? ` ${t("· 8K fit unknown")}` : ""),
     decode: { low: run.decode, high: run.decode, kind: "yours", note },
     prefill: run.prefill != null ? { low: run.prefill, high: run.prefill, kind: "yours", note } : null,
     note,
@@ -568,8 +569,8 @@ export function simRows(machines: SimMachine[], model: SimModel, quant: string, 
   return rows.map(({ same: _same, ...r }) => {
     if (r.machines.length === 1) return r;
     const sizes = r.machines.map((m) => m.mem_gb).sort((a, b) => a - b);
-    const list = `${sizes.slice(0, -1).join(", ")} or ${sizes[sizes.length - 1]} GB`;
-    return { ...r, name: `${r.machines[0].chip} (${r.machines[0].gpu_cores}-core GPU), ${list}` };
+    const list = t("{sizes} or {size} GB", { sizes: sizes.slice(0, -1).join(", "), size: sizes[sizes.length - 1] });
+    return { ...r, name: t("{chip} ({gpu_cores}-core GPU), {list}", { chip: r.machines[0].chip ?? "", gpu_cores: r.machines[0].gpu_cores ?? "", list }) };
   });
 }
 
@@ -595,7 +596,7 @@ export function fmtTps(n: number): string {
 export function fmtRange(v: SpeedValue): string {
   const a = fmtTps(v.low);
   const b = fmtTps(v.high);
-  return a === b ? a : `${a} to ${b}`;
+  return a === b ? a : t("{a} to {b}", { a, b });
 }
 
 /** Plain duration: "under 1 s", "8 s", "1 min 20 s", "12 min", "2 h 5 min". */
@@ -605,11 +606,11 @@ export function fmtDuration(seconds: number): string {
   if (seconds < 60) return `${Math.round(seconds)} s`;
   const min = Math.floor(seconds / 60);
   const s = Math.round(seconds - min * 60);
-  if (min < 10) return s ? `${min} min ${s} s` : `${min} min`;
+  if (min < 10) return s ? t("{min} min {s} s", { min, s }) : t("{min} min", { min });
   if (min < 60) return `${Math.round(seconds / 60)} min`;
   const h = Math.floor(min / 60);
   const rest = min - h * 60;
-  return rest ? `${h} h ${rest} min` : `${h} h`;
+  return rest ? t("{h} h {rest} min", { h, rest }) : `${h} h`;
 }
 
 export function secondsFor(tokens: number, tps: number): number {

@@ -1,10 +1,11 @@
 import type { ChangeIntent, PerformanceLimits } from "../../lib/api";
+import { msg, t } from "../../lib/i18n";
 
 export const changeNames: Record<ChangeIntent, string> = {
-  slots: "Change parallel slots", build: "Update the engine", context: "Change context size",
-  cache: "Change KV precision", control: "Repeat without changing the setup",
+  slots: msg("Change parallel slots"), build: msg("Update the engine"), context: msg("Change context size"),
+  cache: msg("Change KV precision"), control: msg("Repeat without changing the setup"),
 };
-export const choices = { keep: "Keep change", undo: "Revert change", retry: "Test again" };
+export const choices = { keep: msg("Keep change"), undo: msg("Revert change"), retry: msg("Test again") };
 export type Choice = keyof typeof choices;
 
 export interface Plan {
@@ -44,8 +45,8 @@ export function readPlans() {
   return null;
 }
 export function writePlans(raw: string | null, plans: Plan[]) {
-  if (localStorage.getItem(plansKey) !== raw) throw new Error("Plans changed elsewhere. Reopen Change plans before saving.");
-  if (plans.length > maxPlans || !plans.every(valid)) throw new Error("Could not validate this plan.");
+  if (localStorage.getItem(plansKey) !== raw) throw new Error(t("Plans changed elsewhere. Reopen Change plans before saving."));
+  if (plans.length > maxPlans || !plans.every(valid)) throw new Error(t("Could not validate this plan."));
   const next = JSON.stringify(plans);
   localStorage.setItem(plansKey, next);
   return { raw: next, plans };

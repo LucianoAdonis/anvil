@@ -2,6 +2,7 @@ import { runnableFile, type BenchResult, type EngineRun, type EngineStatus, type
 import { isQuickLaunch } from "../../lib/format";
 import { modelLabel } from "../../lib/chatView";
 import { benchable } from "../bench/startLogic";
+import { t } from "../../lib/i18n";
 
 // Only conventional loopback URLs can become a local benchmark shortcut or a Stop control.
 // Keep IPv6 distinct. Servers on different interfaces can share a port.
@@ -24,7 +25,7 @@ export function cleanServer(value: string | null) {
     const u = new URL(value || "");
     if (u.protocol === "http:" || u.protocol === "https:") return u.origin;
   } catch { /* Never fall back to the raw string. */ }
-  return "Address unavailable";
+  return t("Address unavailable");
 }
 
 export function liveServer(kind: string, base: string | null, detected: EngineStatus[] | null) {
@@ -65,7 +66,7 @@ function publicId(id: string) {
 
 export function modelText(id: string) {
   const clean = id.split(/[?#]/)[0];
-  return modelLabel(clean) || "Unnamed model";
+  return modelLabel(clean) || t("Unnamed model");
 }
 
 function thinking(value?: string) {
@@ -125,8 +126,8 @@ export function fileLinks(files: LibraryFile[], profiles: SavedProfile[]) {
   return profiles.filter((p) => ["llamacpp", "koboldcpp", "llamafile"].includes(p.engine) &&
     /[\\/].*\.gguf$/i.test(p.model)).map((profile) => {
     const file = paths.get(scanPath(profile.model));
-    const status = !file ? "Outside scan" : file.mmproj ? "Projector" : file.extra_shard ? "Extra part" :
-      !runnableFile(file) ? "Incomplete" : "Found";
+    const status = !file ? t("Outside scan") : file.mmproj ? t("Projector") : file.extra_shard ? t("Extra part") :
+      !runnableFile(file) ? t("Incomplete") : t("Found");
     return { profile, file, status };
   });
 }

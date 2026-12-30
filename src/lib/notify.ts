@@ -5,6 +5,7 @@
 import { useEffect } from "react";
 import { api, type DownloadItem, type JobDoneEvent } from "./api";
 import { getQueue, type QueueItem } from "./benchQueue";
+import { t } from "./i18n";
 
 export interface Notice {
   title: string;
@@ -26,13 +27,13 @@ export function jobNotice(e: JobDoneEvent, queueJobs: (number | null)[] = []): N
   switch (e.kind) {
     case "bench":
       if (queueJobs.includes(e.job)) return null;
-      return e.ok ? { title: "Benchmark finished", body: "Open Benchmarks to see the result." } : { title: "Benchmark failed", body: e.message };
+      return e.ok ? { title: t("Benchmark finished"), body: t("Open Benchmarks to see the result.") } : { title: t("Benchmark failed"), body: e.message };
     case "install":
-      return e.ok ? { title: "Install finished", body: "The engine is ready in Anvil." } : { title: "Install failed", body: e.message };
+      return e.ok ? { title: t("Install finished"), body: t("The engine is ready in Anvil.") } : { title: t("Install failed"), body: e.message };
     case "move":
-      return e.ok ? { title: "Move finished", body: "The files are in their new folder." } : { title: "Move failed", body: e.message };
+      return e.ok ? { title: t("Move finished"), body: t("The files are in their new folder.") } : { title: t("Move failed"), body: e.message };
     case "tune":
-      return e.ok ? { title: "Tuning finished", body: "Open the profile to see the best settings found." } : { title: "Tuning failed", body: e.message };
+      return e.ok ? { title: t("Tuning finished"), body: t("Open the profile to see the best settings found.") } : { title: t("Tuning failed"), body: e.message };
     default:
       return null;
   }
@@ -44,8 +45,8 @@ export function downloadNotices(prev: Map<string, string>, next: DownloadItem[])
   for (const i of next) {
     const was = prev.get(i.id);
     if (was === undefined || was === i.state) continue;
-    if (i.state === "done") out.push({ title: "Download finished", body: `${fileName(i.path)} is in your library.` });
-    else if (i.state === "failed") out.push({ title: "Download failed", body: `${fileName(i.path)}: ${i.error ?? "unknown error"}` });
+    if (i.state === "done") out.push({ title: t("Download finished"), body: t("{path} is in your library.", { path: fileName(i.path) }) });
+    else if (i.state === "failed") out.push({ title: t("Download failed"), body: `${fileName(i.path)}: ${i.error ?? t("unknown error")}` });
   }
   return out;
 }
@@ -55,9 +56,9 @@ export function queueNotice(items: Pick<QueueItem, "state">[]): Notice | null {
   const done = items.filter((i) => i.state === "done").length;
   const failed = items.filter((i) => i.state === "failed").length;
   if (done + failed === 0) return null;
-  const parts = [`${done} run${done === 1 ? "" : "s"} done`];
-  if (failed) parts.push(`${failed} failed`);
-  return { title: failed ? "Benchmark queue finished with errors" : "Benchmark queue finished", body: `${parts.join(", ")}. Open Benchmarks to see the results.` };
+  const parts = [done === 1 ? t("{done} run done", { done }) : t("{done} runs done", { done })];
+  if (failed) parts.push(t("{failed} failed", { failed }));
+  return { title: failed ? t("Benchmark queue finished with errors") : t("Benchmark queue finished"), body: t("{parts}. Open Benchmarks to see the results.", { parts: parts.join(", ") }) };
 }
 
 /** Show a notice (Rust decides whether: window in the background, Settings on). */

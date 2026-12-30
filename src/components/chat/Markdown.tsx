@@ -81,7 +81,7 @@ const components: Components = {
   // Never fetch images named in a reply; show what they point at instead.
   img: ({ alt, src }) => (
     <span className="md-img" title={typeof src === "string" ? src : undefined}>
-      <Icon name="image" size={13} /> {alt || "image"} (not loaded)
+      <Icon name="image" size={13} /> {t("{alt} (not loaded)", { alt: alt || t("image") })}
     </span>
   ),
   table: ({ children }) => (

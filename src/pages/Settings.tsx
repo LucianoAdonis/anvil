@@ -6,7 +6,7 @@ import { errorText } from "../lib/format";
 import { EXPERIENCE_CHOICES, useExperience } from "../lib/experience";
 import { RouterOptions } from "../components/engines/RouterOptions";
 import { setTextSize, TEXT_SIZES, useTextSize, type TextSize } from "../lib/textSize";
-import { t, useLang } from "../lib/i18n";
+import { rich, t, useLang } from "../lib/i18n";
 import { LanguageSelect } from "../components/help/LanguageSelect";
 import { chooseTheme, getTheme, THEME_CHOICES, useTheme, type ThemeChoice } from "../lib/theme";
 import { useUpdates } from "../lib/updates";
@@ -185,13 +185,13 @@ export default function SettingsPage() {
   return (
     <div className="page">
       <PageHeader
-        title="Settings"
-        description="Where Anvil looks for engines and models, benchmark defaults, sharing and appearance."
+        title={t("Settings")}
+        description={t("Where Anvil looks for engines and models, benchmark defaults, sharing and appearance.")}
         actions={
           <>
-            {saved && <Badge tone="ok" dot>Settings saved.</Badge>}
+            {saved && <Badge tone="ok" dot>{t("Settings saved.")}</Badge>}
             <Button type="submit" form="settings-form" variant="primary" icon="check" loading={saving}>
-              Save
+              {t("Save")}
             </Button>
           </>
         }
@@ -205,14 +205,14 @@ export default function SettingsPage() {
             <label>
               <span>{t("Language")}</span>
               <LanguageSelect />
-              <span className="field-hint">{t("The first-run guide, Home, Chat, What runs on my PC, Discover, Models, Engines and the glossary are translated. Other pages are still in English.")}</span>
+              <span className="field-hint">{t("Names of models, settings and commands, what other people wrote and some engine messages stay in English.")}</span>
             </label>
             <div className="field">
               <span>{t("Theme")}</span>
               <SegmentedControl<ThemeChoice>
                 label={t("Theme")}
                 value={theme}
-                onChange={(t) => void chooseTheme(t)}
+                onChange={(item) => void chooseTheme(item)}
                 options={THEME_CHOICES.map((c) => ({ ...c, label: t(c.label) }))}
               />
             </div>
@@ -225,114 +225,114 @@ export default function SettingsPage() {
             </label>
           </SettingsSection>
 
-          <SettingsSection id="settings-engines" title="Engine discovery" description="Anvil probes these local ports for running engines, plus any servers you list.">
+          <SettingsSection id="settings-engines" title={t("Engine discovery")} description={t("Anvil probes these local ports for running engines, plus any servers you list.")}>
             <label>
-              <span>Ports to probe <HelpTip term="port" /></span>
+              <span>{t("Ports to probe")}{" "}<HelpTip term="port" /></span>
               <input type="text" value={portsStr} onChange={(e) => setPortsStr(e.target.value)} />
-              <span className="field-hint">Commas or spaces, for example 1234, 9931, 11434</span>
+              <span className="field-hint">{t("Commas or spaces, for example 1234, 9931, 11434")}</span>
             </label>
             <label>
-              Extra servers
+              {t("Extra servers")}
               <textarea rows={3} value={extraServersStr} placeholder="http://192.168.1.20:11434" onChange={(e) => setExtraServersStr(e.target.value)} />
-              <span className="field-hint">One OpenAI-compatible base URL per line</span>
+              <span className="field-hint">{t("One OpenAI-compatible base URL per line")}</span>
             </label>
             <label>
-              llama.cpp build folders
+              {t("llama.cpp build folders")}
               <textarea rows={2} value={buildFoldersStr} placeholder="~/src/llama.cpp" onChange={(e) => setBuildFoldersStr(e.target.value)} />
-              <span className="field-hint">One per line: a folder with llama-server in it (or in bin or build/bin), or a folder with one build per subfolder. They show up under llama.cpp builds.</span>
+              <span className="field-hint">{t("One per line: a folder with llama-server in it (or in bin or build/bin), or a folder with one build per subfolder. They show up under llama.cpp builds.")}</span>
             </label>
             <Toggle
-              label="Run llama.cpp models in one router"
-              hint="Profiles and quick launches load into one llama-server, so every tool uses one URL and picks a profile by name. Off: each starts on a server of its own. Benchmarks always get their own."
+              label={t("Run llama.cpp models in one router")}
+              hint={t("Profiles and quick launches load into one llama-server, so every tool uses one URL and picks a profile by name. Off: each starts on a server of its own. Benchmarks always get their own.")}
               checked={llamaRouter}
               onChange={(e) => setLlamaRouter(e.target.checked)}
             />
             {llamaRouter && (experience.level === "expert" || showAdvanced) && <RouterOptions value={routerOpts} onChange={setRouterOpts} />}
             <Toggle
-              label="Keep engines running after Anvil closes"
-              hint="Your tools stay connected, and a loaded model keeps its memory until you stop it. Applies to engines you start from now on; the next time you open Anvil, they are listed again."
+              label={t("Keep engines running after Anvil closes")}
+              hint={t("Your tools stay connected, and a loaded model keeps its memory until you stop it. Applies to engines you start from now on; the next time you open Anvil, they are listed again.")}
               checked={keepEngines}
               onChange={(e) => setKeepEngines(e.target.checked)}
             />
             <label>
-              llama.cpp builds
+              {t("llama.cpp builds")}
               <select value={llamaChannel} onChange={(e) => setLlamaChannel(e.target.value === "nightly" ? "nightly" : "stable")}>
-                <option value="stable">Stable releases</option>
-                <option value="nightly">Nightly builds</option>
+                <option value="stable">{t("Stable releases")}</option>
+                <option value="nightly">{t("Nightly builds")}</option>
               </select>
-              <span className="field-hint">What Install and Update offer. Stable follows llama.cpp's checked releases (every few weeks); nightly follows every build (several a day).</span>
+              <span className="field-hint">{t("What Install and Update offer. Stable follows llama.cpp's checked releases (every few weeks); nightly follows every build (several a day).")}</span>
             </label>
           </SettingsSection>
 
           <SettingsSection
             id="settings-updates"
-            title="Privacy and updates"
-            description="Anvil has no telemetry and no account. These are the only things it checks on its own."
+            title={t("Privacy and updates")}
+            description={t("Anvil has no telemetry and no account. These are the only things it checks on its own.")}
           >
             <Toggle
-              label="Check for updates automatically"
-              hint="Anvil and your engines, at start-up and every 6 hours, from their public releases. Nothing installs without your click."
+              label={t("Check for updates automatically")}
+              hint={t("Anvil and your engines, at start-up and every 6 hours, from their public releases. Nothing installs without your click.")}
               checked={updateChecks}
               onChange={(e) => setUpdateChecks(e.target.checked)}
             />
             <Toggle
-              label="Notify me when long work finishes"
-              hint="A system notification when a download, a benchmark or an engine install ends or fails while the Anvil window is in the background. Nothing leaves your PC."
+              label={t("Notify me when long work finishes")}
+              hint={t("A system notification when a download, a benchmark or an engine install ends or fails while the Anvil window is in the background. Nothing leaves your PC.")}
               checked={notifications}
               onChange={(e) => setNotifications(e.target.checked)}
             />
           </SettingsSection>
 
-          <SettingsSection id="settings-experience" title="Experience level" description="How much Anvil explains. Applies at once.">
+          <SettingsSection id="settings-experience" title={t("Experience level")} description={t("How much Anvil explains. Applies at once.")}>
             <div className="field">
-              <span>Your experience with local models</span>
+              <span>{t("Your experience with local models")}</span>
               <SegmentedControl<Experience>
-                label="Experience level"
+                label={t("Experience level")}
                 value={experience.level}
                 onChange={chooseLevel}
-                options={EXPERIENCE_CHOICES.map((c) => ({ id: c.id, label: c.label }))}
+                options={EXPERIENCE_CHOICES.map((c) => ({ id: c.id, label: t(c.label) }))}
               />
               <ul className="field-hint" style={{ margin: 0, paddingLeft: 18 }}>
-                {EXPERIENCE_CHOICES.map((c) => <li key={c.id}><strong>{c.short}:</strong> {c.effect}</li>)}
+                {EXPERIENCE_CHOICES.map((c) => <li key={c.id}><strong>{t(c.short)}:</strong> {t(c.effect)}</li>)}
               </ul>
             </div>
             <Toggle
-              label="Show advanced options by default"
-              hint="Profiles open with raw arguments, environment variables and the command preview showing. On for experts unless you turn it off."
+              label={t("Show advanced options by default")}
+              hint={t("Profiles open with raw arguments, environment variables and the command preview showing. On for experts unless you turn it off.")}
               checked={showAdvanced}
               onChange={(e) => setShowAdvanced(e.target.checked)}
             />
           </SettingsSection>
 
-          <SettingsSection id="settings-help" title="Help" description="The first-run guide, the glossary and keyboard shortcuts.">
+          <SettingsSection id="settings-help" title={t("Help")} description={t("The first-run guide, the glossary and keyboard shortcuts.")}>
             <div className="row">
-              <Button icon="sparkles" onClick={() => help.openOnboarding?.()}>Run the first-run guide</Button>
-              <Button icon="info" onClick={() => help.openGlossary?.()}>Open the glossary</Button>
-              <Button icon="zap" onClick={() => help.openShortcuts?.()}>Keyboard shortcuts</Button>
+              <Button icon="sparkles" onClick={() => help.openOnboarding?.()}>{t("Run the first-run guide")}</Button>
+              <Button icon="info" onClick={() => help.openGlossary?.()}>{t("Open the glossary")}</Button>
+              <Button icon="zap" onClick={() => help.openShortcuts?.()}>{t("Keyboard shortcuts")}</Button>
             </div>
-            <p className="small muted">Press <kbd>{MOD}</kbd> <kbd>K</kbd> anywhere to jump to a page, run an action or look up a term.</p>
+            <p className="small muted">{rich("Press {MOD} {k} anywhere to jump to a page, run an action or look up a term.", { MOD: <kbd>{MOD}</kbd>, k: <kbd>K</kbd> })}</p>
           </SettingsSection>
 
-          <SettingsSection id="settings-models" title="Models" description="Folders scanned for GGUF files, in addition to the Anvil library and each engine's own folder.">
+          <SettingsSection id="settings-models" title={t("Models")} description={t("Folders scanned for GGUF files, in addition to the Anvil library and each engine's own folder.")}>
             <label>
-              Model folders
+              {t("Model folders")}
               <textarea rows={3} value={modelDirsStr} onChange={(e) => setModelDirsStr(e.target.value)} />
-              <span className="field-hint">One folder per line</span>
+              <span className="field-hint">{t("One folder per line")}</span>
             </label>
           </SettingsSection>
 
           <SettingsSection
             id="settings-downloads"
-            title="Downloads"
-            description="How model downloads use your connection. If your router or Wi-Fi drops after a while at full speed, use Stable or set a limit a bit below your internet speed. Applies when you save, the speed limit also to downloads already running."
+            title={t("Downloads")}
+            description={t("How model downloads use your connection. If your router or Wi-Fi drops after a while at full speed, use Stable or set a limit a bit below your internet speed. Applies when you save, the speed limit also to downloads already running.")}
           >
             <div className="row">
-              <Button icon="check" onClick={() => setDl(stableDownloadSettings(dl))}>Use Stable</Button>
-              <Button onClick={() => setDl({ ...DEFAULT_DOWNLOAD_SETTINGS, pause_during_bench: dl.pause_during_bench ?? true })}>Use Fast (default)</Button>
+              <Button icon="check" onClick={() => setDl(stableDownloadSettings(dl))}>{t("Use Stable")}</Button>
+              <Button onClick={() => setDl({ ...DEFAULT_DOWNLOAD_SETTINGS, pause_during_bench: dl.pause_during_bench ?? true })}>{t("Use Fast (default)")}</Button>
             </div>
             <div className="form-2">
               <label>
-                Speed limit (MB/s)
+                {t("Speed limit (MB/s)")}
                 <input
                   type="number"
                   min={0}
@@ -341,56 +341,54 @@ export default function SettingsPage() {
                   onChange={(e) => setDl({ ...dl, speed_limit_mbps: Math.max(0, Number(e.target.value) || 0) })}
                 />
                 <span className="field-hint">
-                  {dl.speed_limit_mbps > 0
-                    ? `All downloads together, about ${Math.round(dl.speed_limit_mbps * 8)} Mbit/s.`
-                    : "0 is no limit."}
+                  {dl.speed_limit_mbps > 0 ? t("All downloads together, about {speed_limit_mbps} Mbit/s.", { speed_limit_mbps: Math.round(dl.speed_limit_mbps * 8) }) : t("0 is no limit.")}
                 </span>
               </label>
               <label>
-                Connections per file
+                {t("Connections per file")}
                 <select value={dl.connections} onChange={(e) => setDl({ ...dl, connections: Number(e.target.value) })}>
                   {[1, 2, 4, 8].map((n) => <option key={n} value={n}>{n}</option>)}
                 </select>
-                <span className="field-hint">For files over 1 GB. Fewer is gentler on home routers.</span>
+                <span className="field-hint">{t("For files over 1 GB. Fewer is gentler on home routers.")}</span>
               </label>
               <label>
-                Files at once
+                {t("Files at once")}
                 <select value={dl.max_active} onChange={(e) => setDl({ ...dl, max_active: Number(e.target.value) })}>
                   {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
                 </select>
               </label>
             </div>
             <Toggle
-              label="Retry when the connection drops"
-              hint="A download that stalls for a minute or loses its connection waits and resumes where it stopped (up to 6 tries, from 5 seconds to 5 minutes apart) instead of failing."
+              label={t("Retry when the connection drops")}
+              hint={t("A download that stalls for a minute or loses its connection waits and resumes where it stopped (up to 6 tries, from 5 seconds to 5 minutes apart) instead of failing.")}
               checked={dl.auto_retry}
               onChange={(e) => setDl({ ...dl, auto_retry: e.target.checked })}
             />
             <Toggle
-              label="Pause downloads while a benchmark runs"
-              hint="A download shares the disk, CPU and network with the engine and makes its numbers slower. Downloads wait in the queue during a run and start again about 10 seconds after it ends."
+              label={t("Pause downloads while a benchmark runs")}
+              hint={t("A download shares the disk, CPU and network with the engine and makes its numbers slower. Downloads wait in the queue during a run and start again about 10 seconds after it ends.")}
               checked={dl.pause_during_bench ?? true}
               onChange={(e) => setDl({ ...dl, pause_during_bench: e.target.checked })}
             />
             <HfAccount />
           </SettingsSection>
 
-          <SettingsSection id="settings-benchmarks" title="Benchmarks" description="Preselected on the Benchmarks page. Thinking off keeps results comparable across engines.">
+          <SettingsSection id="settings-benchmarks" title={t("Benchmarks")} description={t("Preselected on the Benchmarks page. Thinking off keeps results comparable across engines.")}>
             <div className="form-2">
               <label>
-                Default suite
+                {t("Default suite")}
                 <select value={defaultSuite} onChange={(e) => setDefaultSuite(e.target.value)}>
-                  <option value="quick">Quick</option>
-                  <option value="standard">Standard</option>
-                  <option value="deep">Deep</option>
+                  <option value="quick">{t("Quick")}</option>
+                  <option value="standard">{t("Standard")}</option>
+                  <option value="deep">{t("Deep")}</option>
                 </select>
               </label>
               <label>
-                Default thinking
+                {t("Default thinking")}
                 <select value={defaultThinking} onChange={(e) => setDefaultThinking(e.target.value as "off" | "on" | "default")}>
-                  <option value="off">Off</option>
-                  <option value="on">On</option>
-                  <option value="default">Default</option>
+                  <option value="off">{t("Off")}</option>
+                  <option value="on">{t("On")}</option>
+                  <option value="default">{t("Default")}</option>
                 </select>
               </label>
             </div>
@@ -398,37 +396,37 @@ export default function SettingsPage() {
 
           <SettingsSection
             id="settings-sharing"
-            title="Community results"
-            description="Each share sends the model name (you can rename it first), the engine and its version, the run type and suite, the thinking state, context, slots, quant and KV cache type, the speed, quality or multi-agent numbers, any settings that did not match the profile, a hardware summary (OS, CPU, RAM, GPUs, VRAM), the result's id and time, the Anvil version, and a random install id that the server keeps only as a hash. Anvil never sends file paths, server addresses, prompts or answers. Share shows the exact payload before anything is sent, and a shared result can be withdrawn."
+            title={t("Community results")}
+            description={t("Each share sends the model name (you can rename it first), the engine and its version, the run type and suite, the thinking state, context, slots, quant and KV cache type, the speed, quality or multi-agent numbers, any settings that did not match the profile, a hardware summary (OS, CPU, RAM, GPUs, VRAM), the result's id and time, the Anvil version, and a random install id that the server keeps only as a hash. Anvil never sends file paths, server addresses, prompts or answers. Share shows the exact payload before anything is sent, and a shared result can be withdrawn.")}
           >
             <AccessMode {...readMode} />
             <Toggle
-              label="Share results (opt-in)"
-              hint="Adds a Share button to valid results on the Benchmarks page."
+              label={t("Share results (opt-in)")}
+              hint={t("Adds a Share button to valid results on the Benchmarks page.")}
               checked={shareResults}
               onChange={(e) => setShareResults(e.target.checked)}
             />
             <label>
-              Community server
+              {t("Community server")}
               <input type="text" value={communityUrl} onChange={(e) => setCommunityUrl(e.target.value)} />
             </label>
           </SettingsSection>
 
           <SettingsSection
             id="settings-transfer"
-            title="Backup and transfer"
-            description="Save your profiles and settings to one JSON or TOML file, or bring them in from another PC. Files go to the exports folder in the data folder."
+            title={t("Backup and transfer")}
+            description={t("Save your profiles and settings to one JSON or TOML file, or bring them in from another PC. Files go to the exports folder in the data folder.")}
           >
             <DataCheck key={reloadKey} />
             <TransferPanel onImported={() => setReloadKey((k) => k + 1)} />
           </SettingsSection>
 
-          <SettingsSection id="settings-privacy" title="About" description="Anvil is open source under the MIT license.">
+          <SettingsSection id="settings-privacy" title={t("About")} description={t("Anvil is open source under the MIT license.")}>
             <dl className="dl">
-              <dt>Version</dt>
-              <dd className="num">Anvil v{version}</dd>
-              <dt>Data folder</dt>
-              <dd className="mono">Files are kept in {home}</dd>
+              <dt>{t("Version")}</dt>
+              <dd className="num">{t("Anvil v{version}", { version })}</dd>
+              <dt>{t("Data folder")}</dt>
+              <dd className="mono">{t("Files are kept in {home}", { home })}</dd>
             </dl>
             <DiagnosticsPanel />
             <div className="row">
@@ -438,7 +436,7 @@ export default function SettingsPage() {
                 loading={updates.status === "checking"}
                 disabled={updates.status === "installing"}
               >
-                Check for updates
+                {t("Check for updates")}
               </Button>
               {updates.status === "ready" && updates.update && (
                 <Button
@@ -447,29 +445,28 @@ export default function SettingsPage() {
                   onClick={() => void updates.install()}
                   disabled={updates.jobs > 0}
                 >
-                  Install v{updates.update.version} and restart
+                  {t("Install v{version} and restart", { version: updates.update.version })}
                 </Button>
               )}
             </div>
             <p className="small muted" role="status">
-              {updates.status === "checking" && "Checking for updates..."}
-              {updates.status === "current" && "Anvil is up to date."}
-              {updates.status === "ready" && updates.update &&
+              {`${updates.status === "checking" ? t("Checking for updates...") : ""}${updates.status === "current" ? t("Anvil is up to date.") : ""}${updates.status !== "ready" || !updates.update ? "" :
                 (updates.jobs > 0
-                  ? `Anvil ${updates.update.version} is ready. It installs once the ${updates.jobs} running job${updates.jobs === 1 ? " finishes" : "s finish"}.`
-                  : `Anvil ${updates.update.version} is downloaded and ready to install.`)}
-              {updates.status === "installing" && "Installing the update..."}
+                  ? updates.jobs === 1 ? t("Anvil {version} is ready. It installs once the {jobs} running job finishes.", { version: updates.update.version, jobs: updates.jobs }) : t("Anvil {version} is ready. It installs once the {jobs} running jobs finish.", { version: updates.update.version, jobs: updates.jobs })
+                  : t("Anvil {version} is downloaded and ready to install.", { version: updates.update.version }))}${updates.status === "installing" ? t("Installing the update...") : ""}`}
             </p>
-            {updates.error && <Notice tone="error">Update: {updates.error}</Notice>}
+            {updates.error && <Notice tone="error">{t("Update: {error}", { error: updates.error })}</Notice>}
             {updates.status !== "installing" && updates.update && newInRelease(updates.update.notes) && (
               <details className="whats-new" open>
-                <summary>What's new in v{updates.update.version}</summary>
+                <summary>{t("What's new in v{version}", { version: updates.update.version })}</summary>
                 <ReleaseNotes text={newInRelease(updates.update.notes) ?? ""} />
               </details>
             )}
             <WhatAnvilChanges />
             <p className="small muted">
-              Portable mode <HelpTip term="portable" />: put an empty portable.flag file next to the Anvil program to keep everything in an AnvilData folder beside it, or set ANVIL_HOME to any folder.
+              {t("Portable mode")}{" "}
+              <HelpTip term="portable" />
+              {t(": put an empty portable.flag file next to the Anvil program to keep everything in an AnvilData folder beside it, or set ANVIL_HOME to any folder.")}
             </p>
           </SettingsSection>
         </Card>

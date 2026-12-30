@@ -1,3 +1,4 @@
+import { fromData } from "../lib/fromData";
 import SharedEvidence from "../components/community/SharedEvidence";
 import EvidenceFilters, { defaults, filterEvidence } from "../components/community/EvidenceFilters";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
@@ -38,6 +39,7 @@ import {
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, EmptyState, Notice, PageHeader, Provenance, Select, Skeleton, TableWrap, TextInput, type ProvenanceKind, type Tone } from "../components/ui";
+import { t } from "../lib/i18n";
 
 // Sources are categories, so they take series colours; green and yellow stay with the timing marks.
 const SOURCE_COLOR: Record<Source, string> = { community: "var(--series-1)", reported: "var(--series-3)", reference: "var(--series-2)" };
@@ -58,15 +60,15 @@ function GroupChart({ group, sort }: { group: Group; sort: SortKey }) {
   const max = Math.max(0, ...rows.filter((_, i) => !odd[i]).map((r) => metric(r, key) ?? 0));
   if (rows.length < 2 || max <= 0) return null;
   return (
-    <table className="bars" aria-label={`${SORT_NAMES[key]} in ${group.label}`}>
+    <table className="bars" aria-label={t("{sort_names} in {label}", { sort_names: t(SORT_NAMES[key]), label: group.label })}>
       <tbody>
         {rows.map((r, i) => {
           const v = metric(r, key) ?? 0;
           return (
             <tr key={r.key}>
-              <td className="mono" style={{ width: "34%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 0 }} title={`${r.model} · ${r.gpu} · ${r.engineLabel}${odd[i] ? " · more than 3 times the group's median, left out of the scale" : ""}`}>
+              <td className="mono" style={{ width: "34%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 0 }} title={`${r.model} · ${r.gpu} · ${r.engineLabel}${odd[i] ? ` · ${t("more than 3 times the group's median, left out of the scale")}` : ""}`}>
                 {r.model} <span className="subtle">{r.gpu}</span>
-                {odd[i] && <span className="subtle"> (outlier)</span>}
+                {odd[i] && <span className="subtle">{" "}{t("(outlier)")}</span>}
               </td>
               <td>
                 <div className="bar">
@@ -90,20 +92,20 @@ function ThinkingCell({ r }: { r: CommunityRow }) {
   return (
     <div style={{ whiteSpace: "nowrap" }}>
       {r.thinkingObserved && (
-        <Badge tone={differs || r.thinkingObserved === "mixed" ? "warn" : "neutral"} title="What the responses showed">
-          seen {r.thinkingObserved}
+        <Badge tone={differs || r.thinkingObserved === "mixed" ? "warn" : "neutral"} title={t("What the responses showed")}>
+          {t("seen {thinkingObserved}", { thinkingObserved: t(r.thinkingObserved) })}
         </Badge>
       )}
-      {r.thinking !== "n/a" && <div className="cell-sub">requested {r.thinking}</div>}
+      {r.thinking !== "n/a" && <div className="cell-sub">{t("requested {thinking}", { thinking: t(r.thinking) })}</div>}
     </div>
   );
 }
 
 function ResultCell({ r, sort }: { r: CommunityRow; sort: SortKey }) {
   const parts: string[] = [];
-  if (r.prefillTps != null && sort !== "prefill") parts.push(`prefill ${tps(r.prefillTps)}`);
-  if (r.accuracy != null && sort !== "accuracy") parts.push(`${Math.round(r.accuracy * 100)}% right`);
-  if (r.agentTps != null && sort !== "agents") parts.push(`${tps(r.agentTps)} tok/s at ${r.agentAt} agents`);
+  if (r.prefillTps != null && sort !== "prefill") parts.push(t("prefill {prefillTps}", { prefillTps: tps(r.prefillTps) }));
+  if (r.accuracy != null && sort !== "accuracy") parts.push(t("{accuracy}% right", { accuracy: Math.round(r.accuracy * 100) }));
+  if (r.agentTps != null && sort !== "agents") parts.push(t("{agentTps} tok/s at {agentAt} agents", { agentTps: tps(r.agentTps), agentAt: r.agentAt ?? 0 }));
   const key: SortKey = sort === "date" || sort === "model" ? "decode" : sort;
   const main = metric(r, key);
   return (
@@ -111,7 +113,7 @@ function ResultCell({ r, sort }: { r: CommunityRow; sort: SortKey }) {
       <div style={{ fontWeight: 600 }}>
         {main == null ? <span className="subtle">n/a</span> : key === "accuracy" ? `${main.toFixed(0)}%` : tps(main)}
       </div>
-      {main != null && rankableMetric(r, key) == null && <Badge tone="warn">Unranked</Badge>}
+      {main != null && rankableMetric(r, key) == null && <Badge tone="warn">{t("Unranked")}</Badge>}
       {parts.length > 0 && <div className="cell-sub">{parts.join(" · ")}</div>}
     </div>
   );
@@ -122,21 +124,21 @@ const runText = (r: CommunityRow) => (r.source === "community" ? runLabel(r.run)
 /** Everything a row knows, shown when the row is expanded. */
 function RowDetails({ r }: { r: CommunityRow }) {
   const items: [string, ReactNode][] = [
-    ["Model as named", r.model],
-    ["Quant", r.quant ?? "not reported"],
-    ["Engine", r.engineLabel],
-    ["Run", runText(r)],
-    ["Thinking", thinkingSummary(r)],
-    ["Hardware", r.hardwareDetail || r.hardwareClass],
+    [t("Model as named"), r.model],
+    [t("Quant"), r.quant ?? t("not reported")],
+    [t("Engine"), r.engineLabel],
+    [t("Run##noun"), runText(r)],
+    [t("Thinking"), thinkingSummary(r)],
+    [t("Hardware"), r.hardwareDetail || r.hardwareClass],
   ];
   if (r.source === "community") {
-    items.push(["Context and slots", r.context == null && r.parallel == null ? "not shared" : `${r.context ?? "?"} tokens, ${r.parallel ?? "?"} slot${r.parallel === 1 ? "" : "s"}`]);
+    items.push([t("Context and slots"), r.context == null && r.parallel == null ? t("not shared") : r.parallel === 1 ? t("{context} tokens, {parallel} slot", { context: r.context ?? "?", parallel: r.parallel ?? "?" }) : t("{context} tokens, {parallel} slots", { context: r.context ?? "?", parallel: r.parallel ?? "?" })]);
   }
-  if (r.source !== "community" && r.context != null) items.push(["Reported context", `${r.context} tokens`]);
-  items.push(["Date", date(r.date)]);
-  if (r.note) items.push(["Note", r.note]);
+  if (r.source !== "community" && r.context != null) items.push([t("Reported context"), `${r.context} tokens`]);
+  items.push([t("Date"), date(r.date)]);
+  if (r.note) items.push([t("Note"), r.note]);
   if (r.sourceUrl) {
-    items.push(["Source", <a href={r.sourceUrl} target="_blank" rel="noreferrer">{r.sourceUrl}</a>]);
+    items.push([t("Source"), <a href={r.sourceUrl} target="_blank" rel="noreferrer">{r.sourceUrl}</a>]);
   }
   return (
     <dl className="dl compact">
@@ -155,7 +157,7 @@ function RowDetails({ r }: { r: CommunityRow }) {
  *  inside the group. Details open per row. */
 function RowsTable({ group, sort, alike }: { group: Group; sort: SortKey; alike: boolean }) {
   const [open, setOpen] = useState<Set<string>>(() => new Set());
-  const head = sort === "date" || sort === "model" ? "Decode tok/s" : SORT_NAMES[sort];
+  const head = sort === "date" || sort === "model" ? t("Decode tok/s") : t(SORT_NAMES[sort]);
   const rank = ranks(group, sort);
   const ranked = rank.some((x) => x != null);
   const columns = (ranked ? 1 : 0) + (alike ? 0 : 2) + 4;
@@ -168,16 +170,16 @@ function RowsTable({ group, sort, alike }: { group: Group; sort: SortKey; alike:
     });
   return (
     <TableWrap>
-      <table aria-label={`${group.label} results`}>
+      <table aria-label={t("{label} results", { label: group.label })}>
         <thead>
           <tr>
-            {ranked && <th className="num" style={{ width: 36 }} title="Rank inside this group">#</th>}
-            {!alike && <th>Model</th>}
-            <th>Hardware</th>
-            {!alike && <th>Thinking</th>}
+            {ranked && <th className="num" style={{ width: 36 }} title={t("Rank inside this group")}>#</th>}
+            {!alike && <th>{t("Model")}</th>}
+            <th>{t("Hardware")}</th>
+            {!alike && <th>{t("Thinking")}</th>}
             <th className="num" style={{ minWidth: 130 }}>{head}</th>
-            <th>Source</th>
-            <th><span className="sr-only">Details</span></th>
+            <th>{t("Source")}</th>
+            <th><span className="sr-only">{t("Details")}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -201,26 +203,27 @@ function RowsTable({ group, sort, alike }: { group: Group; sort: SortKey; alike:
                       <span className="cell-main">{r.gpu}</span>
                     </div>
                     <div className="cell-sub" title={r.hardwareDetail} style={{ whiteSpace: "nowrap" }}>
-                      {r.hardwareClass}{alike ? ` · ${r.engineLabel}` : ""}
+                      {r.hardwareClass}
+                      {alike ? ` · ${r.engineLabel}` : ""}
                     </div>
                   </td>
                   {!alike && <td><ThinkingCell r={r} /></td>}
                   <td className="num"><ResultCell r={r} sort={sort} /></td>
                   <td>
                     <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
-                      <Provenance kind={SOURCE_KIND[r.source]}><i className="source-swatch" style={{ background: SOURCE_COLOR[r.source] }} aria-hidden="true" />{SOURCE_NAMES[r.source]}</Provenance>
-                      <Badge tone={VERDICT_TONE[r.verdict]}>{VERDICT_NAMES[r.verdict]}</Badge>
+                      <Provenance kind={SOURCE_KIND[r.source]}><i className="source-swatch" style={{ background: SOURCE_COLOR[r.source] }} aria-hidden="true" />{t(SOURCE_NAMES[r.source])}</Provenance>
+                      <Badge tone={VERDICT_TONE[r.verdict]}>{t(VERDICT_NAMES[r.verdict])}</Badge>
                     </div>
-                    {!!r.flags?.length && <Badge tone="warn" title="Open Details for the server checks">Server warning</Badge>}
+                    {!!r.flags?.length && <Badge tone="warn" title={t("Open Details for the server checks")}>{t("Server warning")}</Badge>}
                     {r.sourceUrl && (
                       <div className="cell-sub">
-                        <a href={r.sourceUrl} target="_blank" rel="noreferrer" title={r.sourceUrl}>{sourceSite(r.sourceUrl) || "source"}</a>
+                        <a href={r.sourceUrl} target="_blank" rel="noreferrer" title={r.sourceUrl}>{sourceSite(r.sourceUrl) || t("source")}</a>
                       </div>
                     )}
                   </td>
                   <td className="actions">
-                    <Button size="sm" variant="ghost" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} details of ${r.model} on ${r.gpu}`} onClick={() => toggle(r.key)}>
-                      {isOpen ? "Hide" : "Details"}
+                    <Button size="sm" variant="ghost" aria-expanded={isOpen} aria-label={isOpen ? t("Hide details of {model} on {gpu}", { model: r.model, gpu: r.gpu }) : t("Show details of {model} on {gpu}", { model: r.model, gpu: r.gpu })} onClick={() => toggle(r.key)}>
+                      {isOpen ? t("Hide") : t("Details")}
                     </Button>
                   </td>
                 </tr>
@@ -275,106 +278,105 @@ export default function Community() {
   const sections: { title: string; hint?: string; source?: Source; groups: Group[] }[] =
     group === "none"
       ? SOURCES.filter((s) => filters.sources.includes(s))
-          .map((s) => ({ title: SOURCE_NAMES[s], hint: SOURCE_HINTS[s], source: s, groups: groupRows(visible.filter((r) => r.source === s), "none", sort) }))
+          .map((s) => ({ title: t(SOURCE_NAMES[s]), hint: t(SOURCE_HINTS[s]), source: s, groups: groupRows(visible.filter((r) => r.source === s), "none", sort) }))
           .filter((x) => x.groups[0].rows.length > 0)
       : group === "like"
-        ? [{ title: "Like for like", hint: "Groups match both the thinking request and what the responses showed. Runs that record only the request rank separately.", groups: groupRows(visible, "like", sort) }]
-        : [{ title: `By ${GROUP_NAMES[group].toLowerCase()}`, groups: groupRows(visible, group, sort) }];
+        ? [{ title: t("Like for like"), hint: t("Groups match both the thinking request and what the responses showed. Runs that record only the request rank separately."), groups: groupRows(visible, "like", sort) }]
+        : [{ title: t("By {group_names}", { group_names: t(GROUP_NAMES[group]).toLowerCase() }), groups: groupRows(visible, group, sort) }];
 
   return (
     <div className="page">
       <PageHeader
-        title="Community"
-        description="Compare results by model, quant, engine, run and thinking state. Each row identifies its source."
+        title={t("Community")}
+        description={t("Compare results by model, quant, engine, run and thinking state. Each row identifies its source.")}
       />
 
       <div className="row">
         <AccessMode {...access} change={mode => {clearRequest(); access.change(mode);}} />
         {access.mode !== "bundled" && <>
-          <Button size="sm" disabled={loading} onClick={fetchResults}>{access.mode === "manual" ? "Fetch shared results" : "Refresh shared results"}</Button>
-          {lastFetch && <span className="small subtle">Last fetched {lastFetch.toLocaleTimeString()}</span>}
+          <Button size="sm" disabled={loading} onClick={fetchResults}>{access.mode === "manual" ? t("Fetch shared results") : t("Refresh shared results")}</Button>
+          {lastFetch && <span className="small subtle">{t("Last fetched {lastFetch}", { lastFetch: lastFetch.toLocaleTimeString() })}</span>}
         </>}
       </div>
       {access.mode === "manual" && <p className="small subtle">
-        {Object.keys(server).length ? `Filters sent on request: ${Object.entries(server).map(([k,v]) => k+" = "+v).join(", ")}.` : "No filters will be sent."} Model searches stay local.
-        {changed && " Filters changed. Fetch again to search beyond the current rows."}
+        {Object.keys(server).length ? changed ? t("Filters sent on request: {server}. Model searches stay local. Filters changed. Fetch again to search beyond the current rows.", { server: Object.entries(server).map(([k,v]) => k+" = "+v).join(", ") }) : t("Filters sent on request: {server}. Model searches stay local.", { server: Object.entries(server).map(([k,v]) => k+" = "+v).join(", ") }) : changed ? t("No filters will be sent. Model searches stay local. Filters changed. Fetch again to search beyond the current rows.") : t("No filters will be sent. Model searches stay local.")}
       </p>}
       {error && <Notice tone="error">{error}</Notice>}
 
       <Card>
         <div className="stack">
-          <div className="row" role="group" aria-label="Sources" style={{ gap: 14 }}>
+          <div className="row" role="group" aria-label={t("Sources")} style={{ gap: 14 }}>
             {SOURCES.map((s) => (
-              <label key={s} className="row" style={{ flexDirection: "row", gap: 6, fontSize: 13 }} title={SOURCE_HINTS[s]}>
+              <label key={s} className="row" style={{ flexDirection: "row", gap: 6, fontSize: 13 }} title={t(SOURCE_HINTS[s])}>
                 <input type="checkbox" checked={filters.sources.includes(s)} onChange={() => toggleSource(s)} />
                 <i aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 1, display: "inline-block", background: SOURCE_COLOR[s] }} />
-                {SOURCE_NAMES[s]} <span className="subtle">{counts[s]}</span>
+                {t(SOURCE_NAMES[s])} <span className="subtle">{counts[s]}</span>
               </label>
             ))}
-            {loading && <span className="small muted" role="status">Loading shared results</span>}
+            {loading && <span className="small muted" role="status">{t("Loading shared results")}</span>}
           </div>
           <div className="form">
-            <TextInput label="Model" value={filters.model} onChange={(e) => set("model", e.target.value)} placeholder="such as qwen3.8" />
-            <Select label="Engine" value={filters.engine} onChange={(e) => set("engine", e.target.value)}>
-              <option value="">Any engine</option>
+            <TextInput label={t("Model")} value={filters.model} onChange={(e) => set("model", e.target.value)} placeholder={t("such as qwen3.8")} />
+            <Select label={t("Engine")} value={filters.engine} onChange={(e) => set("engine", e.target.value)}>
+              <option value="">{t("Any engine")}</option>
               {engines.map((o) => (
-                <option key={o.value} value={o.value}>{o.value === "other" ? "Other" : engineName(o.value)} ({o.count})</option>
+                <option key={o.value} value={o.value}>{o.value === "other" ? t("Other") : engineName(o.value)} ({o.count})</option>
               ))}
             </Select>
-            <Select label="Hardware" value={filters.hardware} onChange={(e) => set("hardware", e.target.value)}>
-              <option value="">Any hardware</option>
-              <optgroup label="Memory class">
-                {classes.map((o) => <option key={o.value} value={`class:${o.value}`}>{o.value} ({o.count})</option>)}
+            <Select label={t("Hardware")} value={filters.hardware} onChange={(e) => set("hardware", e.target.value)}>
+              <option value="">{t("Any hardware")}</option>
+              <optgroup label={t("Memory class")}>
+                {classes.map((o) => <option key={o.value} value={`class:${o.value}`}>{fromData(o.value)} ({o.count})</option>)}
               </optgroup>
-              <optgroup label="GPU model">
-                {gpus.map((o) => <option key={o.value} value={`gpu:${o.value}`}>{o.value} ({o.count})</option>)}
+              <optgroup label={t("GPU model")}>
+                {gpus.map((o) => <option key={o.value} value={`gpu:${o.value}`}>{fromData(o.value)} ({o.count})</option>)}
               </optgroup>
             </Select>
-            <Select label="Run" value={filters.run} onChange={(e) => set("run", e.target.value)}>
-              <option value="">Any run</option>
+            <Select label={t("Run##noun")} value={filters.run} onChange={(e) => set("run", e.target.value)}>
+              <option value="">{t("Any run")}</option>
               {runs.map((o) => <option key={o.value} value={o.value}>{runLabel(o.value)} ({o.count})</option>)}
             </Select>
-            <Select label="Thinking observed" value={filters.thinking} onChange={(e) => set("thinking", e.target.value)}>
-              <option value="">Any</option>
-              <option value="off">Off</option>
-              <option value="on">On</option>
-              <option value="mixed">Mixed</option>
-              <option value="unknown">Unknown</option>
+            <Select label={t("Thinking observed")} value={filters.thinking} onChange={(e) => set("thinking", e.target.value)}>
+              <option value="">{t("Any")}</option>
+              <option value="off">{t("Off")}</option>
+              <option value="on">{t("On")}</option>
+              <option value="mixed">{t("Mixed")}</option>
+              <option value="unknown">{t("Unknown")}</option>
             </Select>
-            <Select label="Date" value={String(filters.days)} onChange={(e) => set("days", Number(e.target.value))}>
-              <option value="0">Any time</option>
-              <option value="30">Last 30 days</option>
-              <option value="90">Last 90 days</option>
-              <option value="365">Last year</option>
+            <Select label={t("Date")} value={String(filters.days)} onChange={(e) => set("days", Number(e.target.value))}>
+              <option value="0">{t("Any time")}</option>
+              <option value="30">{t("Last 30 days")}</option>
+              <option value="90">{t("Last 90 days")}</option>
+              <option value="365">{t("Last year")}</option>
             </Select>
-            <Select label="Verdict" value={filters.verdict} onChange={(e) => set("verdict", e.target.value)}>
-              <option value="">Any verdict</option>
-              {(["valid", "noisy", "measured", "verified", "snippet"] as const).map((v) => <option key={v} value={v}>{VERDICT_NAMES[v]}</option>)}
+            <Select label={t("Verdict")} value={filters.verdict} onChange={(e) => set("verdict", e.target.value)}>
+              <option value="">{t("Any verdict")}</option>
+              {(["valid", "noisy", "measured", "verified", "snippet"] as const).map((v) => <option key={v} value={v}>{t(VERDICT_NAMES[v])}</option>)}
             </Select>
-            <Select label="Group by" value={group} onChange={(e) => setGroup(e.target.value as GroupKey)}>
-              {(Object.keys(GROUP_NAMES) as GroupKey[]).map((g) => <option key={g} value={g}>{GROUP_NAMES[g]}</option>)}
+            <Select label={t("Group by")} value={group} onChange={(e) => setGroup(e.target.value as GroupKey)}>
+              {(Object.keys(GROUP_NAMES) as GroupKey[]).map((g) => <option key={g} value={g}>{t(GROUP_NAMES[g])}</option>)}
             </Select>
-            <Select label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
-              {(Object.keys(SORT_NAMES) as SortKey[]).map((s) => <option key={s} value={s}>{SORT_NAMES[s]}</option>)}
+            <Select label={t("Sort by")} value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+              {(Object.keys(SORT_NAMES) as SortKey[]).map((s) => <option key={s} value={s}>{t(SORT_NAMES[s])}</option>)}
             </Select>
           </div>
           <EvidenceFilters rows={all} value={evidence} set={setEvidence} />
           <div className="row small muted" style={{ justifyContent: "space-between" }}>
             <span>
-              {visible.length} of {all.length} rows. Speeds are tok/s per request; reports used their own tests, so read them as ranges.
+              {t("{n} of {n2} rows. Speeds are tok/s per request; reports used their own tests, so read them as ranges.", { n: visible.length, n2: all.length })}
             </span>
-            {filtered && <Button size="sm" variant="ghost" onClick={() => {setFilters(NO_FILTERS); setEvidence(defaults);}}>Clear filters</Button>}
+            {filtered && <Button size="sm" variant="ghost" onClick={() => {setFilters(NO_FILTERS); setEvidence(defaults);}}>{t("Clear filters")}</Button>}
           </div>
         </div>
       </Card>
 
       {access.mode === "live" && shared === null && !error ? (
-        <div className="stack" role="status" aria-label="Loading shared results">
+        <div className="stack" role="status" aria-label={t("Loading shared results")}>
           {[0, 1, 2, 3].map((i) => <Skeleton key={i} height={44} />)}
         </div>
       ) : visible.length === 0 ? (
-        <EmptyState icon="community" title={all.length ? "Nothing matches these filters" : "No shared results yet"}>
-          {all.length ? "Clear a filter or turn a source back on." : "Turn on sharing in Settings, then use Share on a valid benchmark result."}
+        <EmptyState icon="community" title={all.length ? t("Nothing matches these filters") : t("No shared results yet")}>
+          {all.length ? t("Clear a filter or turn a source back on.") : t("Turn on sharing in Settings, then use Share on a valid benchmark result.")}
         </EmptyState>
       ) : (
         sections.map((sec) => (
@@ -388,7 +390,7 @@ export default function Community() {
               {sec.hint && <p className="small muted" style={{ margin: "4px 0 0" }}>{sec.hint}</p>}
               {!sec.source && (
                 <div className="legend" style={{ marginTop: 6 }}>
-                  {SOURCES.map((s) => <span key={s}><i style={{ background: SOURCE_COLOR[s] }} />{SOURCE_NAMES[s]}</span>)}
+                  {SOURCES.map((s) => <span key={s}><i style={{ background: SOURCE_COLOR[s] }} />{t(SOURCE_NAMES[s])}</span>)}
                 </div>
               )}
             </div>
@@ -397,7 +399,7 @@ export default function Community() {
                 {group !== "none" && (
                   <>
                     <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>
-                      {g.label} <span className="subtle small">{g.rows.length} {g.rows.length === 1 ? "row" : "rows"}</span>
+                      {fromData(g.label)} <span className="subtle small">{g.rows.length === 1 ? t("{n} row", { n: g.rows.length }) : t("{n} rows", { n: g.rows.length })}</span>
                     </h3>
                     {g.detail && <p className="small muted" style={{ margin: 0 }}>{g.detail}</p>}
                   </>

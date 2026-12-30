@@ -1,3 +1,4 @@
+import { fromData, FromData } from "../../lib/fromData";
 import { num } from "../../lib/format";
 import { useMemo, useState } from "react";
 import {
@@ -20,12 +21,16 @@ import { Badge, Button, Card, Chip, Icon, Notice } from "../ui";
 import { EvidenceBadge } from "../../pages/Optimize";
 import { EffectPanel } from "./EffectPanel";
 import { StartedNote } from "../engines/StartDecisionNote";
+import { rich, t } from "../../lib/i18n";
 
 export function shortContext(value: AutoNumber | null | undefined): string {
   const n = autoValue(value);
-  if (n == null) return "Auto";
+  if (n == null) return t("Auto");
   return n >= 1024 && n % 1024 === 0 ? `${n / 1024}K` : num(n);
 }
+
+/** "Coding agent (LM Studio)": the family in the app's language, the engine's name as it is. */
+const defaultTitle = (title: string) => title.replace(/^(.*?)( \([^)]*\))?$/, (_, family: string, engine = "") => fromData(family) + engine);
 
 /** Model ids to offer for an engine: what its running server lists, then library files. */
 export function modelChoices(engine: EngineKind, engines: EngineStatus[], library: LibraryFile[]): string[] {
@@ -58,10 +63,10 @@ export function DefaultsList({ families, defaults, status, engine, selected, onS
         const items = defaults.filter((d) => d.family === f.id && !hidden.has(d.id) && (engine === "all" || d.engine === engine));
         if (items.length === 0) return null;
         return (
-          <div className="default-family" key={f.id} role="group" aria-label={f.title}>
+          <div className="default-family" key={f.id} role="group" aria-label={fromData(f.title)}>
             <div className="default-family-head">
-              <strong>{f.title}</strong>
-              <span className="small muted">{f.summary}</span>
+              <strong>{fromData(f.title)}</strong>
+              <span className="small muted"><FromData text={f.summary} /></span>
             </div>
             <div className="default-engines">
               {items.map((d) => {
@@ -73,13 +78,13 @@ export function DefaultsList({ families, defaults, status, engine, selected, onS
                     type="button"
                     className="default-pill"
                     aria-pressed={selected === d.id}
-                    aria-label={d.title}
-                    title={`${d.title}: ${shortContext(d.profile.context)} x ${d.profile.parallel}, thinking ${d.profile.thinking}`}
+                    aria-label={defaultTitle(d.title)}
+                    title={t("{title}: {context} x {parallel}, thinking {thinking}", { title: defaultTitle(d.title), context: shortContext(d.profile.context), parallel: d.profile.parallel, thinking: t(d.profile.thinking) })}
                     onClick={() => onSelect(d)}
                   >
                     <EngineIcon {...meta} size={20} name={ENGINE_NAMES[d.engine]} />
                     <span>{ENGINE_NAMES[d.engine]}</span>
-                    <span className="num subtle">{shortContext(d.profile.context)}{(autoValue(d.profile.parallel) ?? 1) > 1 ? ` x${d.profile.parallel}` : ""}</span>
+                    <span className="num subtle">{((autoValue(d.profile.parallel) ?? 1) > 1) ? `${shortContext(d.profile.context)} x${d.profile.parallel}` : shortContext(d.profile.context)}</span>
                     {st?.copy && <span className={`default-dot${st.changed ? " changed" : ""}`} aria-hidden="true" />}
                   </button>
                 );
@@ -122,23 +127,23 @@ export function DefaultDetail({ d, family, status, engines, library, modelPathFo
   const p = d.profile;
 
   return (
-    <Card aria-label={`Built-in default ${d.title}`}>
+    <Card aria-label={t("Built-in default {title}", { title: defaultTitle(d.title) })}>
       <div className="card-head">
         <EngineIcon {...meta} size={32} name={ENGINE_NAMES[d.engine]} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h2>{d.title}</h2>
-          <div className="small muted">{family?.summary}</div>
+          <h2>{defaultTitle(d.title)}</h2>
+          <div className="small muted">{family && <FromData text={family.summary} />}</div>
         </div>
-        <Badge tone="accent">Built-in</Badge>
+        <Badge tone="accent">{t("Built-in")}</Badge>
       </div>
 
       <div className="chips" style={{ marginTop: 12 }}>
-        <Chip>{autoValue(p.context) == null ? "Auto context" : `${shortContext(p.context)} per slot`}</Chip>
-        <Chip>{autoValue(p.parallel) == null ? "Auto slots" : `${p.parallel} ${p.parallel === 1 ? "slot" : "slots"}`}</Chip>
-        <Chip>thinking {p.thinking}</Chip>
+        <Chip>{autoValue(p.context) == null ? t("Auto context") : t("{context} per slot", { context: shortContext(p.context) })}</Chip>
+        <Chip>{autoValue(p.parallel) == null ? t("Auto slots") : p.parallel === 1 ? t("{parallel} slot", { parallel: p.parallel }) : t("{parallel} slots", { parallel: p.parallel })}</Chip>
+        <Chip>{t("thinking {thinking}", { thinking: t(p.thinking) })}</Chip>
         {p.kv_cache && <Chip>KV {p.kv_cache}</Chip>}
-        {p.flash_attention != null && <Chip>flash attention {p.flash_attention ? "on" : "off"}</Chip>}
-        {p.temperature != null && <Chip>temp {p.temperature}</Chip>}
+        {p.flash_attention != null && <Chip>{p.flash_attention ? t("flash attention on") : t("flash attention off")}</Chip>}
+        {p.temperature != null && <Chip>{t("temp {temperature}", { temperature: p.temperature })}</Chip>}
         {p.port != null && <Chip>:{p.port}</Chip>}
         {Object.entries(p.env ?? {}).map(([k, v]) => <Chip key={k}>{k}={v}</Chip>)}
         <EvidenceBadge evidence={d.evidence} />
@@ -147,33 +152,33 @@ export function DefaultDetail({ d, family, status, engines, library, modelPathFo
       {status?.copy && (
         <div style={{ marginTop: 12 }}>
           <Notice tone={status.changed ? "warn" : "info"}>
-            Your profile <strong>{status.copy}</strong> was made from this default{status.changed ? " and has been changed since; Restore defaults resets it (its model stays)" : ""}.{" "}
-            <button type="button" className="link-button" onClick={() => onOpenProfile(status.copy!)}>Open it</button>
+            {status.changed ? rich("Your profile {copy} was made from this default and has been changed since; Restore defaults resets it (its model stays).", { copy: <strong>{status.copy}</strong> }) : rich("Your profile {copy} was made from this default.", { copy: <strong>{status.copy}</strong> })}{" "}
+            <button type="button" className="link-button" onClick={() => onOpenProfile(status.copy!)}>{t("Open it")}</button>
           </Notice>
         </div>
       )}
 
       <details className="small" style={{ marginTop: 12 }}>
-        <summary className="details-summary">Why these values</summary>
+        <summary className="details-summary">{t("Why these values")}</summary>
         <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
-          {d.why.map((w) => <li key={w}>{w}</li>)}
+          {d.why.map((w) => <li key={w}><FromData text={w} /></li>)}
         </ul>
       </details>
 
       <div className="card-section" style={{ marginTop: 16 }}>
         <label>
-          <span>Model for {ENGINE_NAMES[d.engine]}</span>
+          <span>{t("Model for {engine_names}", { engine_names: ENGINE_NAMES[d.engine] })}</span>
           <input
             type="text"
             list={listId}
             value={model}
-            placeholder={d.engine === "llamacpp" ? "GGUF path or library file" : "model id"}
+            placeholder={d.engine === "llamacpp" ? t("GGUF path or library file") : t("model id")}
             onChange={(e) => setModel(e.target.value)}
           />
           <datalist id={listId}>
             {choices.map((c) => <option key={c} value={c} />)}
           </datalist>
-          <span className="field-hint">The template keeps every setting; only the model is yours to pick.</span>
+          <span className="field-hint">{t("The template keeps every setting; only the model is yours to pick.")}</span>
         </label>
       </div>
 
@@ -187,18 +192,18 @@ export function DefaultDetail({ d, family, status, engines, library, modelPathFo
             <Notice tone={result.error ? "warn" : "success"}>
               <div className="stack" style={{ gap: 6 }}>
                 <span>
-                  Saved profile <strong>{result.profile.name}</strong>.{" "}
+                  {rich("Saved profile {name}.", { name: <strong>{result.profile.name}</strong> })}{" "}
                   {result.started
-                    ? <>Loaded <strong>{result.profile.model}</strong> into {ENGINE_NAMES[result.profile.engine]} at <code className="mono">{result.started.base_url}</code>.</>
+                    ? <>{rich("Loaded {model} into {engine_names} at {base_url}.", { model: <strong>{result.profile.model}</strong>, engine_names: ENGINE_NAMES[result.profile.engine], base_url: <code className="mono">{result.started.base_url}</code> })}</>
                     : result.error
-                      ? <>Starting failed: {result.error}</>
-                      : <>Not started yet.</>}
+                      ? <>{t("Starting failed: {error}", { error: result.error })}</>
+                      : <>{t("Not started yet.")}</>}
                 </span>
                 <StartedNote started={result.started} inline />
                 {result.started && result.started.command.length > 0 && <code className="mono small">{result.started.command.join(" ")}</code>}
                 <div className="row" style={{ gap: 8 }}>
-                  <Button size="sm" icon="profiles" onClick={() => onOpenProfile(result.profile!.name)}>Open profile</Button>
-                  {result.started && <Button size="sm" icon="link" onClick={onIntegrations}>Connect a tool</Button>}
+                  <Button size="sm" icon="profiles" onClick={() => onOpenProfile(result.profile!.name)}>{t("Open profile")}</Button>
+                  {result.started && <Button size="sm" icon="link" onClick={onIntegrations}>{t("Connect a tool")}</Button>}
                 </div>
               </div>
             </Notice>
@@ -209,14 +214,14 @@ export function DefaultDetail({ d, family, status, engines, library, modelPathFo
       )}
 
       <div className="card-foot wrap" style={{ marginTop: 20 }}>
-        <Button variant="primary" icon="play" disabled={!m} loading={busy} onClick={() => onApply(m, true)}>Apply and start</Button>
-        <Button icon="plus" disabled={!m || busy} onClick={() => onApply(m, false)}>Save as profile</Button>
-        <Button icon="copy" onClick={() => onDuplicate(m)}>Duplicate to edit</Button>
-        <Button icon="zap" variant="ghost" onClick={() => onOptimize(m)}>Open in Optimize</Button>
+        <Button variant="primary" icon="play" disabled={!m} loading={busy} onClick={() => onApply(m, true)}>{t("Apply and start")}</Button>
+        <Button icon="plus" disabled={!m || busy} onClick={() => onApply(m, false)}>{t("Save as profile")}</Button>
+        <Button icon="copy" onClick={() => onDuplicate(m)}>{t("Duplicate to edit")}</Button>
+        <Button icon="zap" variant="ghost" onClick={() => onOptimize(m)}>{t("Open in Optimize")}</Button>
         <span className="spacer" />
-        <Button icon="x" variant="ghost" onClick={onHide} title="Hide this default; Restore defaults brings it back">Hide</Button>
+        <Button icon="x" variant="ghost" onClick={onHide} title={t("Hide this default; Restore defaults brings it back")}>{t("Hide")}</Button>
       </div>
-      {!m && <p className="small muted" style={{ marginTop: 8 }}><Icon name="info" size={12} /> Pick a model to apply it.</p>}
+      {!m && <p className="small muted" style={{ marginTop: 8 }}><Icon name="info" size={12} />{" "}{t("Pick a model to apply it.")}</p>}
     </Card>
   );
 }

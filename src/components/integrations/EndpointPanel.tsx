@@ -4,6 +4,7 @@ import { errorText } from "../../lib/format";
 import { benchable, sameServer } from "../bench/startLogic";
 import { Badge, Button, CardHeader, Icon, Notice } from "../ui";
 import "./integrationTools.css";
+import { t } from "../../lib/i18n";
 
 const DEFAULT_CONTEXT = 32768;
 
@@ -86,9 +87,9 @@ export function useIntegrationEndpoint() {
 
   const complete = !!input.base_url && !!model.trim();
   const numericIssue = !Number.isSafeInteger(input.context) || Number(input.context) < 512
-    ? "Context must be a whole number of at least 512 tokens."
+    ? t("Context must be a whole number of at least 512 tokens.")
     : input.max_output != null && (!Number.isSafeInteger(input.max_output) || input.max_output < 1 || input.max_output >= Number(input.context))
-      ? "Choose a whole number of output tokens below the context limit." : "";
+      ? t("Choose a whole number of output tokens below the context limit.") : "";
   useEffect(() => {
     if (!complete || numericIssue) return;
     let live = true;
@@ -123,94 +124,95 @@ type Selection = ReturnType<typeof useIntegrationEndpoint>;
 export function EndpointPanel({ selection: x }: { selection: Selection }) {
   const chats = x.selected?.models.filter(m => !m.embedding) ?? [];
   const contextMismatch = x.detected && x.detected !== Number(x.context);
-  return <section className="card integration-tools" aria-label="Endpoint" onChangeCapture={x.markEdited}>
-    <CardHeader title="Engine and model" level={2} icon={<span className="stat-icon"><Icon name="engine" size={15} /></span>} />
-    {x.detectError && <Notice tone="warn">Detection failed. Enter a target manually. {x.detectError}</Notice>}
-    {!x.detecting && !x.detectError && !x.engines.length && <Notice tone="warn">No engine is running. Start one from Engines or Profiles, or type its address below.</Notice>}
+  return <section className="card integration-tools" aria-label={t("Endpoint")} onChangeCapture={x.markEdited}>
+    <CardHeader title={t("Engine and model")} level={2} icon={<span className="stat-icon"><Icon name="engine" size={15} /></span>} />
+    {x.detectError && <Notice tone="warn">{t("Detection failed. Enter a target manually. {detectError}", { detectError: x.detectError })}</Notice>}
+    {!x.detecting && !x.detectError && !x.engines.length && <Notice tone="warn">{t("No engine is running. Start one from Engines or Profiles, or type its address below.")}</Notice>}
     <div className="form">
       {!!x.engines.length && <label>
-        Engine
-        <select aria-label="Engine" value={x.index} onChange={e => x.changeEngine(Number(e.target.value))}>
-          {x.engines.map((e, i) => <option key={i} value={i}>{ENGINE_NAMES[e.kind]} at {e.base_url}</option>)}
-          <option value={-1}>Enter manually</option>
+        {t("Engine")}
+        <select aria-label={t("Engine")} value={x.index} onChange={e => x.changeEngine(Number(e.target.value))}>
+          {x.engines.map((e, i) => <option key={i} value={i}>{t("{engine_names} at {base_url}", { engine_names: ENGINE_NAMES[e.kind], base_url: e.base_url })}</option>)}
+          <option value={-1}>{t("Enter manually")}</option>
         </select>
       </label>}
       {!x.selected && <label>
-        Engine kind
-        <select aria-label="Engine kind" value={x.kind} onChange={e => x.changeKind(e.target.value as EngineKind)}>
+        {t("Engine kind")}
+        <select aria-label={t("Engine kind")} value={x.kind} onChange={e => x.changeKind(e.target.value as EngineKind)}>
           {(Object.keys(ENGINE_NAMES) as EngineKind[]).map(k => <option key={k} value={k}>{ENGINE_NAMES[k]}</option>)}
         </select>
       </label>}
       <label>
-        Address
-        <input aria-label="Base URL" value={x.baseUrl} spellCheck={false} autoComplete="off"
+        {t("Address")}
+        <input aria-label={t("Base URL")} value={x.baseUrl} spellCheck={false} autoComplete="off"
           onChange={e => x.changeAddress(e.target.value)} placeholder="http://127.0.0.1:1234" />
       </label>
       <label>
-        Model
-        {chats.length ? <select aria-label="Model" value={x.model} onChange={e => x.chooseModel(e.target.value)}>
+        {t("Model")}
+        {chats.length ? <select aria-label={t("Model")} value={x.model} onChange={e => x.chooseModel(e.target.value)}>
           {chats.map(m => <option key={m.id} value={m.id}>
-            {m.id}{!benchable(m) ? " (remote)" : m.loaded ? " (loaded)" : ""}
+            {m.id}{!benchable(m) ? ` ${t("(remote)")}` : m.loaded ? ` ${t("(loaded)")}` : ""}
           </option>)}
-        </select> : <input aria-label="Model" value={x.model} onChange={e => x.chooseModel(e.target.value)} placeholder="model id" />}
+        </select> : <input aria-label={t("Model")} value={x.model} onChange={e => x.chooseModel(e.target.value)} placeholder={t("model id")} />}
       </label>
       <label>
-        Context
-        <input aria-label="Context" type="number" min={512} value={x.context} onChange={e => x.setContext(e.target.value)} />
+        {t("Context")}
+        <input aria-label={t("Context")} type="number" min={512} value={x.context} onChange={e => x.setContext(e.target.value)} />
       </label>
       <label>
-        Maximum output
-        <input aria-label="Maximum output" type="number" min={1} value={x.output} placeholder="Automatic"
+        {t("Maximum output")}
+        <input aria-label={t("Maximum output")} type="number" min={1} value={x.output} placeholder={t("Automatic")}
           onChange={e => x.setOutput(e.target.value)} />
       </label>
       <label>
-        Thinking
-        <select aria-label="Thinking" value={x.thinking} onChange={e => x.setThinking(e.target.value as Thinking)}>
-          <option value="off">off</option><option value="on">on</option><option value="default">default</option>
+        {t("Thinking")}
+        <select aria-label={t("Thinking")} value={x.thinking} onChange={e => x.setThinking(e.target.value as Thinking)}>
+          <option value="off">{t("off")}</option><option value="on">{t("on")}</option><option value="default">{t("default")}</option>
         </select>
       </label>
       <label>
-        API key
-        <input aria-label="API key" type="password" value={x.apiKey} onChange={e => x.changeKey(e.target.value)}
-          placeholder="Optional" autoComplete="off" spellCheck={false} />
+        {t("API key")}
+        <input aria-label={t("API key")} type="password" value={x.apiKey} onChange={e => x.changeKey(e.target.value)}
+          placeholder={t("Optional")} autoComplete="off" spellCheck={false} />
       </label>
     </div>
     {x.apiKey.trim() && <div className="integration-warning">
-      <label className="row"><input type="checkbox" checked={x.includeKey} onChange={e => x.setIncludeKey(e.target.checked)} />
-        Include my key in plain text in generated settings
+      <label className="row">
+        <input type="checkbox" checked={x.includeKey} onChange={e => x.setIncludeKey(e.target.checked)} />
+        {t("Include my key in plain text in generated settings")}
       </label>
-      <p className="small">Copies, scripts and saved files can expose this key. Editing the address, engine or model clears it.</p>
-      <Button size="sm" onClick={x.clearKey}>Clear key</Button>
+      <p className="small">{t("Copies, scripts and saved files can expose this key. Editing the address, engine or model clears it.")}</p>
+      <Button size="sm" onClick={x.clearKey}>{t("Clear key")}</Button>
     </div>}
     {x.issue && <Notice tone="error">{x.issue}</Notice>}
-    {x.complete && !x.issue && !x.target && <p role="status" className="small muted">Checking settings locally…</p>}
+    {x.complete && !x.issue && !x.target && <p role="status" className="small muted">{t("Checking settings locally…")}</p>}
     {x.target && <>
-      <div className="row small integration-budget" aria-label="Token budget">
-        <Badge tone={x.risky ? "warn" : "ok"}>{x.target.loopback ? "Loopback" : "Network address"}</Badge>
-        <span>{x.found ? x.found.remote || x.cloud ? "Hosted model" : x.found.loaded ? "Loaded model" : "Model not loaded" : "Model not verified"}</span>
-        <span>{x.target.max_input} input + {x.target.max_output} output tokens</span>
-        {x.output && <Button size="sm" onClick={() => x.setOutput("")}>Use automatic output</Button>}
+      <div className="row small integration-budget" aria-label={t("Token budget")}>
+        <Badge tone={x.risky ? "warn" : "ok"}>{x.target.loopback ? t("Loopback") : t("Network address")}</Badge>
+        <span>{x.found ? x.found.remote || x.cloud ? t("Hosted model") : x.found.loaded ? t("Loaded model") : t("Model not loaded") : t("Model not verified")}</span>
+        <span>{t("{max_input} input + {max_output} output tokens", { max_input: x.target.max_input, max_output: x.target.max_output })}</span>
+        {x.output && <Button size="sm" onClick={() => x.setOutput("")}>{t("Use automatic output")}</Button>}
       </div>
-      <p className="small muted">This is a configuration preview. Tools may cap the reply or leave thinking to the server.</p>
+      <p className="small muted">{t("This is a configuration preview. Tools may cap the reply or leave thinking to the server.")}</p>
       <details>
-        <summary>Client addresses</summary>
+        <summary>{t("Client addresses")}</summary>
         <dl className="integration-targets small">
-          <dt>OpenAI base</dt><dd>{x.target.openai}</dd>
-          <dt>Anthropic base</dt><dd>{x.target.anthropic}</dd>
-          <dt>Docker base</dt><dd>{x.target.docker}</dd>
+          <dt>{t("OpenAI base")}</dt><dd>{x.target.openai}</dd>
+          <dt>{t("Anthropic base")}</dt><dd>{x.target.anthropic}</dd>
+          <dt>{t("Docker base")}</dt><dd>{x.target.docker}</dd>
         </dl>
-        <p className="small muted">Addresses are derived locally. Client support and reachability have not been tested.</p>
+        <p className="small muted">{t("Addresses are derived locally. Client support and reachability have not been tested.")}</p>
       </details>
       {!!contextMismatch && <Notice tone="warn">
-        This model reports a context of {x.detected} tokens per request. A larger value can cause the client to compact too late.{" "}
-        <Button size="sm" onClick={() => { x.setContext(String(x.detected)); x.setOutput(""); }}>Use loaded context</Button>
+        {t("This model reports a context of {detected} tokens per request. A larger value can cause the client to compact too late.", { detected: x.detected ?? "" })}{" "}
+        <Button size="sm" onClick={() => { x.setContext(String(x.detected)); x.setOutput(""); }}>{t("Use loaded context")}</Button>
       </Notice>}
       {x.risky && <div className="integration-warning">
-        {!x.target.loopback && <p>This address is outside loopback. {x.target.https ? "Check the destination before sharing data." : "HTTP sends prompts and keys without encryption."}</p>}
-        {x.cloud && <p>The model can forward requests to a hosted provider, even through a local address.</p>}
+        {!x.target.loopback && <p>{x.target.https ? t("This address is outside loopback. Check the destination before sharing data.") : t("This address is outside loopback. HTTP sends prompts and keys without encryption.")}</p>}
+        {x.cloud && <p>{t("The model can forward requests to a hosted provider, even through a local address.")}</p>}
         <label className="row">
           <input type="checkbox" checked={x.acknowledged} onChange={e => x.setAcknowledged(e.target.checked)} />
-          I reviewed where this client may send data
+          {t("I reviewed where this client may send data")}
         </label>
       </div>}
     </>}

@@ -15,6 +15,7 @@ import {
 import { errorText, num } from "../../lib/format";
 import { useTauriEvent } from "../../lib/useTauriEvent";
 import { Badge, Button, Card, CardHeader, Notice, Select, TableWrap, TextInput, useToast } from "../ui";
+import { rich, t } from "../../lib/i18n";
 
 const BUDGETS = [10, 20, 30];
 
@@ -27,20 +28,20 @@ export function reportModel(path: string): string {
   return fileName(path).replace(/-\d{5}-of-\d{5}(\.gguf)$/i, "$1");
 }
 
-function TrialRow({ t }: { t: TuneTrial }) {
-  const m = t.measures;
+function TrialRow({ t: item }: { t: TuneTrial }) {
+  const m = item.measures;
   const result =
-    t.status === "ok" ? (t.kept ? <Badge tone="ok">{t.axis === "baseline" ? "Starting point" : "Best so far"}</Badge> : t.message?.startsWith("GPU memory nearly full") ? <Badge tone="warn">VRAM nearly full</Badge> : <span className="muted">Slower or within noise</span>)
-    : t.status === "does-not-fit" ? <Badge tone="warn">Does not fit</Badge>
-    : t.status === "cancelled" ? <span className="muted">Stopped</span>
-    : <Badge tone="bad">Failed</Badge>;
+    item.status === "ok" ? (item.kept ? <Badge tone="ok">{item.axis === "baseline" ? t("Starting point") : t("Best so far")}</Badge> : item.message?.startsWith("GPU memory nearly full") ? <Badge tone="warn">{t("VRAM nearly full")}</Badge> : <span className="muted">{t("Slower or within noise")}</span>)
+    : item.status === "does-not-fit" ? <Badge tone="warn">{t("Does not fit")}</Badge>
+    : item.status === "cancelled" ? <span className="muted">{t("Stopped")}</span>
+    : <Badge tone="bad">{t("Failed")}</Badge>;
   return (
     <tr>
-      <td className="fig">{t.index}</td>
-      <td>{TUNE_AXIS_LABELS[t.axis]}</td>
+      <td className="fig">{item.index}</td>
+      <td>{t(TUNE_AXIS_LABELS[item.axis])}</td>
       <td className="cell-main">
-        {t.description}
-        {t.message && <div className="cell-sub">{t.message}</div>}
+        {item.description}
+        {item.message && <div className="cell-sub">{item.message}</div>}
       </td>
       <td className="fig">{m ? num(m.decode_tps, undefined, 1) : "-"}</td>
       <td className="fig">{m ? num(m.prompt_tps, undefined, 0) : "-"}</td>
@@ -141,11 +142,11 @@ export function TunePanel({ goal, modelPath, base, draftModel, context, agents, 
         return;
       }
       const clash = (await api.profilesList()).find((p) => p.name.toLowerCase() === profile.name.toLowerCase());
-      if (clash && !window.confirm(`A profile named "${clash.name}" already exists. Replace it?`)) return;
+      if (clash && !window.confirm(t("A profile named \"{name}\" already exists. Replace it?", { name: clash.name }))) return;
       if (clash && clash.name !== profile.name) await api.profileDelete(clash.name);
       await api.profileSave(profile);
       setSaved(profile.name);
-      notify({ title: "Profile saved", text: `${profile.name} is on the Profiles page.`, tone: "ok" });
+      notify({ title: t("Profile saved"), text: t("{name} is on the Profiles page.", { name: profile.name }), tone: "ok" });
     } catch (e) {
       setError(errorText(e));
     }
@@ -153,37 +154,36 @@ export function TunePanel({ goal, modelPath, base, draftModel, context, agents, 
 
   const o = report?.outcome;
   return (
-    <Card data-tune-panel aria-label="Tune on this PC">
-      <CardHeader title="Tune on this PC" level={3} />
+    <Card data-tune-panel aria-label={t("Tune on this PC")}>
+      <CardHeader title={t("Tune on this PC")} level={3} />
       <p className="small muted" style={{ marginTop: 0 }}>
-        Starts llama.cpp with this model once per candidate, measures each for under a minute, and keeps a change only when it wins clearly:
-        drafting first, then the GPU and RAM split, batch sizes, KV cache and threads. A model that fits the GPU takes a few minutes; a split one runs up to the time budget. The GPU is busy until it ends, so stop other engines first.
+        {t("Starts llama.cpp with this model once per candidate, measures each for under a minute, and keeps a change only when it wins clearly: drafting first, then the GPU and RAM split, batch sizes, KV cache and threads. A model that fits the GPU takes a few minutes; a split one runs up to the time budget. The GPU is busy until it ends, so stop other engines first.")}
       </p>
       <div className="card-foot">
-        <Select label="Time budget" value={minutes} disabled={running} onChange={(e) => setMinutes(Number(e.target.value))}>
-          {BUDGETS.map((m) => <option key={m} value={m}>{m} minutes</option>)}
+        <Select label={t("Time budget")} value={minutes} disabled={running} onChange={(e) => setMinutes(Number(e.target.value))}>
+          {BUDGETS.map((m) => <option key={m} value={m}>{t("{m} minutes", { m })}</option>)}
         </Select>
         <span className="spacer" />
         {running
-          ? <Button icon="stop" onClick={() => { if (job !== null) void api.jobCancel(job); }}>Stop</Button>
-          : <Button variant="primary" icon="gauge" onClick={() => void start()}>{report ? "Tune again" : "Start tuning"}</Button>}
+          ? <Button icon="stop" onClick={() => { if (job !== null) void api.jobCancel(job); }}>{t("Stop")}</Button>
+          : <Button variant="primary" icon="gauge" onClick={() => void start()}>{report ? t("Tune again") : t("Start tuning")}</Button>}
       </div>
       {error && <div style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></div>}
       {(trials.length > 0 || current) && (
         <div style={{ marginTop: 12 }}>
           <TableWrap>
-            <table aria-label="Tune trials">
+            <table aria-label={t("Tune trials")}>
               <thead>
-                <tr><th>#</th><th>Trying</th><th>Settings</th><th>Decode tok/s</th><th>Prompt tok/s</th><th>4 at once</th><th>Drafts kept</th><th>VRAM</th><th>Load</th><th>Result</th></tr>
+                <tr><th>#</th><th>{t("Trying")}</th><th>{t("Settings")}</th><th>{t("Decode tok/s")}</th><th>{t("Prompt tok/s")}</th><th>{t("4 at once")}</th><th>{t("Drafts kept")}</th><th>VRAM</th><th>{t("Load")}</th><th>{t("Result")}</th></tr>
               </thead>
               <tbody>
-                {trials.map((t) => <TrialRow key={t.index} t={t} />)}
+                {trials.map((item) => <TrialRow key={item.index} t={item} />)}
                 {current && (
                   <tr>
                     <td className="fig">{current.index}</td>
-                    <td>{TUNE_AXIS_LABELS[current.axis]}</td>
+                    <td>{t(TUNE_AXIS_LABELS[current.axis])}</td>
                     <td className="cell-main">{current.description}</td>
-                    <td colSpan={7} className="muted">Running...</td>
+                    <td colSpan={7} className="muted">{t("Running...")}</td>
                   </tr>
                 )}
               </tbody>
@@ -195,17 +195,17 @@ export function TunePanel({ goal, modelPath, base, draftModel, context, agents, 
         <div className="stack" style={{ marginTop: 12 }}>
           <Notice tone={o.improved ? "success" : "info"}>
             {o.improved
-              ? <>Best: <strong>{report!.trials.find((t) => t.kept && JSON.stringify(t.settings) === JSON.stringify(o.best))?.description ?? "see the table"}</strong>, {num(o.speedup ?? 1, undefined, 2)}x the Optimizer's pick (measured on this PC, {report!.trials.length} trials in {num(report!.minutes, undefined, 0)} min).</>
-              : <>The Optimizer's pick stays: nothing beat it clearly.</>}
+              ? <>{rich("Best: {description}, {speedup}x the Optimizer's pick (measured on this PC, {n} trials in {minutes} min).", { description: <strong>{report!.trials.find((item) => item.kept && JSON.stringify(item.settings) === JSON.stringify(o.best))?.description ?? t("see the table")}</strong>, speedup: num(o.speedup ?? 1, undefined, 2), n: report!.trials.length, minutes: num(report!.minutes, undefined, 0) })}</>
+              : <>{t("The Optimizer's pick stays: nothing beat it clearly.")}</>}
             {o.note && <div className="small muted">{o.note}</div>}
-            {o.best.kv && report!.trials[0]?.settings.kv !== o.best.kv && <div className="small muted">The KV cache is quantized: run a quality check on the saved profile to confirm answers stay good.</div>}
+            {o.best.kv && report!.trials[0]?.settings.kv !== o.best.kv && <div className="small muted">{t("The KV cache is quantized: run a quality check on the saved profile to confirm answers stay good.")}</div>}
           </Notice>
           <div className="card-foot">
-            <TextInput label="Profile name" value={name} onChange={(e) => setName(e.target.value)} />
+            <TextInput label={t("Profile name")} value={name} onChange={(e) => setName(e.target.value)} />
             <span className="spacer" />
-            <Button variant={o.improved ? "primary" : undefined} icon="plus" onClick={() => void save()}>Save as profile</Button>
+            <Button variant={o.improved ? "primary" : undefined} icon="plus" onClick={() => void save()}>{t("Save as profile")}</Button>
           </div>
-          {saved && <Notice tone="success">Saved as profile <strong>{saved}</strong>.</Notice>}
+          {saved && <Notice tone="success">{rich("Saved as profile {saved}.", { saved: <strong>{saved}</strong> })}</Notice>}
         </div>
       )}
     </Card>

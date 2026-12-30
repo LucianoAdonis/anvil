@@ -1,4 +1,3 @@
-import { InEnglish } from "./components/help/InEnglish";
 import { msg, rich, t, useLang } from "./lib/i18n";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./styles.css";
@@ -112,8 +111,6 @@ const NEWCOMER_GROUPS: { label: string | null; pages: PageId[] }[] = [
   { label: null, pages: ["glossary", "settings"] },
 ];
 export const NEWCOMER_PAGES = NEWCOMER_GROUPS.flatMap((group) => group.pages);
-/** Pages whose text goes through t(). The others say that they are in English. */
-const TRANSLATED_PAGES = new Set<PageId>(["home", "chat", "glossary", "builds", "discover", "models", "engines"]);
 const MORE_KEY = "anvil.nav.more";
 
 export function pageLabel(id: PageId): string {
@@ -614,14 +611,7 @@ function Shell() {
           {/* One boundary per page (keyed, so another page starts clean) and one for Chat: an
               error in one leaves the sidebar, the status bar and the others working. */}
           <ErrorBoundary key={page} area={t("the {page} page", { page: t(pageLabel(page)) })}>
-            {TRANSLATED_PAGES.has(page) || lang === "en" ? (
-              <Suspense fallback={<PageLoading />}>{renderPage(page, setPage)}</Suspense>
-            ) : (
-              <>
-                <p className="page-language small muted">{t("This page is still in English.")}</p>
-                <InEnglish><Suspense fallback={<PageLoading />}>{renderPage(page, setPage)}</Suspense></InEnglish>
-              </>
-            )}
+            <Suspense fallback={<PageLoading />}>{renderPage(page, setPage)}</Suspense>
           </ErrorBoundary>
           {(chatMounted || page === "chat") && (
             <ErrorBoundary area={t("Chat")}>

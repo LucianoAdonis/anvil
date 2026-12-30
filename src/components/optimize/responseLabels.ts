@@ -1,18 +1,19 @@
 import type { ResponseRuleKind, ResponseStatus } from "../../lib/api";
+import { msg } from "../../lib/i18n";
 
 export const checkLabels: Record<ResponseRuleKind, string> = {
-  object: "Valid JSON object",
-  field: "JSON field exists",
-  string_at: "JSON string equals",
-  expected: "Exact expected answer",
-  contains: "Contains text",
-  excludes: "Excludes text",
-  starts_with: "Starts with",
-  max_chars: "Character limit",
+  object: msg("Valid JSON object"),
+  field: msg("JSON field exists"),
+  string_at: msg("JSON string equals"),
+  expected: msg("Exact expected answer"),
+  contains: msg("Contains text"),
+  excludes: msg("Excludes text"),
+  starts_with: msg("Starts with"),
+  max_chars: msg("Character limit"),
 };
 
 export const outcomes: Record<ResponseStatus, string> = {
-  passed: "Pass", empty: "Blank reply", different: "Different text", missing_text: "Required text missing",
-  forbidden: "Contains forbidden text", prefix: "Wrong prefix", too_long: "Over character limit",
-  invalid_json: "Invalid JSON or duplicate key", wrong_type: "Wrong JSON type", missing_field: "Missing field",
+  passed: msg("Pass##outcome"), empty: msg("Blank reply"), different: msg("Different text"), missing_text: msg("Required text missing"),
+  forbidden: msg("Contains forbidden text"), prefix: msg("Wrong prefix"), too_long: msg("Over character limit"),
+  invalid_json: msg("Invalid JSON or duplicate key"), wrong_type: msg("Wrong JSON type"), missing_field: msg("Missing field"),
 };

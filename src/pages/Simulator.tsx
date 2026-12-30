@@ -2,6 +2,7 @@
 // the top and machines down the side (Macs M1 to M5, common PC builds, CPU only, shared memory),
 // with This PC on top. Measured cells link their source; estimates are ranges and say so.
 // Below it: quality by quantization, and what a speed feels like. docs/SIMULATOR.md.
+import { fromData } from "../lib/fromData";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, type BenchResult, type HardwareInfo } from "../lib/api";
 import {
@@ -15,40 +16,41 @@ import { HelpTip } from "../components/help/HelpTip";
 import { SpeedFeel } from "../components/simulator/SpeedFeel";
 import { WorkloadPlanner } from "../components/simulator/WorkloadPlanner";
 import { QuantLadder } from "../components/simulator/QuantLadder";
+import { msg, rich, t } from "../lib/i18n";
 
 type PlatformFilter = "all" | Platform;
 type BudgetFilter = "all" | Budget;
 
 const PLATFORMS: { id: PlatformFilter; label: string }[] = [
-  { id: "all", label: "All" },
+  { id: "all", label: msg("All") },
   { id: "mac", label: "Mac" },
-  { id: "pc", label: "PC with a GPU" },
-  { id: "shared", label: "Shared memory PC" },
-  { id: "cpu", label: "CPU only" },
+  { id: "pc", label: msg("PC with a GPU") },
+  { id: "shared", label: msg("Shared memory PC") },
+  { id: "cpu", label: msg("CPU only") },
 ];
 
 const BUDGETS: { id: BudgetFilter; label: string }[] = [
-  { id: "all", label: "Any budget" },
-  { id: "entry", label: "Entry" },
-  { id: "mid", label: "Mid-range" },
-  { id: "high", label: "High end" },
-  { id: "workstation", label: "Workstation" },
+  { id: "all", label: msg("Any budget") },
+  { id: "entry", label: msg("Entry") },
+  { id: "mid", label: msg("Mid-range") },
+  { id: "high", label: msg("High end") },
+  { id: "workstation", label: msg("Workstation") },
 ];
 
 const MEMORY = [0, 16, 24, 32, 48, 64, 128];
 
 const GROUPS: { id: Platform; label: string }[] = [
-  { id: "mac", label: "Mac (unified memory)" },
-  { id: "pc", label: "PC builds by GPU" },
-  { id: "shared", label: "Shared memory PCs" },
-  { id: "cpu", label: "CPU only" },
+  { id: "mac", label: msg("Mac (unified memory)") },
+  { id: "pc", label: msg("PC builds by GPU") },
+  { id: "shared", label: msg("Shared memory PCs") },
+  { id: "cpu", label: msg("CPU only") },
 ];
 
 const KIND_LABEL: Record<SpeedValue["kind"], string> = {
-  measured: "Measured",
-  reported: "Reported",
-  estimate: "Estimate",
-  yours: "Your run",
+  measured: msg("Measured"),
+  reported: msg("Reported"),
+  estimate: msg("Estimate"),
+  yours: msg("Your run"),
 };
 
 function sourceHost(url: string): string {
@@ -62,16 +64,16 @@ function sourceHost(url: string): string {
 function Tag({ v }: { v: SpeedValue }) {
   const title = [v.test, v.note].filter(Boolean).join(". ");
   if ((v.kind === "measured" || v.kind === "reported") && v.source) {
-    const label = `${KIND_LABEL[v.kind]}: ${sourceHost(v.source)}`;
+    const label = `${t(KIND_LABEL[v.kind])}: ${sourceHost(v.source)}`;
     return v.source.startsWith("https://") ? (
       <a className={`sim-tag ${v.kind}`} href={v.source} target="_blank" rel="noreferrer" title={title || label} aria-label={label}>
-        {KIND_LABEL[v.kind]}
+        {t(KIND_LABEL[v.kind])}
       </a>
     ) : (
-      <span className={`sim-tag ${v.kind}`} title={`${v.source}${title ? `. ${title}` : ""}`}>{KIND_LABEL[v.kind]}</span>
+      <span className={`sim-tag ${v.kind}`} title={`${v.source}${title ? `. ${title}` : ""}`}>{t(KIND_LABEL[v.kind])}</span>
     );
   }
-  return <span className={`sim-tag ${v.kind}`} title={title || undefined}>{KIND_LABEL[v.kind]}</span>;
+  return <span className={`sim-tag ${v.kind}`} title={title || undefined}>{t(KIND_LABEL[v.kind])}</span>;
 }
 
 /** An estimate reads as a range; when both ends round to one figure it says "about". */
@@ -82,12 +84,12 @@ function speedText(v: SpeedValue): string {
 
 function Cell({ c }: { c: SimCell }) {
   if (c.state === "not_applicable") return <td className="sim-cell na" title={c.note}><span className="subtle small">n/a</span></td>;
-  if (c.state === "no_data") return <td className="sim-cell na" title={c.note}><span className="subtle small">No data</span></td>;
-  if (c.state === "no_fit" || !c.decode) return <td className="sim-cell na" title={c.note}><span className="subtle small">Won't fit</span></td>;
+  if (c.state === "no_data") return <td className="sim-cell na" title={c.note}><span className="subtle small">{t("No data")}</span></td>;
+  if (c.state === "no_fit" || !c.decode) return <td className="sim-cell na" title={c.note}><span className="subtle small">{t("Won't fit")}</span></td>;
   const marker = c.status === "raised" ? "†" : c.status === "offload" ? "*" : "";
   const markerTitle = c.status === "raised"
-    ? "Needs the raised macOS GPU memory limit"
-    : c.status === "offload" ? `About ${Math.round(c.cpuShare * 100)}% of the model runs from system RAM` : undefined;
+    ? t("Needs the raised macOS GPU memory limit")
+    : c.status === "offload" ? t("About {cpuShare}% of the model runs from system RAM", { cpuShare: Math.round(c.cpuShare * 100) }) : undefined;
   return (
     <td className="sim-cell" title={c.note || undefined}>
       <div className="sim-decode num">
@@ -95,7 +97,7 @@ function Cell({ c }: { c: SimCell }) {
         {marker && <sup title={markerTitle} aria-label={markerTitle}>{marker}</sup>}
       </div>
       <div className="sim-prefill small muted num">
-        {c.prefill ? <>read {speedText(c.prefill)}{c.prefill.kind !== c.decode.kind && <span className="subtle"> ({c.prefill.kind === "estimate" ? "est." : KIND_LABEL[c.prefill.kind].toLowerCase()})</span>}</> : "read n/a"}
+        {c.prefill ? <>{t("read {prefill}", { prefill: speedText(c.prefill) })}{c.prefill.kind !== c.decode.kind && <span className="subtle"> ({c.prefill.kind === "estimate" ? t("est.") : t(KIND_LABEL[c.prefill.kind]).toLowerCase()})</span>}</> : t("read n/a")}
       </div>
       {c.decode.kind !== "estimate" && <Tag v={c.decode} />}
       {c.runSetup && <div className="sim-run-settings small muted">{c.runSetup}</div>}
@@ -207,65 +209,65 @@ export default function Simulator() {
   return (
     <div className="page">
       <PageHeader
-        title="Speed simulator"
-        description={showGuidance ? "What a model should run at on different Macs and PC builds, engine by engine." : undefined}
+        title={t("Speed simulator")}
+        description={showGuidance ? t("What a model should run at on different Macs and PC builds, engine by engine.") : undefined}
       />
 
-      <section className="filter-bar sim-options" aria-label="Simulator options">
+      <section className="filter-bar sim-options" aria-label={t("Simulator options")}>
         <div className="sim-options-row">
           <label className="inline">
-            Model
-            <select aria-label="Model" value={model.id} onChange={(e) => pickModel(e.target.value)}>
+            {t("Model")}
+            <select aria-label={t("Model")} value={model.id} onChange={(e) => pickModel(e.target.value)}>
               {SIM.models.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.examples})</option>)}
             </select>
           </label>
           <label className="inline">
-            Quant
-            <select aria-label="Quant" value={quant} onChange={(e) => setQuant(e.target.value)} disabled={model.quants.length === 1}>
+            {t("Quant")}
+            <select aria-label={t("Quant")} value={quant} onChange={(e) => setQuant(e.target.value)} disabled={model.quants.length === 1}>
               {model.quants.map((x) => <option key={x} value={x}>{x}</option>)}
             </select>
             <HelpTip term="quantization" />
           </label>
           <div className="sim-plan"><WorkloadPlanner model={model} quant={quant} rows={rows} engines={engines} thisPc={thisPc} onQuant={setQuant} /></div>
         </div>
-        <ul className="sim-facts small" aria-label="About this model">
-          <li><strong className="num">{size.gb.toFixed(1)} GB</strong> file</li>
-          <li>about <strong className="num">{Math.round(size.gb + model.kv_gb)} GB</strong> with an 8K context</li>
-          {model.moe && <li><strong className="num">{model.active_b}B</strong> active of {model.total_b}B <HelpTip term="moe" /></li>}
-          {q && <li><Badge tone={q.tone} dot>{q.label}</Badge></li>}
-          <li><button type="button" className="link-button small" onClick={() => jump("quant-quality")}>Compare quants</button></li>
+        <ul className="sim-facts small" aria-label={t("About this model")}>
+          <li>{rich("{gb} file", { gb: <strong className="num">{size.gb.toFixed(1)} GB</strong> })}</li>
+          <li>{rich("about {gb} with an 8K context", { gb: <strong className="num">{Math.round(size.gb + model.kv_gb)} GB</strong> })}</li>
+          {model.moe && <li>{rich("{b} active of {total_b}B", { b: <strong className="num">{model.active_b}B</strong>, total_b: model.total_b })}{" "}<HelpTip term="moe" /></li>}
+          {q && <li><Badge tone={q.tone} dot>{fromData(q.label)}</Badge></li>}
+          <li><button type="button" className="link-button small" onClick={() => jump("quant-quality")}>{t("Compare quants")}</button></li>
         </ul>
         <div className="sim-options-row sim-machines">
           <label className="inline">
-            Machines
-            <select aria-label="Platform" value={platform} onChange={(e) => setPlatform(e.target.value as PlatformFilter)}>
-              {PLATFORMS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            {t("Machines")}
+            <select aria-label={t("Platform")} value={platform} onChange={(e) => setPlatform(e.target.value as PlatformFilter)}>
+              {PLATFORMS.map((p) => <option key={p.id} value={p.id}>{t(p.label)}</option>)}
             </select>
           </label>
           <label className="check">
             <input type="checkbox" checked={onlyRuns} onChange={(e) => setOnlyRuns(e.target.checked)} />
-            <span>Only where it runs{onlyRuns && tooSmall > 0 && <span className="subtle"> ({tooSmall} hidden)</span>}</span>
+            <span>{t("Only where it runs")}{onlyRuns && tooSmall > 0 && <span className="subtle">{" "}{t("({tooSmall} hidden)", { tooSmall })}</span>}</span>
           </label>
           <details className="sim-more">
-            <summary>More filters{narrowed > 0 && ` (${narrowed} on)`}</summary>
+            <summary>{narrowed > 0 ? t("More filters ({narrowed} on)", { narrowed }) : t("More filters")}</summary>
             <div className="sim-options-row">
               <label className="inline">
-                Memory
-                <select aria-label="Memory at least" value={minMem} onChange={(e) => setMinMem(Number(e.target.value))}>
-                  {MEMORY.map((m) => <option key={m} value={m}>{m ? `${m} GB or more` : "Any memory"}</option>)}
+                {t("Memory")}
+                <select aria-label={t("Memory at least")} value={minMem} onChange={(e) => setMinMem(Number(e.target.value))}>
+                  {MEMORY.map((m) => <option key={m} value={m}>{m ? t("{m} GB or more", { m }) : t("Any memory")}</option>)}
                 </select>
               </label>
               <label className="inline">
-                Budget
-                <select aria-label="Budget" value={budget} onChange={(e) => setBudget(e.target.value as BudgetFilter)}>
-                  {BUDGETS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+                {t("Budget")}
+                <select aria-label={t("Budget")} value={budget} onChange={(e) => setBudget(e.target.value as BudgetFilter)}>
+                  {BUDGETS.map((b) => <option key={b.id} value={b.id}>{t(b.label)}</option>)}
                 </select>
               </label>
-              <div className="sim-engine-toggles" role="group" aria-label="Engine columns">
+              <div className="sim-engine-toggles" role="group" aria-label={t("Engine columns")}>
                 {SIM.engines.map((e) => (
                   <label key={e.id} className="check small">
                     <input type="checkbox" checked={!hidden.has(e.id)} onChange={() => toggleEngine(e.id)} />
-                    <span>{e.label}{silent.has(e.id) && <span className="subtle"> (no speeds here)</span>}</span>
+                    <span>{e.label}{silent.has(e.id) && <span className="subtle">{" "}{t("(no speeds here)")}</span>}</span>
                   </label>
                 ))}
               </div>
@@ -274,40 +276,40 @@ export default function Simulator() {
         </div>
       </section>
 
-      <ul className="sim-legend small" aria-label="Legend">
-        <li>Tokens per second: writing on top, reading the prompt below. A range is an estimate.</li>
-        {kinds.has("measured") && <li><span className="sim-tag measured">Measured</span> links its source</li>}
-        {kinds.has("reported") && <li><span className="sim-tag reported">Reported</span> by one user</li>}
-        {kinds.has("yours") && <li><span className="sim-tag yours">Your run</span> a short chat on this PC</li>}
-        {statuses.has("raised") && <li><sup>{"†"}</sup> needs the raised macOS GPU limit</li>}
-        {statuses.has("offload") && <li><sup>*</sup> partly in system RAM</li>}
-        {showGuidance && <li><button type="button" className="link-button small" onClick={() => jump("speed-feel")}>What does tok/s feel like?</button></li>}
+      <ul className="sim-legend small" aria-label={t("Legend")}>
+        <li>{t("Tokens per second: writing on top, reading the prompt below. A range is an estimate.")}</li>
+        {kinds.has("measured") && <li>{rich("{measured} links its source", { measured: <span className="sim-tag measured">{t("Measured")}</span> })}</li>}
+        {kinds.has("reported") && <li>{rich("{reported} by one user", { reported: <span className="sim-tag reported">{t("Reported")}</span> })}</li>}
+        {kinds.has("yours") && <li>{rich("{your} a short chat on this PC", { your: <span className="sim-tag yours">{t("Your run")}</span> })}</li>}
+        {statuses.has("raised") && <li><sup>{"†"}</sup>{" "}{t("needs the raised macOS GPU limit")}</li>}
+        {statuses.has("offload") && <li><sup>*</sup>{" "}{t("partly in system RAM")}</li>}
+        {showGuidance && <li><button type="button" className="link-button small" onClick={() => jump("speed-feel")}>{t("What does tok/s feel like?")}</button></li>}
       </ul>
 
       <div className="table-wrap sim-table-wrap">
         <table className="sim-table">
           <thead>
             <tr>
-              <th scope="col">Machine</th>
+              <th scope="col">{t("Machine")}</th>
               {engines.map((e) => (
-                <th key={e.id} scope="col" className="sim-engine" title={e.basis}>{e.label}</th>
+                <th key={e.id} scope="col" className="sim-engine" title={fromData(e.basis)}>{e.label}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            <tr className="sim-group"><th colSpan={engines.length + 1} scope="colgroup">This PC</th></tr>
+            <tr className="sim-group"><th colSpan={engines.length + 1} scope="colgroup">{t("This PC")}</th></tr>
             {!hw && !hwError && (
-              <tr><td colSpan={engines.length + 1} className="small muted">Reading this PC's hardware...</td></tr>
+              <tr><td colSpan={engines.length + 1} className="small muted">{t("Reading this PC's hardware...")}</td></tr>
             )}
             {hwError && (
-              <tr><td colSpan={engines.length + 1} className="small muted">Could not read this PC's hardware.</td></tr>
+              <tr><td colSpan={engines.length + 1} className="small muted">{t("Could not read this PC's hardware.")}</td></tr>
             )}
             {thisPc && (
               <tr className="sim-this-pc">
                 {thisPc.machine ? (
-                  <MachineHead name={thisPc.machine.name} detail={thisPc.reason} note={thisPc.machine.note} />
+                  <MachineHead name={thisPc.machine.name} detail={thisPc.reason} note={fromData(thisPc.machine.note)} />
                 ) : (
-                  <th scope="row" className="sim-machine"><div className="sim-machine-name">This PC: {thisPc.label}</div><div className="small subtle">{thisPc.reason}</div></th>
+                  <th scope="row" className="sim-machine"><div className="sim-machine-name">{t("This PC: {label}", { label: thisPc.label })}</div><div className="small subtle">{thisPc.reason}</div></th>
                 )}
                 {pcCells.map((c) => <Cell key={c.engine} c={c} />)}
               </tr>
@@ -317,14 +319,14 @@ export default function Simulator() {
               if (inGroup.length === 0) return null;
               return (
                 <Fragment key={g.id}>
-                  <tr className="sim-group"><th colSpan={engines.length + 1} scope="colgroup">{g.label}</th></tr>
+                  <tr className="sim-group"><th colSpan={engines.length + 1} scope="colgroup">{t(g.label)}</th></tr>
                   {inGroup.map((r) => {
                     const m = r.machines[0];
                     const match = r.machines.some((x) => x.id === thisPc?.baseId);
-                    const meta = [match ? "Like this PC" : null, m.bw_gbs ? `${m.bw_gbs} GB/s` : null, BUDGETS.find((x) => x.id === m.budget)?.label].filter(Boolean).join(" · ");
+                    const meta = [match ? t("Like this PC") : null, m.bw_gbs ? `${m.bw_gbs} GB/s` : null, t(BUDGETS.find((x) => x.id === m.budget)?.label ?? "")].filter(Boolean).join(" · ");
                     return (
                       <tr key={r.id} className={match ? "sim-match" : undefined}>
-                        <MachineHead name={r.name} detail={meta} note={m.note} />
+                        <MachineHead name={r.name} detail={meta} note={fromData(m.note)} />
                         {r.cells.map((c) => <Cell key={c.engine} c={c} />)}
                       </tr>
                     );
@@ -333,26 +335,26 @@ export default function Simulator() {
               );
             })}
             {rows.length === 0 && (
-              <tr><td colSpan={engines.length + 1} className="small muted">{matching.length > 0 ? `None of these machines has room for ${model.name} at ${quant}. Try a smaller quant.` : "No machine matches these filters."}</td></tr>
+              <tr><td colSpan={engines.length + 1} className="small muted">{matching.length > 0 ? t("None of these machines has room for {name} at {quant}. Try a smaller quant.", { name: model.name, quant }) : t("No machine matches these filters.")}</td></tr>
             )}
           </tbody>
         </table>
       </div>
 
       <p className="small muted sim-caveat">
-        {SIM.label} Speeds assume one request and about an 8K context; longer contexts are slower.
+        {t("{label} Speeds assume one request and about an 8K context; longer contexts are slower.", { label: fromData(SIM.label) })}
       </p>
 
       <div className="stack-lg" style={{ marginTop: 24 }}>
         <div id="quant-quality" className="sim-anchor">
-          <Section title="Quality by quantization" hint="Typical values from public tests, not this model's score">
+          <Section title={t("Quality by quantization")} hint={t("Typical values from public tests, not this model's score")}>
             <QuantLadder model={model} quant={quant} onPick={setQuant} />
           </Section>
         </div>
 
         <ForNewcomers>
           <div id="speed-feel" className="sim-anchor">
-            <Section title="What does tok/s feel like?" hint="Move the sliders, or open it from a benchmark result">
+            <Section title={t("What does tok/s feel like?")} hint={t("Move the sliders, or open it from a benchmark result")}>
               <Card>
                 <SpeedFeel decode={feel?.decode ?? 30} prefill={feel?.prefill ?? 1000} />
               </Card>
@@ -360,19 +362,18 @@ export default function Simulator() {
           </div>
         </ForNewcomers>
 
-        <Section title="How the estimate works">
+        <Section title={t("How the estimate works")}>
           <details className="sim-method small">
-            <summary>Method, error and engine factors</summary>
-            <p>{SIM.method.summary}</p>
+            <summary>{t("Method, error and engine factors")}</summary>
+            <p>{fromData(SIM.method.summary)}</p>
             <p>
-              Anchors are the llama.cpp scoreboards (Llama 2 7B Q4_0, the same command on every machine). Checked against independent runs, the decode estimate lands within about 10% at the median and within 30% for most machines; the prefill estimate is rougher (about 35%).
-              M1 Max reads 30 to 45% below it, and shared-memory PCs run mixture-of-experts models faster than it. Long context slows decode: one RTX 5090 went from 186 tok/s at 4K to 49 at 131K.
+              {t("Anchors are the llama.cpp scoreboards (Llama 2 7B Q4_0, the same command on every machine). Checked against independent runs, the decode estimate lands within about 10% at the median and within 30% for most machines; the prefill estimate is rougher (about 35%). M1 Max reads 30 to 45% below it, and shared-memory PCs run mixture-of-experts models faster than it. Long context slows decode: one RTX 5090 went from 186 tok/s at 4K to 49 at 131K.")}
             </p>
-            <p>Engine columns multiply llama.cpp by a factor from two or three same-machine comparisons each, so they carry the widest ranges.</p>
+            <p>{t("Engine columns multiply llama.cpp by a factor from two or three same-machine comparisons each, so they carry the widest ranges.")}</p>
             <dl>
-              {SIM.engines.map((e) => <div key={e.id}><dt>{e.label}</dt><dd>{e.basis}</dd></div>)}
+              {SIM.engines.map((e) => <div key={e.id}><dt>{e.label}</dt><dd>{fromData(e.basis)}</dd></div>)}
             </dl>
-            <p className="subtle">Data from {SIM.updated}; method and sources in docs/SIMULATOR.md.</p>
+            <p className="subtle">{t("Data from {updated}; method and sources in docs/SIMULATOR.md.", { updated: SIM.updated })}</p>
           </details>
         </Section>
       </div>

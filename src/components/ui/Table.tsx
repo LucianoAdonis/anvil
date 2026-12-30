@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { t } from "../../lib/i18n";
 
 /** Keep wide tables usable with hidden system scrollbars. Only a frame with
  * actual overflow gets a tab stop. Arrow keys retain native scrolling. */
@@ -18,7 +19,7 @@ export function TableWrap({ children, maxHeight }: { children: ReactNode; maxHei
         el.tabIndex = 0;
         el.setAttribute("role", "group");
         const name = table?.getAttribute("aria-label") || table?.caption?.textContent || "Table";
-        el.setAttribute("aria-label", name + (wide ? ". Scroll horizontally with the left and right arrow keys." : ". Scroll with the up and down arrow keys."));
+        el.setAttribute("aria-label", name + (wide ? t(". Scroll horizontally with the left and right arrow keys.") : t(". Scroll with the up and down arrow keys.")));
       } else {
         el.removeAttribute("tabindex");
         el.removeAttribute("role");

@@ -1,5 +1,6 @@
 import { type CommunityRow, optionsOf } from "../../lib/community";
 import { Select, TextInput } from "../ui";
+import { t } from "../../lib/i18n";
 
 export const defaults = { slots: "", context: "", quant: "", observed: false, clean: false };
 type Fields = typeof defaults;
@@ -33,13 +34,13 @@ export default function EvidenceFilters({ rows, value, set }: { rows: CommunityR
   if (value.quant && !quants.includes(value.quant)) quants.push(value.quant);
   return (
     <details className="small">
-      <summary style={{ cursor: "pointer" }}>Evidence filters</summary>
+      <summary style={{ cursor: "pointer" }}>{t("Evidence filters")}</summary>
       <p className="small subtle">
-        Only the rows already on this device are filtered here. Setting a limit excludes rows missing that value.
+        {t("Only the rows already on this device are filtered here. Setting a limit excludes rows missing that value.")}
       </p>
       <div className="form">
         <TextInput
-          label="Minimum context"
+          label={t("Minimum context")}
           type="number"
           min="1"
           step="1"
@@ -47,15 +48,15 @@ export default function EvidenceFilters({ rows, value, set }: { rows: CommunityR
           onChange={(e) => set({ ...value, context: e.target.value })}
         />
         <TextInput
-          label="Parallel slots"
+          label={t("Parallel slots")}
           type="number"
           min="1"
           step="1"
           value={value.slots}
           onChange={(e) => set({ ...value, slots: e.target.value })}
         />
-        <Select label="Quantization" value={value.quant} onChange={(e) => set({ ...value, quant: e.target.value })}>
-          <option value="">Any quant</option>
+        <Select label={t("Quantization")} value={value.quant} onChange={(e) => set({ ...value, quant: e.target.value })}>
+          <option value="">{t("Any quant")}</option>
           {quants.map((q) => (
             <option key={q}>{q}</option>
           ))}
@@ -64,11 +65,11 @@ export default function EvidenceFilters({ rows, value, set }: { rows: CommunityR
       <div className="row">
         <label className="row" style={{ flexDirection: "row" }}>
           <input type="checkbox" checked={value.observed} onChange={(e) => set({ ...value, observed: e.target.checked })} />
-          Require observed thinking
+          {t("Require observed thinking")}
         </label>
         <label className="row" style={{ flexDirection: "row" }}>
           <input type="checkbox" checked={value.clean} onChange={(e) => set({ ...value, clean: e.target.checked })} />
-          Hide warnings, failures and snippets
+          {t("Hide warnings, failures and snippets")}
         </label>
       </div>
     </details>

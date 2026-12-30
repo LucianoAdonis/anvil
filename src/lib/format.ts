@@ -119,7 +119,7 @@ export function num(n: number | null | undefined, loc = locale(), digits?: numbe
 }
 
 /** Whole seconds, or minutes from two minutes up: hundredths say nothing about a coding task. */
-export const taskTime = (s: number) => (s >= 120 ? `${(s / 60).toFixed(1)} min` : `${Math.round(s)} s`);
+export const taskTime = (s: number) => (s >= 120 ? t("{s} min", { s: (s / 60).toFixed(1) }) : `${Math.round(s)} s`);
 
 /** "about $0.42", or "under $0.01" for an amount that would round to nothing. */
-export const aboutUsd = (v: number) => (v > 0 && v < 0.005 ? "under $0.01" : `about $${v.toFixed(2)}`);
+export const aboutUsd = (v: number) => (v > 0 && v < 0.005 ? t("under $0.01") : t("about ${v}", { v: v.toFixed(2) }));

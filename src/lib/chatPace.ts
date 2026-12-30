@@ -1,3 +1,4 @@
+import { msg, t } from "./i18n";
 // Reading pace for the Chat page: reveal a reply at a chosen speed in tokens per second while
 // the model writes at full speed. Display only; the stored reply is always the full text.
 // Pure functions, tested in chatPace.test.ts.
@@ -9,10 +10,10 @@ export interface PaceChoice {
 }
 
 export const PACE_CHOICES: PaceChoice[] = [
-  { tps: 0, label: "Off", hint: "as fast as the model" },
-  { tps: 8, label: "Reading pace", hint: "about 8 tok/s" },
-  { tps: 15, label: "Fast reader", hint: "about 15 tok/s" },
-  { tps: 30, label: "Skim", hint: "about 30 tok/s" },
+  { tps: 0, label: msg("Off"), hint: msg("as fast as the model") },
+  { tps: 8, label: msg("Reading pace"), hint: msg("about 8 tok/s") },
+  { tps: 15, label: msg("Fast reader"), hint: msg("about 15 tok/s") },
+  { tps: 30, label: msg("Skim"), hint: msg("about 30 tok/s") },
 ];
 
 export const MAX_PACE = 60;
@@ -57,7 +58,7 @@ export function tokensBehind(shown: number, available: number, cpt: number = CHA
 /** "Reading pace (8 tok/s)", "Off", or "12 tok/s" for a pace not in the list. */
 export function paceLabel(tps: number): string {
   const p = normalPace(tps);
-  if (p === 0) return "Off";
+  if (p === 0) return t("Off");
   const known = PACE_CHOICES.find((c) => c.tps === p);
-  return known ? `${known.label} (${p} tok/s)` : `${p} tok/s`;
+  return known ? `${t(known.label)} (${p} tok/s)` : `${p} tok/s`;
 }

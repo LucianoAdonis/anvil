@@ -7,6 +7,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { PMREMGenerator } from "three";
 import type { PartKind, PcPart } from "./pcParts";
+import { rich, t } from "../../lib/i18n";
 
 interface Look {
   color: string;
@@ -136,7 +137,7 @@ export default function PcView3D({ parts, dark }: { parts: PcPart[]; dark: boole
   const palette = useMemo(() => readPalette(dark), [dark]);
   const camera = useMemo(() => ({ position: [extent * 1.65, extent * 0.95, extent * 2.7] as [number, number, number], fov: 40 }), [extent]);
   return (
-    <div className="pc-view-3d" role="img" aria-label="3D view of this PC">
+    <div className="pc-view-3d" role="img" aria-label={t("3D view of this PC")}>
       <Canvas camera={camera} dpr={[1, 2]} frameloop="demand">
         <color attach="background" args={[palette.ground]} />
         <Studio />
@@ -148,9 +149,9 @@ export default function PcView3D({ parts, dark }: { parts: PcPart[]; dark: boole
       </Canvas>
       <div className="pc-view-label small" aria-live="polite" style={{ position: "absolute", left: 12, bottom: 10, pointerEvents: "none" }}>
         {hovered ? (
-          <span><strong>{hovered.label}</strong>{hovered.detail ? `: ${hovered.detail}` : ""}{hovered.flagged ? " (see the advisor)" : ""}</span>
+          <span>{hovered.detail ? hovered.flagged ? rich("{label}: {detail} (see the advisor)", { label: <strong>{hovered.label}</strong>, detail: hovered.detail }) : null : hovered.flagged ? rich("{label} (see the advisor)", { label: <strong>{hovered.label}</strong> }) : <strong>{hovered.label}</strong>}</span>
         ) : (
-          <span className="subtle">Drag to turn, scroll to zoom, point at a part for details.</span>
+          <span className="subtle">{t("Drag to turn, scroll to zoom, point at a part for details.")}</span>
         )}
       </div>
     </div>

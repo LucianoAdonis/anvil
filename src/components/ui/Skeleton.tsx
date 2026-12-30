@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import type { CSSProperties } from "react";
 
 export function Skeleton({ width = "100%", height = 12, style }: { width?: number | string; height?: number; style?: CSSProperties }) {
@@ -5,7 +6,7 @@ export function Skeleton({ width = "100%", height = 12, style }: { width?: numbe
 }
 
 /** Placeholder cards shown while a page loads. */
-export function SkeletonCards({ count = 3, lines = 3, label = "Loading" }: { count?: number; lines?: number; label?: string }) {
+export function SkeletonCards({ count = 3, lines = 3, label = t("Loading") }: { count?: number; lines?: number; label?: string }) {
   return (
     <div className="grid-cards" role="status" aria-label={label}>
       {Array.from({ length: count }, (_, i) => (

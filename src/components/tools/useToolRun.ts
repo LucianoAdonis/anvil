@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toolsApi, type AgentRequest, type LoopEvent, type ToolsDone, type ToolsEvent } from "../../lib/api";
 import { errorText } from "../../lib/format";
+import { t } from "../../lib/i18n";
 
 export interface ToolRun {
   job: number | null;
@@ -52,7 +53,7 @@ export function useToolRun(): ToolRun {
     setStatus("Stopping");
     if (run.id === null) return;
     void toolsApi.agentCancel(run.id).then(ok => {
-      if (!ok) throw new Error("Stop could not be confirmed.");
+      if (!ok) throw new Error(t("Stop could not be confirmed."));
     }).catch(e => {
       if (active.current !== run) return;
       run.stopping = false;
@@ -128,7 +129,7 @@ export function useToolRun(): ToolRun {
     // The native decision event confirms the choice. A failed handoff leaves
     // the prompt actionable instead of showing an approval that never landed.
     void toolsApi.agentApprove(run.id, callId, allow).then(ok => {
-      if (!ok) throw new Error("The server did not confirm this decision. Check the call or stop the run.");
+      if (!ok) throw new Error(t("The server did not confirm this decision. Check the call or stop the run."));
     }).catch(e => {
       run.deciding.delete(callId);
       if (active.current === run) setError(errorText(e));

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { effectiveApi, type LmStudioLoaded as Loaded, type Profile } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { Button, Notice } from "../ui";
+import { rich, t } from "../../lib/i18n";
 
 export function LmStudioLoaded({ profile, refreshKey }: { profile: Profile; refreshKey?: unknown }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -15,13 +16,13 @@ export function LmStudioLoaded({ profile, refreshKey }: { profile: Profile; refr
 
   useEffect(() => {
     let alive = true;
-    const t = window.setTimeout(() => {
+    const item = window.setTimeout(() => {
       effectiveApi
         .lmstudioLoaded(profile)
         .then((l) => { if (alive) setLoaded(l); })
         .catch(() => { if (alive) setLoaded(null); });
     }, 300);
-    return () => { alive = false; window.clearTimeout(t); };
+    return () => { alive = false; window.clearTimeout(item); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
@@ -30,7 +31,7 @@ export function LmStudioLoaded({ profile, refreshKey }: { profile: Profile; refr
     setDone(null);
     try {
       const s = await effectiveApi.reload({ key: null, profile });
-      setDone({ ok: true, text: s.note ?? "Loaded again with this profile." });
+      setDone({ ok: true, text: s.note ?? t("Loaded again with this profile.") });
       setChecks((n) => n + 1);
     } catch (e) {
       setDone({ ok: false, text: errorText(e) });
@@ -41,20 +42,20 @@ export function LmStudioLoaded({ profile, refreshKey }: { profile: Profile; refr
 
   const differs = loaded?.differs ?? [];
   if (differs.length === 0) {
-    return done ? <Notice tone={done.ok ? "success" : "error"}>{done.ok ? done.text : `Reload failed: ${done.text}`}</Notice> : null;
+    return done ? <Notice tone={done.ok ? "success" : "error"}>{done.ok ? done.text : t("Reload failed: {text}", { text: done.text })}</Notice> : null;
   }
   return (
     <Notice tone="warn">
       <div className="stack" style={{ gap: 8 }}>
         <span>
-          LM Studio has <strong>{profile.model}</strong> loaded with other settings: {differs.join("; ")}.
+          {rich("LM Studio has {model} loaded with other settings: {differs}.", { model: <strong>{profile.model}</strong>, differs: differs.join("; ") })}
         </span>
-        {done && !done.ok && <span className="small">Reload failed: {done.text}</span>}
+        {done && !done.ok && <span className="small">{t("Reload failed: {text}", { text: done.text })}</span>}
         <div className="row" style={{ gap: 8 }}>
           <Button size="sm" icon="refresh" onClick={() => void reload()} loading={busy} disabled={busy}>
-            Reload with this profile
+            {t("Reload with this profile")}
           </Button>
-          <span className="small muted">Unloads it from LM Studio and loads it again with these settings.</span>
+          <span className="small muted">{t("Unloads it from LM Studio and loads it again with these settings.")}</span>
         </div>
       </div>
     </Notice>

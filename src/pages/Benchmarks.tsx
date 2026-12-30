@@ -1,3 +1,4 @@
+import { fromData } from "../lib/fromData";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { api, benchApi, ENGINE_NAMES } from "../lib/api";
 import type { EngineRun, EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, JobProgressEvent, RunTypeInfo } from "../lib/api";
@@ -39,10 +40,11 @@ import ShareDialog, { canShare, sharePreviewSkipped } from "../components/bench/
 import { ToBest } from "../components/bench/ToBest";
 import { MarkNote, TimingKey } from "../components/bench/TimingKey";
 import { addToQueue, getQueue, isQueueActive, useBenchQueue } from "../lib/benchQueue";
+import { msg, rich, t } from "../lib/i18n";
 
 const VERDICT_TONE: Record<string, Tone> = { valid: "ok", noisy: "warn", invalid: "bad" };
 
-const FALLBACK_RUN_TYPES: RunTypeInfo[] = [{ id: "suite", name: "Speed suite", description: "The chosen suite once." }];
+const FALLBACK_RUN_TYPES: RunTypeInfo[] = [{ id: "suite", name: msg("Speed suite"), description: msg("The chosen suite once.") }];
 
 export default function Benchmarks() {
   const [engines, setEngines] = useState<EngineStatus[]>([]);
@@ -148,7 +150,7 @@ export default function Benchmarks() {
       }
     }
     load();
-    benchApi.runTypes().then((t) => !cancelled && t.length && setRunTypes(t)).catch(() => {});
+    benchApi.runTypes().then((item) => !cancelled && item.length && setRunTypes(item)).catch(() => {});
     return () => { cancelled = true; };
   }, []);
 
@@ -217,7 +219,7 @@ export default function Benchmarks() {
   const currentSuite = suites.find((s) => s.id === selectedSuiteId);
   const currentModel = currentEngine?.models.find((m) => m.id === selectedModel);
   const ctxCheck = currentSuite && !hostedTarget(runOpts) ? checkContext(currentSuite, currentModel, currentEngine?.kind) : null;
-  const currentRunType = runTypes.find((t) => t.id === runOpts.runType);
+  const currentRunType = runTypes.find((item) => item.id === runOpts.runType);
   const usesSuite = runOpts.runType === "suite" || runOpts.runType === "thinking-pair";
 
   const openResult = (id: string) => {
@@ -236,7 +238,7 @@ export default function Benchmarks() {
     setRequestedResult(null);
     const matches = results.filter((r) => r.id === requestedResult.id);
     if (!requestedResult.id || matches.length !== 1) {
-      setError("That saved result is unavailable. It may have been deleted since the last refresh.");
+      setError(t("That saved result is unavailable. It may have been deleted since the last refresh."));
       return;
     }
     setError(null);
@@ -303,7 +305,7 @@ export default function Benchmarks() {
         if (!live || id == null) return;
         setRunning(true);
         setJobId(id);
-        setLogLines(["A benchmark started earlier is still running; following it again."]);
+        setLogLines([t("A benchmark started earlier is still running; following it again.")]);
       })
       .catch(() => {});
     return () => { live = false; };
@@ -356,7 +358,7 @@ export default function Benchmarks() {
     if (!hosted && (!currentEngine || !selectedModel)) return;
     if (usesSuite && ctxCheck && ctxCheck.short.length > 0 && ctxCheck.loaded != null) {
       const ok = window.confirm(
-        `${selectedModel} is loaded with ${tokensText(ctxCheck.loaded)} of context, but ${ctxCheck.short.map((x) => x.id).join(", ")} need${ctxCheck.short.length === 1 ? "s" : ""} ${tokensText(ctxCheck.needed)}. Those requests will fail or be cut. Run anyway?`,
+        ctxCheck.short.length === 1 ? t("{selectedModel} is loaded with {loaded} of context, but {short} needs {needed}. Those requests will fail or be cut. Run anyway?", { selectedModel, loaded: tokensText(ctxCheck.loaded), short: ctxCheck.short.map((x) => x.id).join(", "), needed: tokensText(ctxCheck.needed) }) : t("{selectedModel} is loaded with {loaded} of context, but {short} need {needed}. Those requests will fail or be cut. Run anyway?", { selectedModel, loaded: tokensText(ctxCheck.loaded), short: ctxCheck.short.map((x) => x.id).join(", "), needed: tokensText(ctxCheck.needed) }),
       );
       if (!ok) return;
     }
@@ -428,7 +430,7 @@ export default function Benchmarks() {
   const latestCard = results.find(canMakeCard);
   const checkedCards = results.filter((r) => checkedIds.has(r.id));
   const cardProblem = checkedCards.reduce<string | null>((problem, r, i) =>
-    problem ?? (canMakeCard(r) ? joinProblem(checkedCards.slice(0, i), r) : "Choose valid local runs with hardware and a single-request speed."), null);
+    problem ?? (canMakeCard(r) ? joinProblem(checkedCards.slice(0, i), r) : t("Choose valid local runs with hardware and a single-request speed.")), null);
 
   const handleCompare = () => {
     const selected = results.filter((r) => checkedIds.has(r.id));
@@ -445,27 +447,27 @@ export default function Benchmarks() {
     try {
       const r = await benchApi.resultImportLlmbench(await file.text());
       setResults((prev) => [r, ...prev.filter((x) => x.id !== r.id)]);
-      setImportMessage(`Imported ${r.id}`);
+      setImportMessage(t("Imported {id}", { id: r.id }));
     } catch (e: unknown) {
-      setImportMessage(`Import failed: ${errorText(e)}`);
+      setImportMessage(t("Import failed: {e}", { e: errorText(e) }));
     }
   };
 
   // Export every match across pages, unless the user explicitly selected a set.
   const chosen = checkedIds.size > 0 ? checkedCards : history.matching;
-  const exportLabel = checkedIds.size > 0 ? `Export ${checkedIds.size} selected`
-    : history.filtered ? `Export ${chosen.length} ${chosen.length === 1 ? "match" : "matches"}` : "Export all";
+  const exportLabel = checkedIds.size > 0 ? t("Export {n} selected", { n: checkedIds.size })
+    : history.filtered ? chosen.length === 1 ? t("Export {n} match", { n: chosen.length }) : t("Export {n} matches", { n: chosen.length }) : t("Export all");
   const handleExport = async (format: ResultExportFormat) => {
     try {
       const files = await exportResults(chosen, format);
-      setImportMessage(`Exported ${chosen.length} result${chosen.length === 1 ? "" : "s"} as ${EXPORT_LABEL[format]}${files > 1 ? ` (${files} files)` : ""}`);
+      setImportMessage(chosen.length === 1 ? files > 1 ? t("Exported {n} result as {export_label} ({files} files)", { n: chosen.length, export_label: EXPORT_LABEL[format], files }) : t("Exported {n} result as {export_label}", { n: chosen.length, export_label: EXPORT_LABEL[format] }) : files > 1 ? t("Exported {n} results as {export_label} ({files} files)", { n: chosen.length, export_label: EXPORT_LABEL[format], files }) : t("Exported {n} results as {export_label}", { n: chosen.length, export_label: EXPORT_LABEL[format] }));
     } catch (e: unknown) {
-      setImportMessage(`Export failed: ${errorText(e)}`);
+      setImportMessage(t("Export failed: {e}", { e: errorText(e) }));
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm("Delete this result?")) return;
+    if (!window.confirm(t("Delete this result?"))) return;
     try {
       await api.resultDelete(id);
       setResults((prev) => prev.filter((r) => r.id !== id));
@@ -476,7 +478,7 @@ export default function Benchmarks() {
       }
       history.forget(id);
     } catch (e: unknown) {
-      setImportMessage(`Delete failed. ${errorText(e)}`);
+      setImportMessage(t("Delete failed. {e}", { e: errorText(e) }));
     }
   };
 
@@ -488,7 +490,7 @@ export default function Benchmarks() {
     for (const r of list) {
       try {
         const outcome = await api.resultShare(r.id, list.length === 1 ? model : null);
-        setShareStatuses((prev) => new Map(prev).set(r.id, outcome.status === "duplicate" ? "Already shared" : outcome.status === "queued" ? "Shared (waiting for review)" : "Shared"));
+        setShareStatuses((prev) => new Map(prev).set(r.id, outcome.status === "duplicate" ? t("Already shared") : outcome.status === "queued" ? t("Shared (waiting for review)") : t("Shared")));
       } catch (err: unknown) {
         setShareStatuses((prev) => new Map(prev).set(r.id, errorText(err)));
       }
@@ -537,12 +539,12 @@ export default function Benchmarks() {
   return (
     <div className="page">
       <PageHeader
-        title="Benchmarks"
-        description={showGuidance ? "Measure how fast a model replies on this computer. Repeat a saved test after a change to see what improved or regressed." : undefined}
+        title={t("Benchmarks")}
+        description={showGuidance ? t("Measure how fast a model replies on this computer. Repeat a saved test after a change to see what improved or regressed.") : undefined}
         actions={<>
-          {latestBaseline && <Button icon="refresh" disabled={repeatBusy} onClick={() => setRepeat(latestBaseline)}>Repeat a test</Button>}
-          {latestCard && <Button icon="image" onClick={() => setCarding([latestCard])} title="Start with the latest eligible run, then choose results to include">
-            Make a card
+          {latestBaseline && <Button icon="refresh" disabled={repeatBusy} onClick={() => setRepeat(latestBaseline)}>{t("Repeat a test")}</Button>}
+          {latestCard && <Button icon="image" onClick={() => setCarding([latestCard])} title={t("Start with the latest eligible run, then choose results to include")}>
+            {t("Make a card")}
           </Button>}
         </>}
       />
@@ -566,7 +568,7 @@ export default function Benchmarks() {
             setModelId(ready.model);
             setStartOpen(false);
             const kind = engs.find((e) => e.base_url === ready.base_url)?.kind;
-            setReadyMessage(`${ready.model} is ready${kind ? ` in ${ENGINE_NAMES[kind]}` : ""} and selected below.${ready.note ? ` ${ready.note}` : ""} Press Run when you are ready.`);
+            setReadyMessage(kind ? ready.note ? t("{model} is ready in {engine_names} and selected below. {note} Press Run when you are ready.", { model: ready.model, engine_names: ENGINE_NAMES[kind], note: ready.note }) : t("{model} is ready in {engine_names} and selected below. Press Run when you are ready.", { model: ready.model, engine_names: ENGINE_NAMES[kind] }) : ready.note ? t("{model} is ready and selected below. {note} Press Run when you are ready.", { model: ready.model, note: ready.note }) : t("{model} is ready and selected below. Press Run when you are ready.", { model: ready.model }));
           }}
           onGoEngines={() => goTo("engines")}
           onClose={noModelReady ? undefined : () => setStartOpen(false)}
@@ -575,7 +577,7 @@ export default function Benchmarks() {
 
       {noModelReady && (
         <details className="preflight-later">
-          <summary>Before you run: programs to close first</summary>
+          <summary>{t("Before you run: programs to close first")}</summary>
           <Preflight tested={testedKinds} />
         </details>
       )}
@@ -583,11 +585,11 @@ export default function Benchmarks() {
       <div className="split">
         <Card>
           <CardHeader
-            title="New run"
+            title={t("New run")}
             icon={selectedEngineMeta ? <EngineIcon {...selectedEngineMeta} size={26} /> : undefined}
             actions={
               !noModelReady && !startOpen && !running ? (
-                <Button size="sm" variant="ghost" icon="play" onClick={() => setStartOpen(true)}>Load a model</Button>
+                <Button size="sm" variant="ghost" icon="play" onClick={() => setStartOpen(true)}>{t("Load a model")}</Button>
               ) : undefined
             }
           />
@@ -599,14 +601,14 @@ export default function Benchmarks() {
             className="stack"
           >
             {missingTarget && !hosted && (
-              <Notice tone="warn">{modelName(modelId)} is no longer available on the chosen engine. Check the engine and choose a model, or load it again.</Notice>
+              <Notice tone="warn">{t("{modelId} is no longer available on the chosen engine. Check the engine and choose a model, or load it again.", { modelId: modelName(modelId) })}</Notice>
             )}
             <div className="form-2">
               <RunTypeSelect types={runTypes} value={runOpts} onChange={setRunOpts} disabled={running} />
               <label>
-                Profile
+                {t("Profile")}
                 <select value={selectedProfileName} onChange={(e) => setSelectedProfileName(e.target.value)} disabled={running}>
-                  <option value="">none</option>
+                  <option value="">{t("none")}</option>
                   {profiles.map((p) => (
                     <option key={p.name} value={p.name}>
                       {p.name}
@@ -615,12 +617,12 @@ export default function Benchmarks() {
                 </select>
               </label>
               <label>
-                <span>Engine <HelpTip term="engine" /></span>
+                <span>{t("Engine")}{" "}<HelpTip term="engine" /></span>
                 <select value={selectedEngineUrl} onChange={(e) => {
                   setEngineUrl(e.target.value);
                   if (fromShortcut) setModelId("");
                 }} disabled={running}>
-                  {fromShortcut && !selectedEngineUrl && <option value="" disabled>Choose an engine</option>}
+                  {fromShortcut && !selectedEngineUrl && <option value="" disabled>{t("Choose an engine")}</option>}
                   {availableEngines.map((eng) => (
                     <option key={eng.base_url} value={eng.base_url}>
                       {`${ENGINE_NAMES[eng.kind]} ${eng.base_url}`}
@@ -629,12 +631,12 @@ export default function Benchmarks() {
                 </select>
               </label>
               <label>
-                Model
+                {t("Model")}
                 <select value={selectedModel} onChange={(e) => {
                   setFromShortcut(false);
                   setModelId(e.target.value);
                 }} disabled={running || nonEmbeddingModels.length === 0}>
-                  {fromShortcut && !selectedModel && <option value="" disabled>Choose a model</option>}
+                  {fromShortcut && !selectedModel && <option value="" disabled>{t("Choose a model")}</option>}
                   {nonEmbeddingModels.map((m) => (
                     <option key={m.id} value={m.id} title={m.id}>
                       {modelName(m.id)}
@@ -644,11 +646,11 @@ export default function Benchmarks() {
               </label>
               {usesSuite && (
                 <label>
-                  <span>Suite <HelpTip term="benchmark" /></span>
+                  <span>{t("Suite")}{" "}<HelpTip term="benchmark" /></span>
                   <select value={selectedSuiteId} onChange={(e) => setSelectedSuiteId(e.target.value)} disabled={running}>
                     {suites.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {`${s.id} (needs ${tokensText(suiteContext(s))} context)`}
+                        {t("{id} (needs {s} context)", { id: s.id, s: tokensText(suiteContext(s)) })}
                       </option>
                     ))}
                   </select>
@@ -656,62 +658,60 @@ export default function Benchmarks() {
               )}
               {runOpts.runType !== "thinking-pair" && (
                 <label>
-                  <span>Thinking <HelpTip term="thinking" /></span>
+                  <span>{t("Thinking")}{" "}<HelpTip term="thinking" /></span>
                   <select
                     value={thinking}
                     onChange={(e) => setThinking(e.target.value as "off" | "on" | "default")}
                     disabled={running || !!selectedProfileName}
                   >
-                    <option value="off">off</option>
-                    <option value="on">on</option>
-                    <option value="default">default</option>
+                    <option value="off">{t("off")}</option>
+                    <option value="on">{t("on")}</option>
+                    <option value="default">{t("default")}</option>
                   </select>
                 </label>
               )}
               <RunTypeOptions value={runOpts} onChange={setRunOpts} disabled={running} />
             </div>
-            {selectedProfileName && runOpts.runType !== "thinking-pair" && <p className="small muted">Thinking comes from the profile.</p>}
-            {noKey && <Notice tone="warn">No API key. Most providers refuse a run without one.</Notice>}
+            {selectedProfileName && runOpts.runType !== "thinking-pair" && <p className="small muted">{t("Thinking comes from the profile.")}</p>}
+            {noKey && <Notice tone="warn">{t("No API key. Most providers refuse a run without one.")}</Notice>}
             {paid && (paid.problem ? <Notice tone="warn">{paid.problem}</Notice> : (
               <p className="small muted">
-                The hosted model gets the same ten projects as a local one. Its provider charges your account and decides how much it thinks, so the profile and thinking above are not used.
-                {paid.spend.price ? "" : " Fill in the prices from its price page to see the cost and to set a limit."} When it finishes, tick this result and a local code check in the history and compare them.
+                {paid.spend.price ? t("The hosted model gets the same ten projects as a local one. Its provider charges your account and decides how much it thinks, so the profile and thinking above are not used. When it finishes, tick this result and a local code check in the history and compare them.") : t("The hosted model gets the same ten projects as a local one. Its provider charges your account and decides how much it thinks, so the profile and thinking above are not used. Fill in the prices from its price page to see the cost and to set a limit. When it finishes, tick this result and a local code check in the history and compare them.")}
               </p>
             ))}
             {currentEngine?.kind === "strata" && !hosted && (
               <p className="small muted">
-                Strata runs this with its own run config: MTP drafting and the context are whatever that config sets, so there is nothing to switch on here. To test another context, start Strata with a run config made for it. With one slot (its default) Strata serves one request at a time, so the parallel tests and the multi-agent levels show requests queueing, not a fault.
+                {t("Strata runs this with its own run config: MTP drafting and the context are whatever that config sets, so there is nothing to switch on here. To test another context, start Strata with a run config made for it. With one slot (its default) Strata serves one request at a time, so the parallel tests and the multi-agent levels show requests queueing, not a fault.")}
               </p>
             )}
             {usesSuite && ctxCheck && ctxCheck.short.length > 0 && ctxCheck.loaded != null && (
               <Notice tone="warn">
-                {selectedModel} is loaded with {tokensText(ctxCheck.loaded)} of context; this suite needs {tokensText(ctxCheck.needed)} per request.{" "}
-                {ctxCheck.short.map((x) => x.id).join(", ")} will fail or be cut. Reload the model with at least {tokensText(loadContextFor(currentSuite))}, or pick a smaller suite.
+                {t("{selectedModel} is loaded with {loaded} of context; this suite needs {needed} per request. {short} will fail or be cut. Reload the model with at least {currentSuite}, or pick a smaller suite.", { selectedModel, loaded: tokensText(ctxCheck.loaded), needed: tokensText(ctxCheck.needed), short: ctxCheck.short.map((x) => x.id).join(", "), currentSuite: tokensText(loadContextFor(currentSuite)) })}
               </Notice>
             )}
             {usesSuite && ctxCheck && ctxCheck.loaded == null && currentModel && !currentModel.loaded && (
-              <p className="small muted">{selectedModel} is not loaded yet; the engine loads it with its own default context, which may be smaller than the {tokensText(ctxCheck.needed)} this suite needs.</p>
+              <p className="small muted">{t("{selectedModel} is not loaded yet; the engine loads it with its own default context, which may be smaller than the {needed} this suite needs.", { selectedModel, needed: tokensText(ctxCheck.needed) })}</p>
             )}
             <div className="row">
               <Button type="submit" variant="primary" icon="play" disabled={running || queueActive || !!paid?.problem || (!hosted && (!selectedEngineUrl || !selectedModel))} aria-describedby={!running && !queueActive && !hosted && (!selectedEngineUrl || !selectedModel) ? "run-blocked" : undefined}>
-                Run
+                {t("Run")}
               </Button>
               <Button
                 icon="plus"
                 onClick={handleAddToQueue}
                 disabled={!!hosted || !selectedEngineUrl || !selectedModel}
-                title={hosted ? "Hosted runs are not queued: their API key is never stored" : "Save this run with its engine, model and settings, to run later with others"}
+                title={hosted ? t("Hosted runs are not queued: their API key is never stored") : t("Save this run with its engine, model and settings, to run later with others")}
               >
-                Add to queue
+                {t("Add to queue")}
               </Button>
               {running && (
                 <Button variant="danger" icon="stop" onClick={handleCancel}>
-                  Cancel
+                  {t("Cancel")}
                 </Button>
               )}
               {!running && !queueActive && !hosted && (!selectedEngineUrl || !selectedModel) && (
                 <span id="run-blocked" className="small muted">
-                  {selectedEngineUrl ? "Choose a model first." : fromShortcut && !noModelReady ? "Choose an engine and model first." : "Load a model first: no engine is ready."}
+                  {selectedEngineUrl ? t("Choose a model first.") : fromShortcut && !noModelReady ? t("Choose an engine and model first.") : t("Load a model first: no engine is ready.")}
                 </span>
               )}
             </div>
@@ -721,37 +721,37 @@ export default function Benchmarks() {
         <Card>
           {running || doneMessage ? (
             <>
-              <CardHeader title="Progress" actions={running ? <Badge tone="accent" dot>Running</Badge> : <Badge tone="ok" dot>Finished</Badge>} />
-              {activeRepeat && <p className="small" role="status">Repeating {activeRepeat.suite} on {activeRepeat.model} · baseline {dateTime(activeRepeat.created_at)}</p>}
+              <CardHeader title={t("Progress")} actions={running ? <Badge tone="accent" dot>{t("Running")}</Badge> : <Badge tone="ok" dot>{t("Finished")}</Badge>} />
+              {activeRepeat && <p className="small" role="status">{t("Repeating {suite} on {model}", { suite: activeRepeat.suite, model: activeRepeat.model })}{" · "}{t("baseline {created_at}", { created_at: dateTime(activeRepeat.created_at) })}</p>}
               {doneMessage && <p className="small" style={{ marginBottom: 10 }}>{doneMessage}</p>}
               <LiveProgress live={live} lines={logLines} />
             </>
           ) : (
             <>
-              <CardHeader title={currentRunType?.name ?? "Run type"} />
+              <CardHeader title={currentRunType ? fromData(currentRunType.name) : t("Run type")} />
               <div className="stack">
-                {runOpts.runType !== "suite" && currentRunType && <p className="muted">{currentRunType.description}</p>}
+                {runOpts.runType !== "suite" && currentRunType && <p className="muted">{fromData(currentRunType.description)}</p>}
                 {usesSuite && currentSuite && (
                   <>
-                    <p className="muted">{currentSuite.name} suite: {currentSuite.description}</p>
-                    <p className="small suite-need" aria-label="Context this suite needs">
+                    <p className="muted">{t("{name} suite: {description}", { name: currentSuite.name, description: fromData(currentSuite.description) })}</p>
+                    <p className="small suite-need" aria-label={t("Context this suite needs")}>
                       <Icon name="layers" size={14} />
                       <span>
-                        Needs at least <strong className="num">{tokensText(suiteContext(currentSuite))}</strong> of context loaded per request
+                        {rich("Needs at least {currentSuite} of context loaded per request", { currentSuite: <strong className="num">{tokensText(suiteContext(currentSuite))}</strong> })}
                         {ctxCheck?.loaded != null ? (
-                          <>; {selectedModel} has <span className={`num${ctxCheck.short.length ? " bad-text" : ""}`}>{tokensText(ctxCheck.loaded)}</span>.</>
+                          <>{rich("; {selectedModel} has {loaded}.", { selectedModel, loaded: <span className={`num${ctxCheck.short.length ? " bad-text" : ""}`}>{tokensText(ctxCheck.loaded)}</span> })}</>
                         ) : "."}
                       </span>
                     </p>
                     {currentSuite.scenarios.length > 0 && (
                       <TableWrap>
-                        <table className="suite-table" aria-label={`${currentSuite.name} suite scenarios`}>
+                        <table className="suite-table" aria-label={t("{name} suite scenarios", { name: currentSuite.name })}>
                           <thead>
                             <tr>
-                              <th>Test</th>
-                              <th className="num">Prompt</th>
-                              <th className="num">Output</th>
-                              <th className="num">Context</th>
+                              <th>{t("Test")}</th>
+                              <th className="num">{t("Prompt")}</th>
+                              <th className="num">{t("Output")}</th>
+                              <th className="num">{t("Context")}</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -759,13 +759,13 @@ export default function Benchmarks() {
                               const short = ctxCheck?.short.some((x) => x.id === sc.id);
                               return (
                                 <tr key={sc.id} className={short ? "short" : undefined}>
-                                  <td title={sc.description}>
+                                  <td title={fromData(sc.description)}>
                                     <Chip>{sc.id}</Chip>
-                                    <div className="cell-sub">{sc.concurrency > 1 ? `${sc.concurrency} at once, ` : ""}{sc.repeats} runs{sc.fixed_output ? ", fixed length" : ""}</div>
+                                    <div className="cell-sub">{sc.concurrency > 1 ? sc.fixed_output ? t("{concurrency} at once, {repeats} runs, fixed length", { concurrency: sc.concurrency, repeats: sc.repeats }) : t("{concurrency} at once, {repeats} runs", { concurrency: sc.concurrency, repeats: sc.repeats }) : sc.fixed_output ? t("{repeats} runs, fixed length", { repeats: sc.repeats }) : t("{repeats} runs", { repeats: sc.repeats })}</div>
                                   </td>
                                   <td className="num">{tokensText(sc.prompt_tokens)}</td>
-                                  <td className="num" title={sc.fixed_output ? "Exactly this many tokens where the engine can ignore the end of text (llama.cpp, vLLM, SGLang and others); elsewhere up to this many, and shorter answers are flagged" : "Most tokens the answer may use"}>{tokensText(sc.max_tokens)}</td>
-                                  <td className="num" title={short ? "More than the loaded context" : "Prompt plus output, with 10% headroom"}>{tokensText(scenarioContext(sc))}{short ? " !" : ""}</td>
+                                  <td className="num" title={sc.fixed_output ? t("Exactly this many tokens where the engine can ignore the end of text (llama.cpp, vLLM, SGLang and others); elsewhere up to this many, and shorter answers are flagged") : t("Most tokens the answer may use")}>{tokensText(sc.max_tokens)}</td>
+                                  <td className="num" title={short ? t("More than the loaded context") : t("Prompt plus output, with 10% headroom")}>{short ? `${tokensText(scenarioContext(sc))} !` : tokensText(scenarioContext(sc))}</td>
                                 </tr>
                               );
                             })}
@@ -774,8 +774,7 @@ export default function Benchmarks() {
                       </TableWrap>
                     )}
                     <p className="small subtle">
-                      Prompt sizes are nominal: llama.cpp prompts are sized with the server's tokenizer, other engines' by estimate (about 4 characters per token), and each result shows the tokens the server counted. The context column adds 10% for tokenizer differences.
-                      {ctxCheck?.splitNote ? " This engine splits its context between parallel slots: for the parallel tests, load it with the context times the slot count." : ""}
+                      {ctxCheck?.splitNote ? t("Prompt sizes are nominal: llama.cpp prompts are sized with the server's tokenizer, other engines' by estimate (about 4 characters per token), and each result shows the tokens the server counted. The context column adds 10% for tokenizer differences. This engine splits its context between parallel slots: for the parallel tests, load it with the context times the slot count.") : t("Prompt sizes are nominal: llama.cpp prompts are sized with the server's tokenizer, other engines' by estimate (about 4 characters per token), and each result shows the tokens the server counted. The context column adds 10% for tokenizer differences.")}
                     </p>
                   </>
                 )}
@@ -797,55 +796,55 @@ export default function Benchmarks() {
       </div>
 
       <Section
-        title="Results"
-        hint={results.length ? `${results.length} saved` : undefined}
+        title={t("Results")}
+        hint={results.length ? t("{n} saved", { n: results.length }) : undefined}
         actions={
           <>
             {importMessage && <span className="small muted import-message">{importMessage}</span>}
-            <label className="btn file-button" title="Import a result file written by llmbench">
+            <label className="btn file-button" title={t("Import a result file written by llmbench")}>
               <Icon name="download" size={16} />
-              <span className="btn-label">Import llmbench result</span>
+              <span className="btn-label">{t("Import llmbench result")}</span>
               <input type="file" accept=".json,application/json" onChange={(e) => handleImport(e.target.files?.[0])} />
             </label>
             <Menu
-              label={`${exportLabel} results`}
+              label={t("{exportLabel} results", { exportLabel })}
               buttonLabel={exportLabel}
               size="md"
               icon="share"
               items={(["json", "markdown", "llmbench"] as const).map((fmt) => ({
-                label: fmt === "llmbench" ? "As llmbench files" : `As ${EXPORT_LABEL[fmt]}`,
+                label: fmt === "llmbench" ? t("As llmbench files") : t("As {export_label}", { export_label: EXPORT_LABEL[fmt] }),
                 icon: "download",
                 disabled: chosen.length === 0,
                 onSelect: () => void handleExport(fmt),
               }))}
             />
             {shareInfo.available && shareInfo.enabled && checkedShareable.length > 0 && (
-              <Button icon="share" onClick={handleShareSelected} title="Review, then send the selected results to the community list">
-                {`Share ${checkedShareable.length} selected`}
+              <Button icon="share" onClick={handleShareSelected} title={t("Review, then send the selected results to the community list")}>
+                {t("Share {n} selected", { n: checkedShareable.length })}
               </Button>
             )}
             {checkedCards.length > 1 && (cardProblem ? (
-              <span className="small muted" role="status">Card unavailable. {cardProblem}</span>
+              <span className="small muted" role="status">{t("Card unavailable. {cardProblem}", { cardProblem })}</span>
             ) : (
-              <Button icon="image" onClick={() => setCarding(checkedCards)} title="Put the selected results on one card to share">
-                {`Card of ${checkedCards.length} selected`}
+              <Button icon="image" onClick={() => setCarding(checkedCards)} title={t("Put the selected results on one card to share")}>
+                {t("Card of {n} selected", { n: checkedCards.length })}
               </Button>
             ))}
-            <Button icon="compare" onClick={handleCompare} disabled={checkedIds.size !== 2} title="Select two results to compare">
-              Compare
+            <Button icon="compare" onClick={handleCompare} disabled={checkedIds.size !== 2} title={t("Select two results to compare")}>
+              {t("Compare")}
             </Button>
           </>
         }
       >
         {showGuidance && shareInfo.available && !shareInfo.enabled && results.some((r) => r.validity !== "invalid") && (
           <Notice tone="info">
-            <span>Sharing with the community is off, so results have no Share button. Settings lists what sharing sends.</span>{" "}
-            <Button size="sm" variant="ghost" icon="settings" onClick={() => goTo("settings", "sharing")}>Open Settings</Button>
+            <span>{t("Sharing with the community is off, so results have no Share button. Settings lists what sharing sends.")}</span>{" "}
+            <Button size="sm" variant="ghost" icon="settings" onClick={() => goTo("settings", "sharing")}>{t("Open Settings")}</Button>
           </Notice>
         )}
         {results.length === 0 ? (
-          <EmptyState icon="benchmarks" title="No results yet">
-            Run a suite above. Each run is saved with its machine summary, thinking state and a validity verdict.
+          <EmptyState icon="benchmarks" title={t("No results yet")}>
+            {t("Run a suite above. Each run is saved with its machine summary, thinking state and a validity verdict.")}
           </EmptyState>
         ) : (
           <div className="stack-lg">
@@ -853,15 +852,13 @@ export default function Benchmarks() {
             <TrialStudy selected={checkedCards} onCompare={openComparison} />
             <CapacityGuide selected={checkedCards} onOpen={openResult} />
             {history.matching.length === 0 && (
-              <EmptyState compact icon="search" title="No matching results">
-                {history.filters.focus && !history.hasFilters
-                  ? "Go back to history to browse all saved runs."
-                  : "Change the search or clear filters to see saved runs."}
+              <EmptyState compact icon="search" title={t("No matching results")}>
+                {history.filters.focus && !history.hasFilters ? t("Go back to history to browse all saved runs.") : t("Change the search or clear filters to see saved runs.")}
               </EmptyState>
             )}
             {history.showChart && maxDecodeTps > 0 && (
               <Card>
-                <CardHeader title="Chat decode speed" actions={<span className="small subtle">Median tok/s, higher is faster</span>} />
+                <CardHeader title={t("Chat decode speed")} actions={<span className="small subtle">{t("Median tok/s, higher is faster")}</span>} />
                 {/* The caution hatch noisy bars are filled with (styles.css .bar-noisy). */}
                 <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true" focusable="false">
                   <defs>
@@ -877,50 +874,50 @@ export default function Benchmarks() {
                     const pctWidth = (median / maxDecodeTps) * 100;
                     const requested = r.thinking_requested || r.thinking || "default";
                     const observed = r.thinking_observed?.state || "unknown";
-                    const context = `${ENGINE_NAMES[r.engine] ?? r.engine} · thinking ${requested} · seen ${observed} · slots ${slotsOf(r) ?? "n/a"}`;
-                    const t = marks.get(r.id);
+                    const context = `${ENGINE_NAMES[r.engine] ?? r.engine} · ${t("thinking {requested}", { requested })} · ${t("seen {observed}", { observed })} · ${t("slots {r}", { r: slotsOf(r) ?? "n/a" })}`;
+                    const item = marks.get(r.id);
                     return (
                       <div key={`chart-${r.id}`} className="history-chart-row">
-                        <button type="button" className="history-chart-run" aria-label={`Open chart result ${r.id}`}
+                        <button type="button" className="history-chart-run" aria-label={t("Open chart result {id}", { id: r.id })}
                           title={`${r.model} · ${context} · ${dateTime(r.created_at)} · ${r.id}`} onClick={() => openResult(r.id)}>
                           <span className="small truncate cell-main">{r.model}</span>
                           <span className="small subtle truncate">{context}</span>
                           <span className="small subtle truncate">{r.label || dateTime(r.created_at)}</span>
                         </button>
-                        <svg className="chart" height="14" role="img" aria-label={`${r.model}: ${tps(median)} tokens per second`}>
+                        <svg className="chart" height="14" role="img" aria-label={t("{model}: {median} tokens per second", { model: r.model, median: tps(median) })}>
                           <rect className="track" x="0" y="0" width="100%" height="14" />
-                          <rect data-testid="decode-bar" className={`bar-${t?.mark ?? r.validity}`} x="0" y="0" width={`${pctWidth}%`} height="14" />
+                          <rect data-testid="decode-bar" className={`bar-${item?.mark ?? r.validity}`} x="0" y="0" width={`${pctWidth}%`} height="14" />
                         </svg>
-                        <div className={`fig small ${markClass(t)}${posted.has(r.id) ? " posted" : ""}`} style={{ textAlign: "right" }} title={markLabel(t)}><span>{tps(median)}</span><MarkNote t={t} /></div>
+                        <div className={`fig small ${markClass(item)}${posted.has(r.id) ? " posted" : ""}`} style={{ textAlign: "right" }} title={markLabel(item)}><span>{tps(median)}</span><MarkNote t={item} /></div>
                       </div>
                     );
                   })}
                 </div>
                 <div className="legend" style={{ marginTop: 14 }}>
                   {anyMarked && <TimingKey />}
-                  <span><i style={{ background: "var(--text-2)" }} />{anyMarked ? "No race (one run, or unlike runs)" : "Valid run"}</span>
-                  <span><i className="swatch-hatch" />Noisy run</span>
-                  <span><i className="outline" />Invalid run</span>
+                  <span><i style={{ background: "var(--text-2)" }} />{anyMarked ? t("No race (one run, or unlike runs)") : t("Valid run")}</span>
+                  <span><i className="swatch-hatch" />{t("Noisy run")}</span>
+                  <span><i className="outline" />{t("Invalid run")}</span>
                 </div>
               </Card>
             )}
 
             {history.shown.length > 0 && <TableWrap>
-              <table className="results-table" aria-label="Saved results">
+              <table className="results-table" aria-label={t("Saved results")}>
                 <thead>
                   <tr>
-                    <th style={{ width: 44 }}><span className="sr-only">Compare</span></th>
-                    <th>Model</th>
-                    <th>Engine</th>
-                    <th>Suite</th>
-                    <th>Thinking</th>
-                    <th className="num">Slots</th>
-                    <th className="num">Prefill <span className="th-unit">tok/s</span></th>
-                    <th className="num">Chat decode <span className="th-unit">tok/s</span></th>
-                    <th className="num" title="Gap to the fastest like-for-like run across all saved results">To best <span className="th-unit">tok/s</span></th>
-                    <th className="num">Accuracy</th>
-                    <th>Verdict</th>
-                    <th><span className="sr-only">Actions</span></th>
+                    <th style={{ width: 44 }}><span className="sr-only">{t("Compare")}</span></th>
+                    <th>{t("Model")}</th>
+                    <th>{t("Engine")}</th>
+                    <th>{t("Suite")}</th>
+                    <th>{t("Thinking")}</th>
+                    <th className="num">{t("Slots")}</th>
+                    <th className="num">{rich("Prefill {tok}", { tok: <span className="th-unit">tok/s</span> })}</th>
+                    <th className="num">{rich("Chat decode {tok}", { tok: <span className="th-unit">tok/s</span> })}</th>
+                    <th className="num" title={t("Gap to the fastest like-for-like run across all saved results")}>{rich("To best {tok}", { tok: <span className="th-unit">tok/s</span> })}</th>
+                    <th className="num">{t("Accuracy")}</th>
+                    <th>{t("Verdict")}</th>
+                    <th><span className="sr-only">{t("Actions")}</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -928,11 +925,11 @@ export default function Benchmarks() {
                     const chatScenario = r.scenarios.find((sc) => sc.id === "chat");
                     const decodeTpsMedian = chatScenario?.decode_tps.median ?? null;
                     const prefillTpsMedian = chatScenario?.prefill_tps.median ?? null;
-                    const t = marks.get(r.id);
+                    const item = marks.get(r.id);
                     const slots = slotsOf(r);
                     const shareStatus = shareStatuses.get(r.id);
                     const showShare = shareInfo.available && shareInfo.enabled && shareable(r);
-                    const shareFailed = !!shareStatus && !["Shared", "Already shared", "Withdrawn", "Shared (waiting for review)"].includes(shareStatus);
+                    const shareFailed = !!shareStatus && ![t("Shared"), t("Already shared"), t("Withdrawn"), t("Shared (waiting for review)")].includes(shareStatus);
                     const meta = engineMeta(r.engine);
                     return (
                       <tr
@@ -951,13 +948,13 @@ export default function Benchmarks() {
                           <div className="history-select" onClick={e => e.stopPropagation()}>
                             <input
                               type="checkbox"
-                              aria-label={`Select ${r.id} to compare`}
+                              aria-label={t("Select {id} to compare", { id: r.id })}
                               checked={checkedIds.has(r.id)}
                               onChange={() => toggleCheck(r.id)}
                             />
                             <Button size="sm" icon="pin" variant="ghost" className="history-pin"
-                              aria-label={`Pin result ${r.id}`} aria-pressed={history.pins.has(r.id)}
-                              title={history.pins.has(r.id) ? "Unpin result" : "Pin result on this device"}
+                              aria-label={t("Pin result {id}", { id: r.id })} aria-pressed={history.pins.has(r.id)}
+                              title={history.pins.has(r.id) ? t("Unpin result") : t("Pin result on this device")}
                               onClick={() => history.togglePin(r.id)} />
                           </div>
                         </td>
@@ -978,24 +975,24 @@ export default function Benchmarks() {
                         </td>
                         <td style={{ whiteSpace: "nowrap" }}>
                           <div>{r.suite}</div>
-                          {((r.run_type && r.run_type !== "suite" && r.run_type !== r.suite) || r.source === "llmbench") && <div className="cell-sub">{r.run_type ?? "suite"}{r.source === "llmbench" ? " (llmbench)" : ""}</div>}
+                          {((r.run_type && r.run_type !== "suite" && r.run_type !== r.suite) || r.source === "llmbench") && <div className="cell-sub">{r.source === "llmbench" ? t("{run_type} (llmbench)", { run_type: r.run_type ?? t("suite") }) : r.run_type ?? t("suite")}</div>}
                         </td>
                         <td><ThinkingCell r={r} /></td>
-                        <td className="num fig">{slots ?? <span className="subtle" title="Not recorded with this result">n/a</span>}</td>
+                        <td className="num fig">{slots ?? <span className="subtle" title={t("Not recorded with this result")}>n/a</span>}</td>
                         <td className="num fig">{prefillTpsMedian != null ? tps(prefillTpsMedian) : ""}</td>
                         <td
-                          className={`num fig fig-lead ${markClass(t)}`}
-                          title={[markLabel(t), spreadTitle(chatScenario?.decode_tps), chatScenario ? `${outputText(chatScenario)} tokens out` : null].filter(Boolean).join(". ") || undefined}
+                          className={`num fig fig-lead ${markClass(item)}`}
+                          title={[markLabel(item), spreadTitle(chatScenario?.decode_tps), chatScenario ? t("{chatScenario} tokens out", { chatScenario: outputText(chatScenario) }) : null].filter(Boolean).join(". ") || undefined}
                         >
                           <span className={posted.has(r.id) ? "posted" : undefined}>{tps(decodeTpsMedian)}</span>
-                          <MarkNote t={t} />
+                          <MarkNote t={item} />
                         </td>
-                        <td className="num fig"><ToBest t={t} posted={posted.has(r.id)} /></td>
-                        <td className="num">{r.quality ? pct(r.quality.accuracy) : r.tool_check ? <span title={TOOL_VERDICT[r.tool_check.verdict]}>tools {r.tool_check.modes.map((m) => `${m.passed}/${m.total}`).join(" · ")}</span> : r.code_check ? <span title="Code check: tasks solved">code {r.code_check.solved}/{r.code_check.tasks}</span> : ""}</td>
+                        <td className="num fig"><ToBest t={item} posted={posted.has(r.id)} /></td>
+                        <td className="num">{r.quality ? pct(r.quality.accuracy) : r.tool_check ? <span title={t(TOOL_VERDICT[r.tool_check.verdict])}>{t("tools {modes}", { modes: r.tool_check.modes.map((m) => `${m.passed}/${m.total}`).join(" · ") })}</span> : r.code_check ? <span title={t("Code check: tasks solved")}>{t("code {solved}/{tasks}", { solved: r.code_check.solved, tasks: r.code_check.tasks })}</span> : ""}</td>
                         <td>
                           {/* Marks stack under the verdict, so they never widen the column at the model's cost. */}
                           <div className="stack" style={{ gap: 4, alignItems: "flex-start" }}>
-                            <Badge tone={VERDICT_TONE[r.validity] ?? "neutral"} title={r.validity_notes.join("; ") || undefined}>{r.validity}</Badge>
+                            <Badge tone={VERDICT_TONE[r.validity] ?? "neutral"} title={r.validity_notes.join("; ") || undefined}>{t(r.validity)}</Badge>
                             {resultMarks(r).map((m) => (
                               <Badge key={m.label} tone={m.tone} title={m.title}>{m.label}</Badge>
                             ))}
@@ -1005,15 +1002,15 @@ export default function Benchmarks() {
                           <div className="row">
                             {showShare && (
                               <Button size="sm" icon="share" onClick={(e) => handleShare(r, e)}>
-                                Share
+                                {t("Share")}
                               </Button>
                             )}
                             {r.shared && (
                               <>
-                                <Badge tone="ok" title={`Shared ${r.shared.at.slice(0, 16).replace("T", " ")} as ${r.shared.model}`}>Shared</Badge>
+                                <Badge tone="ok" title={t("Shared {at} as {model}", { at: r.shared.at.slice(0, 16).replace("T", " "), model: r.shared.model })}>{t("Shared")}</Badge>
                                 {shareInfo.available && (
-                                  <Button size="sm" variant="ghost" onClick={(e) => void handleWithdraw(r, e)} title="Take this result off the community list">
-                                    Withdraw
+                                  <Button size="sm" variant="ghost" onClick={(e) => void handleWithdraw(r, e)} title={t("Take this result off the community list")}>
+                                    {t("Withdraw")}
                                   </Button>
                                 )}
                               </>
@@ -1021,7 +1018,7 @@ export default function Benchmarks() {
                             {shareStatus && !r.shared && (
                               // Errors stay in the tooltip, so a long server message never widens the table.
                               <span className="small" title={shareFailed ? shareStatus : undefined} style={{ color: shareFailed ? "var(--bad)" : shareStatus === "Shared" ? "var(--ok)" : "var(--text-2)" }}>
-                                {shareFailed ? "Share failed" : shareStatus}
+                                {shareFailed ? t("Share failed") : shareStatus}
                               </span>
                             )}
                             {canMakeCard(r) && (
@@ -1029,8 +1026,8 @@ export default function Benchmarks() {
                                 size="sm"
                                 variant="ghost"
                                 icon="image"
-                                aria-label={`Make a card of ${r.id}`}
-                                title="Make a card to share"
+                                aria-label={t("Make a card of {id}", { id: r.id })}
+                                title={t("Make a card to share")}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setCarding([r]);
@@ -1041,8 +1038,8 @@ export default function Benchmarks() {
                               size="sm"
                               variant="ghost"
                               icon="trash"
-                              aria-label={`Delete result ${r.id}`}
-                              title="Delete result"
+                              aria-label={t("Delete result {id}", { id: r.id })}
+                              title={t("Delete result")}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleDelete(r.id);
@@ -1090,14 +1087,14 @@ export default function Benchmarks() {
       )}
 
       {selectedResult && !repeat && (
-        <Drawer title="Result" subtitle={selectedResult.model} width={820} onClose={() => { setSelectedResultId(null); setMarkdownContent(null); }}>
+        <Drawer title={t("Result")} subtitle={selectedResult.model} width={820} onClose={() => { setSelectedResultId(null); setMarkdownContent(null); }}>
           <div className="row repeat-tools">
             {repeatUnavailable(selectedResult) ? <p className="small muted">{repeatUnavailable(selectedResult)}</p> : (
-              <Button icon="refresh" disabled={repeatBusy} onClick={() => setRepeat(selectedResult)}>Repeat this test</Button>
+              <Button icon="refresh" disabled={repeatBusy} onClick={() => setRepeat(selectedResult)}>{t("Repeat this test")}</Button>
             )}
             {selectedResult.repeat_of && (results.some((r) => r.id === selectedResult.repeat_of)
-              ? <Button icon="compare" onClick={() => openComparison(selectedResult.repeat_of!, selectedResult.id)}>Compare with baseline</Button>
-              : <span className="small muted">The original baseline is no longer available.</span>)}
+              ? <Button icon="compare" onClick={() => openComparison(selectedResult.repeat_of!, selectedResult.id)}>{t("Compare with baseline")}</Button>
+              : <span className="small muted">{t("The original baseline is no longer available.")}</span>)}
           </div>
           <ResultDetail result={selectedResult} results={results} markdown={markdownContent} onMakeCard={(r) => setCarding([r])} />
         </Drawer>
@@ -1106,18 +1103,18 @@ export default function Benchmarks() {
       {carding && <CardDialog initial={carding} results={results} onClose={() => setCarding(null)} />}
 
       {comparing && !repeat && (
-        <Drawer title={compareA && compareB?.repeat_of === compareA.id ? "Repeat comparison" : "Comparison"} subtitle={`${comparing[0]} and ${comparing[1]}`} width={820} onClose={() => { setComparing(null); setMarkdownContent(null); }}>
+        <Drawer title={compareA && compareB?.repeat_of === compareA.id ? t("Repeat comparison") : t("Comparison")} subtitle={t("{comparing} and {comparing2}", { comparing: comparing[0], comparing2: comparing[1] })} width={820} onClose={() => { setComparing(null); setMarkdownContent(null); }}>
           <div className="stack">
             {compareA && compareB?.repeat_of === compareA.id && (
               <div className="row">
-                <Button icon="refresh" disabled={repeatBusy} onClick={() => setRepeat(compareA)}>Repeat this test</Button>
-                <Button onClick={() => openResult(compareB.id)}>Open new result</Button>
+                <Button icon="refresh" disabled={repeatBusy} onClick={() => setRepeat(compareA)}>{t("Repeat this test")}</Button>
+                <Button onClick={() => openResult(compareB.id)}>{t("Open new result")}</Button>
               </div>
             )}
             {compareA && compareB && <CompareView a={compareA} b={compareB} />}
             {markdownContent && (
               <details>
-                <summary>Markdown comparison</summary>
+                <summary>{t("Markdown comparison")}</summary>
                 <pre className="markdown">{markdownContent}</pre>
               </details>
             )}

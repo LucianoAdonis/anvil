@@ -4,6 +4,7 @@ import { errorText } from "../../lib/format";
 import { HelpTip } from "../help/HelpTip";
 import { Badge, Button, Field, Menu, Notice } from "../ui";
 import "./advanced.css";
+import { t } from "../../lib/i18n";
 
 /** Mirrors `loader_env_var` in anvil-core profiles.rs: variables that make a process load other
  *  code. A profile sets them only when it allows it. */
@@ -37,11 +38,11 @@ const ON_WINDOWS = typeof navigator !== "undefined" && /windows/i.test(navigator
 
 /** Automatic values use booleans and numbers where possible. Avoid silently rounding large IDs. */
 export function parseExtraValue(v: string): unknown {
-  const t = v.trim();
-  if (t === "true") return true;
-  if (t === "false") return false;
-  if (t !== "" && /^-?\d+(\.\d+)?$/.test(t)) {
-    const n = Number(t);
+  const item = v.trim();
+  if (item === "true") return true;
+  if (item === "false") return false;
+  if (item !== "" && /^-?\d+(\.\d+)?$/.test(item)) {
+    const n = Number(item);
     if (Number.isFinite(n) && (!Number.isInteger(n) || Number.isSafeInteger(n))) return n;
   }
   return v;
@@ -63,15 +64,15 @@ export function rowProblems(rows: KvRow[], kind: "Extra flags" | "Environment va
   rows.forEach((row, index) => {
     const key = row.key.trim();
     if (!key) {
-      if (row.value) problems.push(`${kind} row ${index + 1} needs a name. Fill it in or remove the row.`);
+      if (row.value) problems.push(t("{kind} row {index} needs a name. Fill it in or remove the row.", { kind, index: index + 1 }));
       return;
     }
     const flag = kind === "Extra flags";
     const name = flag ? (key.startsWith("-") ? key : `--${key}`) : (ON_WINDOWS ? key.toUpperCase() : key);
     const first = seen.get(name);
     if (first) {
-      const help = flag ? "Use Raw arguments to repeat a flag." : "Choose a unique name or remove one row.";
-      problems.push(`${kind} rows ${first} and ${index + 1} have the same name. ${help}`);
+      const help = flag ? t("Use Raw arguments to repeat a flag.") : t("Choose a unique name or remove one row.");
+      problems.push(t("{kind} rows {first} and {index} have the same name. {help}", { kind, first, index: index + 1, help }));
     } else seen.set(name, index + 1);
   });
   return problems;
@@ -103,12 +104,12 @@ export function useCommandPreview(profile: Profile | null, argsText: string | nu
       return;
     }
     let alive = true;
-    const t = window.setTimeout(() => {
+    const item = window.setTimeout(() => {
       uxApi.commandPreview(profile, argsText)
         .then((preview) => { if (alive) setResult({ key, preview }); })
         .catch((e) => { if (alive) setResult({ key, error: errorText(e) }); });
     }, 150);
-    return () => { alive = false; window.clearTimeout(t); };
+    return () => { alive = false; window.clearTimeout(item); };
     // The key tracks all profile fields without making a new request on unrelated UI changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
@@ -133,25 +134,25 @@ function KvEditor({ label, rows, onChange, keyPlaceholder, valuePlaceholder }: {
     <div className="kv-rows" role="group" aria-label={label}>
       {rows.map((r, i) => (
         <div className={format ? "kv-row profile-typed-flag" : "kv-row"} key={i}>
-          <input aria-label={`${label} ${i + 1} name`} value={r.key} placeholder={keyPlaceholder} onChange={(e) => set(i, { key: e.target.value })} />
-          <input aria-label={`${label} ${i + 1} value`} value={r.value} readOnly={r.mode === "saved"} placeholder={valuePlaceholder} onChange={(e) => set(i, { value: e.target.value })} />
+          <input aria-label={t("{label} {i} name", { label, i: i + 1 })} value={r.key} placeholder={keyPlaceholder} onChange={(e) => set(i, { key: e.target.value })} />
+          <input aria-label={t("{label} {i} value", { label, i: i + 1 })} value={r.value} readOnly={r.mode === "saved"} placeholder={valuePlaceholder} onChange={(e) => set(i, { value: e.target.value })} />
           {format && (
-            <select aria-label={`${label} ${i + 1} format`} value={r.mode ?? "auto"}
+            <select aria-label={t("{label} {i} format", { label, i: i + 1 })} value={r.mode ?? "auto"}
               onChange={(e) => {
                 const mode = e.target.value;
                 if (mode === "saved") set(i, { mode, value: JSON.stringify(r.saved) });
                 else set(i, { mode: mode === "text" ? "text" : undefined });
               }}>
-              <option value="auto">Auto</option>
-              <option value="text">Text</option>
-              {r.saved !== undefined && <option value="saved">Original</option>}
+              <option value="auto">{t("Auto")}</option>
+              <option value="text">{t("Text")}</option>
+              {r.saved !== undefined && <option value="saved">{t("Original")}</option>}
             </select>
           )}
-          <Button size="sm" variant="ghost" icon="x" aria-label={`Remove ${label.toLowerCase()} ${i + 1}`} onClick={() => onChange(rows.filter((_, j) => j !== i))} />
+          <Button size="sm" variant="ghost" icon="x" aria-label={t("Remove {label} {i}", { label: label.toLowerCase(), i: i + 1 })} onClick={() => onChange(rows.filter((_, j) => j !== i))} />
         </div>
       ))}
       <div>
-        <Button size="sm" icon="plus" onClick={() => onChange([...rows, { key: "", value: "" }])}>Add {label.toLowerCase().replace(/s$/, "")}</Button>
+        <Button size="sm" icon="plus" onClick={() => onChange([...rows, { key: "", value: "" }])}>{t("Add {label}", { label: label.toLowerCase().replace(/s$/, "") })}</Button>
       </div>
     </div>
   );
@@ -166,7 +167,7 @@ export function AdvancedEditor({ profile, argsText, onArgsText, extraRows, onExt
   command: CommandResult;
   blocked: boolean;
   argsText: string;
-  onArgsText: (t: string) => void;
+  onArgsText: (item: string) => void;
   extraRows: KvRow[];
   onExtraRows: (r: KvRow[]) => void;
   envRows: KvRow[];
@@ -190,65 +191,65 @@ export function AdvancedEditor({ profile, argsText, onArgsText, extraRows, onExt
 
   return (
     <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
-      <legend className="fieldset-title">Advanced</legend>
+      <legend className="fieldset-title">{t("Advanced")}</legend>
 
-      <Field label="Raw arguments" help={<HelpTip term="raw-args" />} hint="Added last, exactly as written. Quote values with spaces. Ollama and Strata ignore them; use environment variables there.">
+      <Field label={t("Raw arguments")} help={<HelpTip term="raw-args" />} hint={t("Added last, exactly as written. Quote values with spaces. Ollama and Strata ignore them; use environment variables there.")}>
         <textarea
           className="args-box"
           rows={2}
           value={argsText}
           spellCheck={false}
-          placeholder='--alias "my model" --top-k 40'
+          placeholder={t("--alias \"my model\" --top-k 40")}
           onChange={(e) => onArgsText(e.target.value)}
         />
       </Field>
 
       <div className="field">
-        <span>Extra flags <HelpTip title="Extra flags">One flag per row, saved in the profile's [extra] table. A name without a leading dash gets --. Value true adds the flag alone; false leaves it out.</HelpTip></span>
-        {extraRows.length > 0 && <span className="field-hint">Auto recognizes numbers, true and false. Choose Text to preserve a literal value such as 001. Original keeps a structured value unchanged.</span>}
-        <KvEditor label="Extra flags" rows={extraRows} onChange={onExtraRows} keyPlaceholder="--top-k" valuePlaceholder="20" />
+        <span>{t("Extra flags")}{" "}<HelpTip title={t("Extra flags")}>{t("One flag per row, saved in the profile's [extra] table. A name without a leading dash gets --. Value true adds the flag alone; false leaves it out.")}</HelpTip></span>
+        {extraRows.length > 0 && <span className="field-hint">{t("Auto recognizes numbers, true and false. Choose Text to preserve a literal value such as 001. Original keeps a structured value unchanged.")}</span>}
+        <KvEditor label={t("Extra flags")} rows={extraRows} onChange={onExtraRows} keyPlaceholder="--top-k" valuePlaceholder="20" />
       </div>
 
       <div className="field">
-        <span>Environment variables <HelpTip title="Environment variables">Set for the engine process Anvil starts, for example CUDA_VISIBLE_DEVICES=0 to pick a GPU or OLLAMA_NUM_PARALLEL=4. Names use letters, digits and _.</HelpTip></span>
-        <KvEditor label="Environment variables" rows={envRows} onChange={onEnvRows} keyPlaceholder="CUDA_VISIBLE_DEVICES" valuePlaceholder="0" />
+        <span>{t("Environment variables")}{" "}<HelpTip title={t("Environment variables")}>{t("Set for the engine process Anvil starts, for example CUDA_VISIBLE_DEVICES=0 to pick a GPU or OLLAMA_NUM_PARALLEL=4. Names use letters, digits and _.")}</HelpTip></span>
+        <KvEditor label={t("Environment variables")} rows={envRows} onChange={onEnvRows} keyPlaceholder="CUDA_VISIBLE_DEVICES" valuePlaceholder="0" />
       </div>
 
       <div className="field">
         <div className="advanced-head">
-          <span>Command preview</span>
-          {preview?.command.vision && <Badge tone="accent" title={`Vision projector: ${preview.command.vision}`}>vision on</Badge>}
+          <span>{t("Command preview")}</span>
+          {preview?.command.vision && <Badge tone="accent" title={t("Vision projector: {vision}", { vision: preview.command.vision })}>{t("vision on")}</Badge>}
           <span className="spacer" />
-          <Button size="sm" variant="ghost" icon={copied ? "check" : "copy"} onClick={() => void copy()} disabled={!copyable} title={envPrefix.length ? `Copies the environment too, for ${ON_WINDOWS ? "PowerShell" : "a POSIX shell"}` : undefined}>{copied ? "Copied" : "Copy"}</Button>
+          <Button size="sm" variant="ghost" icon={copied ? "check" : "copy"} onClick={() => void copy()} disabled={!copyable} title={envPrefix.length ? ON_WINDOWS ? t("Copies the environment too, for PowerShell") : t("Copies the environment too, for a POSIX shell") : undefined}>{copied ? t("Copied") : t("Copy")}</Button>
           {envPrefix.length > 0 && copyable && (
             <Menu
-              label="Copy for another shell"
+              label={t("Copy for another shell")}
               items={[
-                { label: "Copy for bash, zsh or fish", onSelect: () => void copy("posix") },
-                { label: "Copy for PowerShell", onSelect: () => void copy("powershell") },
+                { label: t("Copy for bash, zsh or fish"), onSelect: () => void copy("posix") },
+                { label: t("Copy for PowerShell"), onSelect: () => void copy("powershell") },
               ]}
             />
           )}
         </div>
-        <pre className="cmd-preview" aria-label="Command preview" aria-live="polite">
-          {blocked || error || preview?.parse_error ? "Fix advanced options to preview this command." : preview ? (
+        <pre className="cmd-preview" aria-label={t("Command preview")} aria-live="polite">
+          {blocked || error || preview?.parse_error ? t("Fix advanced options to preview this command.") : preview ? (
             <>
               {envPrefix.map((e) => <span className="env" key={e}>{e}{"\n"}</span>)}
-              {preview.command.line || "(this engine is not started by Anvil)"}
+              {preview.command.line || t("(this engine is not started by Anvil)")}
             </>
-          ) : "Building the preview..."}
+          ) : t("Building the preview...")}
         </pre>
-        <span className="field-hint">What Anvil runs when you press Start. Nothing runs from this page until then.</span>
+        <span className="field-hint">{t("What Anvil runs when you press Start. Nothing runs from this page until then.")}</span>
         {preview?.command.load_note && <span className="field-hint">{preview.command.load_note}</span>}
         {preview?.command.checked_against ? (
-          <span className="field-hint">Flags checked against {preview.command.checked_against}.</span>
+          <span className="field-hint">{t("Flags checked against {checked_against}.", { checked_against: preview.command.checked_against })}</span>
         ) : profile.engine === "llamacpp" && preview && (argsText.trim() !== "" || extraRows.some((r) => r.key.trim())) ? (
-          <span className="field-hint">No installed llama-server build was read yet, so flags were checked against current llama.cpp spellings only.</span>
+          <span className="field-hint">{t("No installed llama-server build was read yet, so flags were checked against current llama.cpp spellings only.")}</span>
         ) : null}
       </div>
 
       {error && <Notice tone="error">{error}</Notice>}
-      {preview?.parse_error && <Notice tone="error">Raw arguments: {preview.parse_error}.</Notice>}
+      {preview?.parse_error && <Notice tone="error">{t("Raw arguments: {parse_error}.", { parse_error: preview.parse_error })}</Notice>}
       {preview && preview.command.errors.length > 0 && (
         <Notice tone="error">
           <ul>{preview.command.errors.map((e) => <li key={e}>{e}</li>)}</ul>

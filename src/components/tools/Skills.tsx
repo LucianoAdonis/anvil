@@ -1,9 +1,11 @@
 // Skills: reusable prompts with the tools they need, one Markdown file each in
 // <Anvil home>/skills/. Shown on the Tools page; Chat can pick one per chat.
+import { FromData, fromData } from "../../lib/fromData";
 import { useState } from "react";
 import { toolsApi, type Skill } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { Badge, Button, Card, Modal, Notice, TextArea, TextInput } from "../ui";
+import { rich, t } from "../../lib/i18n";
 
 /** Requirements (`a|b` = either) that no enabled server satisfies. */
 export function missingTools(skill: Skill, enabled: string[]): string[] {
@@ -26,34 +28,34 @@ function SkillEditor({ onSaved, onClose }: { onSaved: (s: Skill) => void; onClos
   const [error, setError] = useState<string | null>(null);
   return (
     <Modal
-      title="New skill"
+      title={t("New skill")}
       onClose={onClose}
       width={560}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
           <Button
             variant="primary"
             icon="check"
             disabled={!s.name.trim() || !s.prompt.trim()}
             onClick={async () => {
               try {
-                onSaved(await toolsApi.skillSave({ ...s, tools: tools.split(",").map((t) => t.trim()).filter(Boolean) }));
+                onSaved(await toolsApi.skillSave({ ...s, tools: tools.split(",").map((item) => item.trim()).filter(Boolean) }));
               } catch (e) {
                 setError(errorText(e));
               }
             }}
           >
-            Save skill
+            {t("Save skill")}
           </Button>
         </>
       }
     >
       <div className="stack">
-        <TextInput label="Name" value={s.name} onChange={(e) => setS({ ...s, name: e.target.value })} />
-        <TextInput label="Description" value={s.description} onChange={(e) => setS({ ...s, description: e.target.value })} />
-        <TextInput label="Tools it needs" hint="Server ids from the catalog, comma separated; a|b means either one." value={tools} onChange={(e) => setTools(e.target.value)} placeholder="duckduckgo|searxng, fetch" />
-        <TextArea label="Prompt" rows={8} value={s.prompt} onChange={(e) => setS({ ...s, prompt: e.target.value })} />
+        <TextInput label={t("Name")} value={s.name} onChange={(e) => setS({ ...s, name: e.target.value })} />
+        <TextInput label={t("Description")} value={s.description} onChange={(e) => setS({ ...s, description: e.target.value })} />
+        <TextInput label={t("Tools it needs")} hint={t("Server ids from the catalog, comma separated; a|b means either one.")} value={tools} onChange={(e) => setTools(e.target.value)} placeholder={t("duckduckgo|searxng, fetch")} />
+        <TextArea label={t("Prompt")} rows={8} value={s.prompt} onChange={(e) => setS({ ...s, prompt: e.target.value })} />
         {error && <Notice tone="error">{error}</Notice>}
       </div>
     </Modal>
@@ -72,29 +74,29 @@ export function SkillsSection({ skills, broken, dir, enabled, onChange }: {
   return (
     <div className="stack">
       <div className="row">
-        <span className="small muted">Stored as Markdown files in <code className="mono">{dir}</code>; edit them in any editor.</span>
+        <span className="small muted">{rich("Stored as Markdown files in {dir}; edit them in any editor.", { dir: <code className="mono">{dir}</code> })}</span>
         <span className="spacer" />
-        <Button size="sm" icon="plus" onClick={() => setEditing(true)}>New skill</Button>
+        <Button size="sm" icon="plus" onClick={() => setEditing(true)}>{t("New skill")}</Button>
       </div>
-      {broken.length > 0 && <Notice tone="warn">Skipped: {broken.join("; ")}</Notice>}
+      {broken.length > 0 && <Notice tone="warn">{t("Skipped: {broken}", { broken: broken.join("; ") })}</Notice>}
       <div className="tools-grid skills-list">
         {skills.map((s) => {
           const missing = missingTools(s, enabled);
           return (
             // A row: name and state | what it does | the tools it needs | actions; the prompt opens under it.
-            <Card key={s.id} className="tool-card skill-row" aria-label={`Skill ${s.name}`}>
+            <Card key={s.id} className="tool-card skill-row" aria-label={t("Skill {name}", { name: fromData(s.name) })}>
               <div className="tool-card-name">
-                <h3>{s.name}</h3>
-                {missing.length === 0 ? <Badge tone="ok" dot>ready</Badge> : <Badge tone="warn" dot>needs tools</Badge>}
+                <h3>{fromData(s.name)}</h3>
+                {missing.length === 0 ? <Badge tone="ok" dot>{t("ready")}</Badge> : <Badge tone="warn" dot>{t("needs tools")}</Badge>}
               </div>
-              <p className="small tool-card-summary">{s.description}</p>
+              <p className="small tool-card-summary"><FromData text={s.description} /></p>
               <div className="tool-card-badges">
-                {s.tools.map((t) => (
-                  <Badge key={t} tone={missing.includes(t) ? "warn" : "neutral"} title={missing.includes(t) ? "Enable one of these servers" : "Enabled"}>{t.split("|").join(" or ")}</Badge>
+                {s.tools.map((item) => (
+                  <Badge key={item} tone={missing.includes(item) ? "warn" : "neutral"} title={missing.includes(item) ? t("Enable one of these servers") : t("Enabled")}>{item.split("|").join(` ${t("or")} `)}</Badge>
                 ))}
               </div>
               <details className="tool-card-note">
-                <summary className="small">Prompt</summary>
+                <summary className="small">{t("Prompt")}</summary>
                 <pre className="console">{s.prompt}</pre>
               </details>
               <div className="tool-card-actions">
@@ -104,8 +106,8 @@ export function SkillsSection({ skills, broken, dir, enabled, onChange }: {
                     setCopied(s.id);
                     setTimeout(() => setCopied(null), 1500);
                   } catch { /* clipboard unavailable */ }
-                }}>{copied === s.id ? "Copied" : "Copy prompt"}</Button>
-                <Button size="sm" variant="ghost" icon="trash" aria-label={`Delete skill ${s.name}`} onClick={() => toolsApi.skillDelete(s.id).then(onChange).catch(() => {})} />
+                }}>{copied === s.id ? t("Copied") : t("Copy prompt")}</Button>
+                <Button size="sm" variant="ghost" icon="trash" aria-label={t("Delete skill {name}", { name: fromData(s.name) })} onClick={() => toolsApi.skillDelete(s.id).then(onChange).catch(() => {})} />
               </div>
             </Card>
           );

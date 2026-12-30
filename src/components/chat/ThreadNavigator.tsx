@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState, type RefObject } from "react";
 import type { StoredMessage } from "../../lib/api";
 import { Button } from "../ui";
 import { TextPreview } from "./LocalAttachment";
+import { msg, t } from "../../lib/i18n";
 
 const filters = [
-  ["", "All messages"], ["user", "My prompts"], ["assistant", "Replies"], ["bookmarks", "Bookmarks"],
-  ["files", "Attachments"], ["tools", "Tool activity"], ["code", "Code blocks"], ["problems", "Errors or interruptions"],
+  ["", msg("All messages")], ["user", msg("My prompts")], ["assistant", msg("Replies")], ["bookmarks", msg("Bookmarks")],
+  ["files", msg("Attachments")], ["tools", msg("Tool activity")], ["code", msg("Code blocks")], ["problems", msg("Errors or interruptions")],
 ];
 
 function accepts(m: StoredMessage, filter: string, bookmarks?: Set<string>) {
@@ -18,13 +19,13 @@ function accepts(m: StoredMessage, filter: string, bookmarks?: Set<string>) {
     case "code": return /^ {0,3}(`{3,}|~{3,})/m.test(m.content);
     case "problems": return m.error || m.stats?.finish_reason === "length" || m.stats?.finish_reason === "cancelled"
       || (m.role === "assistant" && !m.content && !m.stats && !m.tool_calls?.length)
-      || m.tool_calls?.some(t => (t.type === "result" && !t.ok) || (t.type === "finished" && t.reason !== "answered"));
+      || m.tool_calls?.some(entry => (entry.type === "result" && !entry.ok) || (entry.type === "finished" && entry.reason !== "answered"));
     default: return true;
   }
 }
 
 function speaker(m: StoredMessage) {
-  return m.role === "user" ? "You" : "Assistant";
+  return m.role === "user" ? t("You") : t("Assistant");
 }
 
 /** Match what was said or attached by name. Never inspect reasoning, files, or tool payloads. */
@@ -81,46 +82,46 @@ export function ThreadNavigator({ messages, hiddenId, bookmarks, initial, findRe
   }
 
   return (
-    <section className="thread-tools" aria-label="Conversation navigator" onKeyDown={e => {
+    <section className="thread-tools" aria-label={t("Conversation navigator")} onKeyDown={e => {
       if (e.key === "Escape" && !review) { e.stopPropagation(); e.preventDefault(); onClose(); }
     }}>
       <div className="thread-controls">
-        <input type="search" aria-label="Find in this chat" placeholder="Text or file name" value={search}
+        <input type="search" aria-label={t("Find in this chat")} placeholder={t("Text or file name")} value={search}
           ref={findRef} autoFocus onChange={e => { setSearch(e.target.value); setTarget(""); }}
           onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); step(e.shiftKey ? -1 : 1); } }} />
-        <select aria-label="Show messages" value={filter} onChange={e => { setFilter(e.target.value); setTarget(""); }}>
+        <select aria-label={t("Show messages")} value={filter} onChange={e => { setFilter(e.target.value); setTarget(""); }}>
           {filters.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
-        <span className="small subtle" role="status">{hit ? `${at + 1} of ${matches.length}` : "No matching messages"}</span>
-        <Button variant="ghost" size="sm" aria-label="Previous match" title="Previous (Shift+Enter)" disabled={matches.length < 2} onClick={() => step(-1)}>↑</Button>
-        <Button variant="ghost" size="sm" aria-label="Next match" title="Next (Enter)" disabled={matches.length < 2} onClick={() => step(1)}>↓</Button>
-        <Button variant="ghost" size="sm" icon="x" aria-label="Close navigator" onClick={onClose} />
+        <span className="small subtle" role="status">{hit ? t("{at} of {n}", { at: at + 1, n: matches.length }) : t("No matching messages")}</span>
+        <Button variant="ghost" size="sm" aria-label={t("Previous match")} title={t("Previous (Shift+Enter)")} disabled={matches.length < 2} onClick={() => step(-1)}>↑</Button>
+        <Button variant="ghost" size="sm" aria-label={t("Next match")} title={t("Next (Enter)")} disabled={matches.length < 2} onClick={() => step(1)}>↓</Button>
+        <Button variant="ghost" size="sm" icon="x" aria-label={t("Close navigator")} onClick={onClose} />
       </div>
       {hit && (
         <div className="thread-snippet small">
-          <select aria-label="Jump to matching message" value={id} onChange={e => setTarget(e.target.value)}>
+          <select aria-label={t("Jump to matching message")} value={id} onChange={e => setTarget(e.target.value)}>
             {matches.map(item => <option key={item.m.id} value={item.m.id}>{item.number} · {speaker(item.m)}</option>)}
           </select>
           <span className="truncate">
-            {hit.pos > 40 && "…"}{hit.value.slice(Math.max(0, hit.pos - 40), hit.pos)}
+            {hit.pos > 40 ? `…${hit.value.slice(Math.max(0, hit.pos - 40), hit.pos)}` : hit.value.slice(Math.max(0, hit.pos - 40), hit.pos)}
             {needle && <mark>{hit.value.slice(hit.pos, end)}</mark>}
-            {hit.value.slice(end, end + 80)}{hit.value.length > end + 80 && "…"}
+            {hit.value.length > end + 80 ? `${hit.value.slice(end, end + 80)}…` : hit.value.slice(end, end + 80)}
           </span>
         </div>
       )}
       {(canInclude || selected.length > 0) && (
         <div className="thread-controls">
-          {canInclude && <Button size="sm" aria-pressed={included.has(id)} onClick={toggle}>Include in excerpt</Button>}
+          {canInclude && <Button size="sm" aria-pressed={included.has(id)} onClick={toggle}>{t("Include in excerpt")}</Button>}
           {selected.length > 0 && <>
-            <Button size="sm" onClick={() => setReview(true)}>Review excerpt ({selected.length})</Button>
-            <Button size="sm" variant="ghost" onClick={() => setIncluded(new Set())}>Clear selection</Button>
+            <Button size="sm" onClick={() => setReview(true)}>{t("Review excerpt ({n})", { n: selected.length })}</Button>
+            <Button size="sm" variant="ghost" onClick={() => setIncluded(new Set())}>{t("Clear selection")}</Button>
           </>}
         </div>
       )}
       {review && (
-        <TextPreview title="Review excerpt" label="Excerpt text" text={excerpt} copyLabel="Copy excerpt" onClose={() => setReview(false)}
-          action={<Button variant="primary" disabled={!excerpt} onClick={() => onQuote(excerpt)}>Add quote to draft</Button>}>
-          <p className="small subtle">Only the selected messages, in order. Files, reasoning and tool activity are left out. Check for private details before sharing.</p>
+        <TextPreview title={t("Review excerpt")} label={t("Excerpt text")} text={excerpt} copyLabel={t("Copy excerpt")} onClose={() => setReview(false)}
+          action={<Button variant="primary" disabled={!excerpt} onClick={() => onQuote(excerpt)}>{t("Add quote to draft")}</Button>}>
+          <p className="small subtle">{t("Only the selected messages, in order. Files, reasoning and tool activity are left out. Check for private details before sharing.")}</p>
         </TextPreview>
       )}
     </section>

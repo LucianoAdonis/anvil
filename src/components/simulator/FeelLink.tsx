@@ -4,8 +4,9 @@ import { useExperience } from "../../lib/experience";
 import { useGoTo } from "../../lib/nav";
 import { feelIntent } from "../../lib/simulator";
 import type { BenchResult } from "../../lib/api";
+import { t } from "../../lib/i18n";
 
-export function FeelLink({ decode, prefill, label = "What does this feel like?" }: { decode: number; prefill?: number | null; label?: string }) {
+export function FeelLink({ decode, prefill, label = t("What does this feel like?") }: { decode: number; prefill?: number | null; label?: string }) {
   const goTo = useGoTo();
   // Experts read tok/s as it is; the speed guide is hidden for them.
   const { showGuidance } = useExperience();

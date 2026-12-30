@@ -2,6 +2,7 @@
 import { tokensText } from "../bench/context";
 import { modelBytes, type EngineLocalModel, type LibraryFile } from "../../lib/api";
 import { bytes, quantOf } from "../../lib/format";
+import { t } from "../../lib/i18n";
 
 export interface ModelOption {
   id: string;
@@ -27,7 +28,7 @@ export function libraryChoices(files: LibraryFile[]): ModelOption[] {
     .map((f) => {
       const split = SPLIT.exec(f.file_name);
       const parts = f.shards && f.shards > 1 ? f.shards : split ? Number(split[2]) : 1;
-      const facts = [quantOf(f.file_name), bytes(modelBytes(f)), parts > 1 ? `${parts} parts` : null].filter(Boolean).join(", ");
+      const facts = [quantOf(f.file_name), bytes(modelBytes(f)), parts > 1 ? t("{parts} parts", { parts }) : null].filter(Boolean).join(", ");
       return { id: f.path, name: `${f.file_name.replace(SPLIT, "")} (${facts})` };
     });
 }
@@ -37,8 +38,8 @@ export function lmsChoice(m: EngineLocalModel): string {
   const facts = [
     m.quantization,
     m.size_bytes ? bytes(m.size_bytes) : null,
-    m.context_length ? `${tokensText(m.context_length)} ctx` : null,
+    m.context_length ? t("{context_length} ctx", { context_length: tokensText(m.context_length) }) : null,
   ].filter(Boolean).join(", ");
   const name = m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id;
-  return `${name}${facts ? `, ${facts}` : ""}${m.loaded ? ", loaded" : ""}`;
+  return `${name}${facts ? `, ${facts}` : ""}${m.loaded ? t(", loaded") : ""}`;
 }
