@@ -4,6 +4,7 @@ import App from "./App";
 import { watchFirstFrame } from "./lib/startup";
 import { initTheme } from "./lib/theme";
 import { initTextSize, watchTextSize } from "./lib/textSize";
+import { initLang } from "./lib/i18n";
 import { ErrorBoundary, installGlobalErrorLogging } from "./components/ErrorBoundary";
 
 // Paint the saved theme before anything renders.
@@ -21,6 +22,7 @@ async function start() {
     watchTextSize();
   }
   installGlobalErrorLogging();
+  await initLang();
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       <ErrorBoundary area="Anvil" root>

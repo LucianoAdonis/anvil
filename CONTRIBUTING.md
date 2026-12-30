@@ -36,6 +36,10 @@ pnpm typecheck
 
 Agent-written code is welcome under the same rules; see [AGENTS.md](AGENTS.md) for how this repo uses a local model.
 
+## Adding or changing a text
+
+The app speaks English and Spanish. The first-run guide, Home, Chat, the menu, the status bar and the glossary are translated; the other pages say that they are still in English. Details in [docs/LANGUAGES.md](docs/LANGUAGES.md). In a translated part, write `t("Your text")` and add its Spanish to `src/lib/es.ts`. `pnpm test` names every text that is missing one.
+
 ## Publishing news and engine listings
 
 Edit [data/feed.json](data/feed.json) and run `python3 -B scripts/test_site_feed.py`. GitHub Pages publishes the feed on merge to main. See [the publishing guide](docs/FEED.md) for examples, expiry and corrections.

@@ -1,5 +1,6 @@
 // "Set it up for me" at the top of Get started: one button from an empty PC to a chat. It says
 // what it will install and download, and how big, before anything starts (src/lib/setupAll.ts).
+import { msg, t } from "../../lib/i18n";
 import { useEffect, useRef } from "react";
 import { ENGINE_NAMES, type DownloadItem, type LibraryFile, type SuggestedEntry } from "../../lib/api";
 import { bytes } from "../../lib/format";
@@ -28,14 +29,14 @@ export function setupPlan({ advice, first, files, downloads }: {
 /** "Installs llama.cpp from its official GitHub release, downloads ... and opens a chat." Pure. */
 export function setupSentence(plan: SetupPlan): string {
   const parts: string[] = [];
-  if (plan.install) parts.push(`installs ${ENGINE_NAMES[plan.install]}${plan.install === "llamacpp" ? " from its official GitHub release" : ""}`);
-  if (plan.download) parts.push(`downloads ${plan.download.model.name} (${bytes(plan.download.model.bytes)}) from Hugging Face`);
-  parts.push(plan.file ? `loads ${plan.file.file_name}` : "loads it");
-  const text = `${parts.join(", ")} and opens a chat.`;
+  if (plan.install) parts.push(plan.install === "llamacpp" ? t("installs llama.cpp from its official GitHub release") : t("installs {install}", { install: ENGINE_NAMES[plan.install] }));
+  if (plan.download) parts.push(t("downloads {name} ({model}) from Hugging Face", { name: plan.download.model.name, model: bytes(plan.download.model.bytes) }));
+  parts.push(plan.file ? t("loads {file_name}", { file_name: plan.file.file_name }) : t("loads it"));
+  const text = t("{parts} and opens a chat.", { parts: parts.join(", ") });
   return text[0].toUpperCase() + text.slice(1);
 }
 
-const DOING = { engine: "Installing the engine", model: "Downloading the model", load: "Loading the model into memory" } as const;
+const DOING = { engine: msg("Installing the engine"), model: msg("Downloading the model"), load: msg("Loading the model into memory") } as const;
 
 export default function SetupAll({ plan, downloads }: { plan: SetupPlan | null; downloads: DownloadItem[] }) {
   const setup = useSetup();
@@ -56,28 +57,28 @@ export default function SetupAll({ plan, downloads }: { plan: SetupPlan | null; 
   const phase = running ? (setup.phase as keyof typeof DOING) : null;
 
   return (
-    <div className="gs-setup" data-setup-panel ref={panel} tabIndex={-1} role="group" aria-label="One-button setup">
+    <div className="gs-setup" data-setup-panel ref={panel} tabIndex={-1} role="group" aria-label={t("One-button setup")}>
       {!running && setup.error && <Notice tone="error">{setup.error}</Notice>}
       <div className="gs-setup-row">
         <div className="gs-text">
           {/* Said once per part; the bar carries the percent. */}
-          <span className="cell-main" role="status">{phase ? DOING[phase] : ""}</span>
-          {!running && <span className="cell-main">Set up everything in one go</span>}
+          <span className="cell-main" role="status">{phase ? t(DOING[phase]) : ""}</span>
+          {!running && <span className="cell-main">{t("Set up everything in one go")}</span>}
           <span className="small muted">
-            {phase === "model" && item ? `${downloadLine(item)}.${paused ? "" : " You can use the rest of Anvil meanwhile."}`
-              : phase === "engine" ? "This can take a minute or two."
-              : phase === "load" ? "A chat opens when it is ready. Larger models take longer."
+            {phase === "model" && item ? paused ? `${downloadLine(item)}.` : t("{item}. You can use the rest of Anvil meanwhile.", { item: downloadLine(item) })
+              : phase === "engine" ? t("This can take a minute or two.")
+              : phase === "load" ? t("A chat opens when it is ready. Larger models take longer.")
               : plan ? setupSentence(plan) : ""}
           </span>
         </div>
         {!running && plan && (
           <Button size="sm" variant="primary" icon="play" onClick={() => { pressed.current = true; void startSetup(plan); }}>
-            {resumes ? "Continue the setup" : "Set it up for me"}
+            {resumes ? t("Continue the setup") : t("Set it up for me")}
           </Button>
         )}
-        {(phase === "engine" || phase === "model") && <Button size="sm" onClick={() => void stopSetup()}>Stop</Button>}
+        {(phase === "engine" || phase === "model") && <Button size="sm" onClick={() => void stopSetup()}>{t("Stop")}</Button>}
       </div>
-      {phase === "model" && item && item.total > 0 && <ProgressBar label="Model download" value={item.downloaded} max={item.total} />}
+      {phase === "model" && item && item.total > 0 && <ProgressBar label={t("Model download")} value={item.downloaded} max={item.total} />}
     </div>
   );
 }

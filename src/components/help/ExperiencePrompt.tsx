@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { EXPERIENCE_CHOICES, useExperience } from "../../lib/experience";
 import { Button, Icon } from "../ui";
 
@@ -11,18 +12,18 @@ export function ExperiencePrompt() {
   if (!x.shouldAsk) return null;
   return (
     <div className="page shell-notice">
-      <section className="notice tip" aria-label="How much should Anvil explain?">
+      <section className="notice tip" aria-label={t("How much should Anvil explain?")}>
         <Icon name="sparkles" size={16} />
         <div className="notice-body stack" style={{ gap: 8 }}>
-          <strong>How much should Anvil explain?</strong>
+          <strong>{t("How much should Anvil explain?")}</strong>
           <div className="row">
             {EXPERIENCE_CHOICES.map((c) => (
-              <Button key={c.id} size="sm" title={c.effect} onClick={() => void x.setLevel(c.id)}>{c.label}</Button>
+              <Button key={c.id} size="sm" title={t(c.effect)} onClick={() => void x.setLevel(c.id)}>{t(c.label)}</Button>
             ))}
           </div>
-          <span className="small muted">Closing keeps "I use LM Studio or Ollama". Settings can change it.</span>
+          <span className="small muted">{t("Closing keeps \"I use LM Studio or Ollama\". Settings can change it.")}</span>
         </div>
-        <button type="button" className="tip-close" aria-label="Close and keep I use LM Studio or Ollama" onClick={() => void x.setLevel("some")}>
+        <button type="button" className="tip-close" aria-label={t("Close and keep I use LM Studio or Ollama")} onClick={() => void x.setLevel("some")}>
           <Icon name="x" size={14} />
         </button>
       </section>
@@ -34,13 +35,13 @@ export function ExperiencePrompt() {
 export function GuideResume({ onResume, onEnd }: { onResume: () => void; onEnd: () => void }) {
   return (
     <div className="page shell-notice">
-      <section className="notice tip" aria-label="First-run guide paused">
+      <section className="notice tip" aria-label={t("First-run guide paused")}>
         <Icon name="sparkles" size={16} />
         <div className="notice-body row">
-          <span>The first-run guide is paused here.</span>
-          <Button size="sm" onClick={onResume}>Back to the guide</Button>
+          <span>{t("The first-run guide is paused here.")}</span>
+          <Button size="sm" onClick={onResume}>{t("Back to the guide")}</Button>
         </div>
-        <button type="button" className="tip-close" aria-label="End the guide" onClick={onEnd}>
+        <button type="button" className="tip-close" aria-label={t("End the guide")} onClick={onEnd}>
           <Icon name="x" size={14} />
         </button>
       </section>

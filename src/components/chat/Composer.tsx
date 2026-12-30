@@ -1,5 +1,6 @@
 // The message box: grows with its text, takes files by drag and drop, paste or the picker, and
 // stays at the bottom of the thread.
+import { rich, t } from "../../lib/i18n";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { ChatAttachment } from "../../lib/api";
 import { embeddedImage } from "./LocalAttachment";
@@ -43,25 +44,25 @@ export function Composer({ value, onChange, attachments, onRemoveAttachment, onF
     <div className="composer">
       {editing && (
         <div className="composer-editing">
-          <Icon name="pencil" size={13} /> Editing a message: sending replaces it and every message after it.
-          <button type="button" className="link-button" onClick={onCancelEdit}>Cancel</button>
+          <Icon name="pencil" size={13} />{" "}{t("Editing a message: sending replaces it and every message after it.")}
+          <button type="button" className="link-button" onClick={onCancelEdit}>{t("Cancel")}</button>
         </div>
       )}
       {notice}
       {attachments.length > 0 && (
-        <ul className="attachments" aria-label="Attachments">
+        <ul className="attachments" aria-label={t("Attachments")}>
           {attachments.map((a, i) => (
             <li key={`${a.name}-${i}`} className={`attachment ${a.kind}`}>
               {embeddedImage(a) ? <img src={a.data} alt="" /> : <Icon name="file" size={14} />}
               <span className="truncate">{a.name}</span>
               {pageLabel(a) && <span className="subtle attachment-pages">{pageLabel(a)}</span>}
-              <button type="button" aria-label={`Remove ${a.name}`} onClick={() => onRemoveAttachment(i)}><Icon name="x" size={12} /></button>
+              <button type="button" aria-label={t("Remove {name}", { name: a.name })} onClick={() => onRemoveAttachment(i)}><Icon name="x" size={12} /></button>
             </li>
           ))}
         </ul>
       )}
       <div className="composer-box">
-        <Button variant="ghost" size="sm" icon="paperclip" aria-label="Attach images, PDFs, documents or text files" title="Attach images, PDFs, documents or text files" onClick={() => fileRef.current?.click()} />
+        <Button variant="ghost" size="sm" icon="paperclip" aria-label={t("Attach images, PDFs, documents or text files")} title={t("Attach images, PDFs, documents or text files")} onClick={() => fileRef.current?.click()} />
         <input
           ref={fileRef}
           type="file"
@@ -77,7 +78,7 @@ export function Composer({ value, onChange, attachments, onRemoveAttachment, onF
         />
         <textarea
           ref={inputRef}
-          aria-label="Message"
+          aria-label={t("Message")}
           rows={1}
           value={value}
           placeholder={placeholder}
@@ -103,13 +104,13 @@ export function Composer({ value, onChange, attachments, onRemoveAttachment, onF
             }
           }}
         />
-        {busy && <Button type="button" variant="danger" icon="stop" onClick={onStop} title="Stop (Esc)">Stop</Button>}
-        <Button type="button" variant="primary" icon="send" onClick={onSend} disabled={!canSend}>{editing ? "Resend" : "Send"}</Button>
+        {busy && <Button type="button" variant="danger" icon="stop" onClick={onStop} title={t("Stop (Esc)")}>{t("Stop")}</Button>}
+        <Button type="button" variant="primary" icon="send" onClick={onSend} disabled={!canSend}>{editing ? t("Resend") : t("Send")}</Button>
       </div>
       <div className="composer-hint">
-        <span><kbd>Enter</kbd> to send</span>
-        <span><kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</span>
-        <span className="hide-narrow"><kbd>Esc</kbd> stops a reply</span>
+        <span>{rich("{enter} to send", { enter: <kbd>Enter</kbd> })}</span>
+        <span>{rich("{shift} + {enter} for a new line", { shift: <kbd>Shift</kbd>, enter: <kbd>Enter</kbd> })}</span>
+        <span className="hide-narrow">{rich("{esc} stops a reply", { esc: <kbd>Esc</kbd> })}</span>
       </div>
     </div>
   );

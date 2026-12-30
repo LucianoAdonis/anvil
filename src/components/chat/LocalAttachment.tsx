@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useState, type ReactNode } from "react";
 import type { ChatAttachment } from "../../lib/api";
 import { IMAGE_TYPES } from "../../lib/attachments";
@@ -37,8 +38,8 @@ export function TextPreview({ title, text, label, copyLabel, onClose, children, 
     }>
       {children}
       <textarea readOnly aria-label={label} spellCheck={false} value={text} data-autofocus />
-      {status === "copied" && <p role="status">Copied to clipboard.</p>}
-      {status === "failed" && <p role="alert">Clipboard unavailable. Select the text above to copy it manually.</p>}
+      {status === "copied" && <p role="status">{t("Copied to clipboard.")}</p>}
+      {status === "failed" && <p role="alert">{t("Clipboard unavailable. Select the text above to copy it manually.")}</p>}
     </Modal>
   );
 }
@@ -47,10 +48,10 @@ export function LocalAttachment({ file }: { file: ChatAttachment }) {
   const [preview, setPreview] = useState(false);
   const [failed, setFailed] = useState(false);
   const image = file.kind === "image";
-  if (image && (!embeddedImage(file) || failed)) return <span>Image unavailable · {file.name}</span>;
+  if (image && (!embeddedImage(file) || failed)) return <span>{t("Image unavailable · {name}", { name: file.name })}</span>;
   return (
     <>
-      <button type="button" className="attachment-preview" aria-label={`Preview ${file.name}`} onClick={() => setPreview(true)}>
+      <button type="button" className="attachment-preview" aria-label={t("Preview {name}", { name: file.name })} onClick={() => setPreview(true)}>
         {image ? <img src={file.data} alt={file.name} onError={() => setFailed(true)} /> : <><Icon name="file" size={13} /> {file.name}</>}
       </button>
       {preview && (image ? (
@@ -58,7 +59,7 @@ export function LocalAttachment({ file }: { file: ChatAttachment }) {
           <img className="attachment-large" src={file.data} alt={file.name} />
         </Modal>
       ) : (
-        <TextPreview title={file.name} label="Attached text" text={file.data} copyLabel="Copy file text" onClose={() => setPreview(false)} />
+        <TextPreview title={file.name} label={t("Attached text")} text={file.data} copyLabel={t("Copy file text")} onClose={() => setPreview(false)} />
       ))}
     </>
   );

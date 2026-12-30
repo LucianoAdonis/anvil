@@ -3,6 +3,7 @@
 // Benchmarks. The decision itself is made in Rust before anything is spawned (anvil-core
 // `engines::start_guard`, through `engine_preflight` and every start command); this module only
 // words it, and finds the "Use port N" and "Replace" choices after a refusal.
+import { t } from "./i18n";
 import { api, type EngineKind, type ModelActionOutcome, type StartDecision, type StartedEngine, type StartPreflightRequest } from "./api";
 import { refreshEngines, trackStartDetailed, type StartSettled } from "./engineStatus";
 import { runName } from "./format";
@@ -44,7 +45,7 @@ export function decisionPort(d: StartDecision): number | null {
 }
 
 function by(owner: string | null): string {
-  return owner ? "started by Anvil" : "started outside Anvil";
+  return owner ? t("started by Anvil") : t("started outside Anvil");
 }
 
 /** The sentences of a start guard note after its first one, which the line already says in
@@ -63,15 +64,17 @@ export function noteExtra(note: string | null | undefined): string | null {
 export function decisionLine(d: StartDecision, opts: { model?: boolean } = {}): NoteLine {
   switch (d.action) {
     case "start":
-      return { tone: "info", text: `Will start on :${d.port}.`, detail: d.note ?? null };
+      return { tone: "info", text: t("Will start on :{port}.", { port: d.port }), detail: d.note ?? null };
     case "reuse": {
       const port = decisionPort(d);
-      return { tone: "success", text: `Already ${opts.model ? "serving this model" : "running"} on :${port ?? "?"} (${by(d.owner)}). Nothing new starts.`, detail: noteExtra(d.note) };
+      return { tone: "success", text: opts.model
+        ? t("Already serving this model on :{port} ({owner}). Nothing new starts.", { port: port ?? "?", owner: by(d.owner) })
+        : t("Already running on :{port} ({owner}). Nothing new starts.", { port: port ?? "?", owner: by(d.owner) }), detail: noteExtra(d.note) };
     }
     case "load":
-      return { tone: "info", text: `Will load into the running server on :${decisionPort(d) ?? "?"} (${by(d.owner)}).`, detail: noteExtra(d.note) };
+      return { tone: "info", text: t("Will load into the running server on :{port} ({owner}).", { port: decisionPort(d) ?? "?", owner: by(d.owner) }), detail: noteExtra(d.note) };
     case "replace":
-      return { tone: "warn", text: `Will stop ${runName(d.stop)} first, then start on :${d.port}.`, detail: null };
+      return { tone: "warn", text: t("Will stop {stop} first, then start on :{port}.", { stop: runName(d.stop), port: d.port }), detail: null };
     case "refuse":
       return { tone: "warn", text: d.reason, detail: null };
   }
@@ -92,8 +95,8 @@ const NOTHING_STARTED = /nothing (new )?(was|is) (started|loaded)|nothing new st
 export function startedLine(s: Pick<StartedEngine, "reused" | "note">): NoteLine | null {
   const note = s.note?.trim() || null;
   if (s.reused) {
-    const text = note ?? "It was already running.";
-    return { tone: "info", text: NOTHING_STARTED.test(text) ? text : `Nothing was started. ${text}`, detail: null };
+    const text = note ?? t("It was already running.");
+    return { tone: "info", text: NOTHING_STARTED.test(text) ? text : t("Nothing was started. {n}", { n: text }), detail: null };
   }
   return note ? { tone: "info", text: note, detail: null } : null;
 }
@@ -102,7 +105,7 @@ export function startedLine(s: Pick<StartedEngine, "reused" | "note">): NoteLine
  *  nothing was started when it was already served, and the guard's note when it adds to it. Pure. */
 export function outcomeLine(o: Pick<ModelActionOutcome, "message" | "reused" | "note">): NoteLine {
   const message = o.message.trim();
-  const text = o.reused && !NOTHING_STARTED.test(message) ? `Nothing was started. ${message}` : message;
+  const text = o.reused && !NOTHING_STARTED.test(message) ? t("Nothing was started. {message}", { message }) : message;
   const note = o.note?.trim() || null;
   const same = (a: string, b: string) => a.replace(/\.$/, "") === b.replace(/\.$/, "");
   const detail = note && !same(note, message) ? note : null;
@@ -112,7 +115,7 @@ export function outcomeLine(o: Pick<ModelActionOutcome, "message" | "reused" | "
 /** A start's failure with where to look next, unless it already says so. Pure. */
 export function withConsoleHint(message: string): string {
   const m = message.trim();
-  return /console/i.test(m) ? m : `${m} Its console is on the Engines page.`;
+  return /console/i.test(m) ? m : t("{m} Its console is on the Engines page.", { m });
 }
 
 /** Engines whose server serves the one model it was started with; a start of theirs is ready

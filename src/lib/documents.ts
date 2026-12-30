@@ -2,6 +2,7 @@
 // zipped XML formats of Word, PowerPoint and OpenDocument text. All of it happens in the window:
 // the file is not uploaded, and nothing in it runs or is fetched. Pictures and layout are lost.
 
+import { t } from "./i18n";
 export const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
 /** Most text taken from one document, and most bytes one zipped part may unpack to. */
 const MAX_TEXT = 4 * 1024 * 1024;
@@ -29,9 +30,11 @@ export function pageCount(text: string): number {
   return text.match(new RegExp(PAGE, "gm"))?.length ?? 0;
 }
 
-/** What to call `n` parts of this text: "12 pages", "1 slide". */
+/** What to call `n` parts of this text: "12 pages", t("1 slide"). */
 export function pagesLabel(text: string, n = pageCount(text)): string {
-  return `${n} ${/^\[Slide \d+\]$/m.test(text) ? "slide" : "page"}${n === 1 ? "" : "s"}`;
+  return /^\[Slide \d+\]$/m.test(text)
+    ? n === 1 ? t("1 slide") : t("{n} slides", { n })
+    : n === 1 ? t("1 page") : t("{n} pages", { n });
 }
 
 /** The start of `text` that is at most `chars` long, cut before a page, else a paragraph, else a line. */
@@ -83,8 +86,8 @@ async function readPdf(data: ArrayBuffer): Promise<string> {
     return joinPages(pages);
   } catch (e) {
     const name = (e as { name?: string } | null)?.name;
-    if (name === "PasswordException") throw new Error("it is locked with a password. Save a copy without one and attach that");
-    throw new Error("this PDF could not be read. It may be damaged");
+    if (name === "PasswordException") throw new Error(t("it is locked with a password. Save a copy without one and attach that"));
+    throw new Error(t("this PDF could not be read. It may be damaged"));
   } finally {
     await task.destroy().catch(() => undefined);
     port.terminate();
@@ -182,17 +185,17 @@ async function readZipped(kind: Exclude<DocumentKind, "pdf">, data: ArrayBuffer)
 
 /** A document's text. Throws with a message the user can act on. */
 export async function readDocument(kind: DocumentKind, file: File): Promise<string> {
-  if (file.size > MAX_DOCUMENT_BYTES) throw new Error(`${file.name} is larger than ${MAX_DOCUMENT_BYTES / 1048576} MB`);
+  if (file.size > MAX_DOCUMENT_BYTES) throw new Error(t("{name} is larger than {MAX_DOCUMENT_BYTES} MB", { name: file.name, MAX_DOCUMENT_BYTES: MAX_DOCUMENT_BYTES / 1048576 }));
   let text: string;
   try {
     const data = await file.arrayBuffer();
     text = kind === "pdf" ? await readPdf(data) : await readZipped(kind, data);
   } catch (e) {
     if (kind === "pdf" && e instanceof Error) throw new Error(`${file.name}: ${e.message}`);
-    throw new Error(`${file.name} could not be read. It may be damaged or locked with a password`);
+    throw new Error(t("{name} could not be read. It may be damaged or locked with a password", { name: file.name }));
   }
   if (!text.trim()) {
-    throw new Error(`${file.name} has no text in it, only pictures (a scan, for example). Attach a picture of the page to a model that reads images instead`);
+    throw new Error(t("{name} has no text in it, only pictures (a scan, for example). Attach a picture of the page to a model that reads images instead", { name: file.name }));
   }
   return text.slice(0, MAX_TEXT);
 }

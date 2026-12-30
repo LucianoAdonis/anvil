@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { Fragment, useEffect, useState } from "react";
 import type { PageId } from "../App";
 import { api, autoValue, type EngineInstall, type BenchResult, type Profile, ENGINE_NAMES } from "../lib/api";
@@ -102,21 +103,21 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
                 </Fragment>
               ))}
             </span>
-          ) : "This machine"
+          ) : t("This machine")
         }
         actions={
           <>
             {enginesLoaded && !hasEngine && !local && !benchmark ? (
-              <Button variant={guiding ? "secondary" : "primary"} icon="engine" onClick={() => onNavigate("engines")}>Install an engine</Button>
+              <Button variant={guiding ? "secondary" : "primary"} icon="engine" onClick={() => onNavigate("engines")}>{t("Install an engine")}</Button>
             ) : (
               <>
-                <Button icon="engine" onClick={() => onNavigate("engines")}>Manage engines</Button>
+                <Button icon="engine" onClick={() => onNavigate("engines")}>{t("Manage engines")}</Button>
                 {benchmark ? (
-                  <Button variant={guiding ? "secondary" : "primary"} icon="benchmarks" onClick={() => onNavigate("benchmarks")}>Run a benchmark</Button>
+                  <Button variant={guiding ? "secondary" : "primary"} icon="benchmarks" onClick={() => onNavigate("benchmarks")}>{t("Run a benchmark")}</Button>
                 ) : local ? (
-                  <Button variant={guiding ? "secondary" : "primary"} icon="chat" onClick={() => goTo("chat", modelIntent({ engine_url: local.engine.base_url, model: local.model.id }))}>Open Chat</Button>
+                  <Button variant={guiding ? "secondary" : "primary"} icon="chat" onClick={() => goTo("chat", modelIntent({ engine_url: local.engine.base_url, model: local.model.id }))}>{t("Open Chat")}</Button>
                 ) : (
-                  <Button variant={guiding ? "secondary" : "primary"} icon="models" onClick={() => onNavigate("models")}>Choose a model</Button>
+                  <Button variant={guiding ? "secondary" : "primary"} icon="models" onClick={() => onNavigate("models")}>{t("Choose a model")}</Button>
                 )}
               </>
             )}
@@ -130,47 +131,47 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
         <GettingStarted hardware={hardware} engines={engines} installs={installs} onInstalled={() => void loadInstalls()} resultsCount={results.length} onActive={setGuiding} />
       )}
 
-      <div className="grid-tiles" role="group" aria-label="Memory and GPU">
+      <div className="grid-tiles" role="group" aria-label={t("Memory and GPU")}>
         <Stat
-          label="VRAM in use"
-          value={gpu ? (gpu.vram_used_mb != null ? gibFromMb(gpu.vram_used_mb) : <Unknown why="The driver does not report VRAM use" />) : hardware ? "n/a" : <Skeleton width={72} height={24} />}
+          label={t("VRAM in use")}
+          value={gpu ? (gpu.vram_used_mb != null ? gibFromMb(gpu.vram_used_mb) : <Unknown why={t("The driver does not report VRAM use")} />) : hardware ? "n/a" : <Skeleton width={72} height={24} />}
           unit={gpu ? `/ ${gibFromMb(gpu.vram_total_mb)} GiB` : undefined}
-          hint={gpu ? (gpu.vram_used_mb != null ? `${gibFromMb(gpu.vram_total_mb - gpu.vram_used_mb)} GiB free` : gpu.name) : hardware ? "No GPU detected" : "Reading the GPU"}
+          hint={gpu ? (gpu.vram_used_mb != null ? t("{vram_used_mb} GiB free", { vram_used_mb: gibFromMb(gpu.vram_total_mb - gpu.vram_used_mb) }) : gpu.name) : hardware ? t("No GPU detected") : t("Reading the GPU")}
         >
-          {gpu && gpu.vram_used_mb != null && <ProgressBar label="GPU memory in use" value={gpu.vram_used_mb} max={gpu.vram_total_mb} />}
+          {gpu && gpu.vram_used_mb != null && <ProgressBar label={t("GPU memory in use")} value={gpu.vram_used_mb} max={gpu.vram_total_mb} />}
         </Stat>
         <Stat
-          label="RAM in use"
+          label={t("RAM in use")}
           value={hardware && ramUsed != null ? gib(ramUsed) : <Skeleton width={72} height={24} />}
           unit={hardware ? `/ ${gib(hardware.ram_total_bytes)} GiB` : undefined}
-          hint={hardware ? `${gib(hardware.ram_available_bytes)} GiB free` : "Reading memory"}
+          hint={hardware ? t("{ram_available_bytes} GiB free", { ram_available_bytes: gib(hardware.ram_available_bytes) }) : t("Reading memory")}
         >
-          {hardware && ramUsed != null && <ProgressBar label="Memory in use" value={ramUsed} max={hardware.ram_total_bytes} />}
+          {hardware && ramUsed != null && <ProgressBar label={t("Memory in use")} value={ramUsed} max={hardware.ram_total_bytes} />}
         </Stat>
         <Stat
-          label="GPU load"
+          label={t("GPU load")}
           value={gpu?.utilization_pct != null ? Math.round(gpu.utilization_pct) : hardware ? "n/a" : <Skeleton width={48} height={24} />}
           unit={gpu?.utilization_pct != null ? "%" : undefined}
-          hint={gpu ? [gpu.temperature_c != null ? `${Math.round(gpu.temperature_c)} °C` : null, gpu.driver ? `driver ${gpu.driver}` : null].filter(Boolean).join(", ") || undefined : undefined}
+          hint={gpu ? [gpu.temperature_c != null ? `${Math.round(gpu.temperature_c)} °C` : null, gpu.driver ? t("driver {driver}", { driver: gpu.driver }) : null].filter(Boolean).join(", ") || undefined : undefined}
         >
-          {gpu?.utilization_pct != null && <ProgressBar label="GPU load" value={gpu.utilization_pct} max={100} />}
+          {gpu?.utilization_pct != null && <ProgressBar label={t("GPU load")} value={gpu.utilization_pct} max={100} />}
         </Stat>
       </div>
 
       <Section
-        title="Running"
+        title={t("Running")}
         hint={
           enginesLoaded && runningEngines.length > 0 ? (
             <span className="t-keys">
-              <span>{`${runningEngines.length} ${runningEngines.length === 1 ? "engine" : "engines"} running`}</span>
+              <span>{runningEngines.length === 1 ? t("1 engine running") : t("{runningEngines} engines running", { runningEngines: runningEngines.length })}</span>
               {runningMarked && <TimingKey />}
             </span>
           ) : undefined
         }
-        actions={<Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("dashboard")}>Dashboard</Button>}
+        actions={<Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("dashboard")}>{t("Dashboard")}</Button>}
       >
         {!enginesLoaded ? (
-          <div className="stack" role="status" aria-label="Looking for engines">
+          <div className="stack" role="status" aria-label={t("Looking for engines")}>
             <Skeleton height={36} />
             <Skeleton height={36} />
           </div>
@@ -179,19 +180,19 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
             <table className="home-running">
               <thead>
                 <tr>
-                  <th>Engine</th>
-                  <th>Model</th>
-                  <th className="num">Context</th>
-                  <th className="num">Slots</th>
-                  <th className="num">Last decode <span className="th-unit">tok/s</span></th>
-                  <th className="num">To best</th>
-                  <th>State</th>
-                  <th><span className="sr-only">Actions</span></th>
+                  <th>{t("Engine")}</th>
+                  <th>{t("Model")}</th>
+                  <th className="num">{t("Context")}</th>
+                  <th className="num">{t("Slots")}</th>
+                  <th className="num">{t("Last decode")}{" "}<span className="th-unit">tok/s</span></th>
+                  <th className="num">{t("To best")}</th>
+                  <th>{t("State")}</th>
+                  <th><span className="sr-only">{t("Actions")}</span></th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map(({ eng, m, slots, last }) => {
-                  const t = last ? marks.get(last.id) : undefined;
+                  const mark = last ? marks.get(last.id) : undefined;
                   const decode = last ? chatDecode(last) : null;
                   // The last run's conditions sit under the model: its thinking state, and its slots when they differ from now.
                   const lastSlots = last ? slotsOf(last) : null;
@@ -207,26 +208,26 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
                         </div>
                       </td>
                       <td className="truncate" style={{ maxWidth: 0, width: "28%" }} title={m ? m.id : undefined}>
-                        {m ? <span className="cell-main">{modelName(m.id)}</span> : <span className="subtle">no model loaded</span>}
+                        {m ? <span className="cell-main">{modelName(m.id)}</span> : <span className="subtle">{t("no model loaded")}</span>}
                         {last && (
                           <div className="cell-sub">
-                            Thinking <ThinkingCell r={last} />
-                            {lastSlots != null && slots != null && lastSlots !== slots && <>, run at {lastSlots} {lastSlots === 1 ? "slot" : "slots"}</>}
+                            {t("Thinking")}{" "}<ThinkingCell r={last} />
+                            {lastSlots != null && slots != null && lastSlots !== slots && <>{lastSlots === 1 ? <>{" · "}{t("run at 1 slot")}</> : <>{" · "}{t("run at {lastSlots} slots", { lastSlots })}</>}</>}
                           </div>
                         )}
                       </td>
-                      <td className="num fig">{m?.context_length ? tokensText(m.context_length) : m ? <Unknown why="The server does not report its context length" /> : null}</td>
-                      <td className="num fig">{slots ?? (m ? <Unknown why="Started outside Anvil, so its parallel slots are not known" /> : null)}</td>
-                      <td className={`num fig fig-lead ${markClass(t)}`} title={markLabel(t)}>{decode != null ? <><span>{tps(decode)}</span><MarkNote t={t} /></> : m ? <Unknown why="No benchmark of this model on this engine yet" /> : null}</td>
-                      <td className="num fig"><ToBest t={t} /></td>
+                      <td className="num fig">{m?.context_length ? tokensText(m.context_length) : m ? <Unknown why={t("The server does not report its context length")} /> : null}</td>
+                      <td className="num fig">{slots ?? (m ? <Unknown why={t("Started outside Anvil, so its parallel slots are not known")} /> : null)}</td>
+                      <td className={`num fig fig-lead ${markClass(mark)}`} title={markLabel(mark)}>{decode != null ? <><span>{tps(decode)}</span><MarkNote t={mark} /></> : m ? <Unknown why={t("No benchmark of this model on this engine yet")} /> : null}</td>
+                      <td className="num fig"><ToBest t={mark} /></td>
                       <td>
-                        {m ? <Badge tone="ok">Model loaded</Badge> : <Badge tone="warn" title="The server answers but has no model in memory">Server on, no model</Badge>}
+                        {m ? <Badge tone="ok">{t("Model loaded")}</Badge> : <Badge tone="warn" title={t("The server answers but has no model in memory")}>{t("Server on, no model")}</Badge>}
                       </td>
                       <td className="run-actions">
                         {m && pick && (
                           <div className="run-actions-in">
-                            <Button size="sm" icon="chat" aria-label={`Chat with ${modelName(m.id)} on ${engineName}`} onClick={() => goTo("chat", pick)}>Chat</Button>
-                            <Button size="sm" icon="benchmarks" aria-label={`Benchmark ${modelName(m.id)} on ${engineName}`} onClick={() => goTo("benchmarks", pick)}>Benchmark</Button>
+                            <Button size="sm" icon="chat" aria-label={t("Chat with {id} on {engineName}", { id: modelName(m.id), engineName })} onClick={() => goTo("chat", pick)}>{t("Chat")}</Button>
+                            <Button size="sm" icon="benchmarks" aria-label={t("Benchmark {id} on {engineName}", { id: modelName(m.id), engineName })} onClick={() => goTo("benchmarks", pick)}>{t("Benchmark")}</Button>
                           </div>
                         )}
                       </td>
@@ -237,54 +238,56 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
             </table>
           </TableWrap>
         ) : (
-          <EmptyState icon="engine" title="No engine is running" compact action={<Button size="sm" icon="play" onClick={() => onNavigate("engines")}>Open Engines</Button>}>
+          <EmptyState icon="engine" title={t("No engine is running")} compact action={<Button size="sm" icon="play" onClick={() => onNavigate("engines")}>{t("Open Engines")}</Button>}>
             {advice
               ? advice.present
-                ? `Launch ${ENGINE_NAMES[advice.kind]} to chat and benchmark.`
-                : `Install ${ENGINE_NAMES[advice.kind]}${gpu ? ` (recommended for your ${gpu.name})` : " (recommended for this PC)"} to chat and benchmark.`
-              : "Launch an engine to chat and benchmark."}
+                ? t("Launch {kind} to chat and benchmark.", { kind: ENGINE_NAMES[advice.kind] })
+                : gpu
+                  ? t("Install {kind} (recommended for your {name}) to chat and benchmark.", { kind: ENGINE_NAMES[advice.kind], name: gpu.name })
+                  : t("Install {kind} (recommended for this PC) to chat and benchmark.", { kind: ENGINE_NAMES[advice.kind] })
+              : t("Launch an engine to chat and benchmark.")}
           </EmptyState>
         )}
       </Section>
 
       <Section
-        title="Latest results"
+        title={t("Latest results")}
         hint={
           latestMarked && !runningMarked ? (
             <span className="t-keys"><TimingKey /></span>
-          ) : results && results.length > 0 ? `${results.length} saved` : undefined
+          ) : results && results.length > 0 ? t("{results} saved", { results: results.length }) : undefined
         }
         actions={<>
-          <Button size="sm" onClick={() => setPlanning(true)}>Change plans</Button>
-          <Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("benchmarks")}>All results</Button>
+          <Button size="sm" onClick={() => setPlanning(true)}>{t("Change plans")}</Button>
+          <Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("benchmarks")}>{t("All results")}</Button>
         </>}
       >
         {results === null ? (
-          <div className="stack" role="status" aria-label="Loading results">
+          <div className="stack" role="status" aria-label={t("Loading results")}>
             <Skeleton height={36} />
             <Skeleton height={36} />
           </div>
         ) : results.length === 0 ? (
-          <EmptyState icon="benchmarks" title="No results yet" compact action={<Button size="sm" icon="benchmarks" onClick={() => onNavigate("benchmarks")}>Run a benchmark</Button>}>
-            Each run is saved with its machine, thinking state, slots and a validity verdict.
+          <EmptyState icon="benchmarks" title={t("No results yet")} compact action={<Button size="sm" icon="benchmarks" onClick={() => onNavigate("benchmarks")}>{t("Run a benchmark")}</Button>}>
+            {t("Each run is saved with its machine, thinking state, slots and a validity verdict.")}
           </EmptyState>
         ) : (
           <TableWrap>
             <table className="home-latest">
               <thead>
                 <tr>
-                  <th>Model and suite</th>
-                  <th>Engine</th>
-                  <th>Thinking</th>
-                  <th className="num">Slots</th>
-                  <th className="num">Chat decode <span className="th-unit">tok/s</span></th>
-                  <th>Verdict</th>
-                  <th className="num">Date</th>
+                  <th>{t("Model and suite")}</th>
+                  <th>{t("Engine")}</th>
+                  <th>{t("Thinking")}</th>
+                  <th className="num">{t("Slots")}</th>
+                  <th className="num">{t("Chat decode")}{" "}<span className="th-unit">tok/s</span></th>
+                  <th>{t("Verdict")}</th>
+                  <th className="num">{t("Date")}</th>
                 </tr>
               </thead>
               <tbody>
                 {results.slice(0, LATEST).map((r) => {
-                  const t = marks.get(r.id);
+                  const mark = marks.get(r.id);
                   const decode = chatDecode(r);
                   const slots = slotsOf(r);
                   return (
@@ -300,9 +303,9 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
                         </div>
                       </td>
                       <td><ThinkingCell r={r} /></td>
-                      <td className="num fig">{slots ?? <Unknown why="Not recorded with this result" />}</td>
-                      <td className={`num fig fig-lead ${markClass(t)}`} title={markLabel(t)}>{decode != null ? <><span>{tps(decode)}</span><MarkNote t={t} /></> : ""}</td>
-                      <td><Badge tone={VERDICT_TONE[r.validity] ?? "neutral"} title={r.validity_notes.join("; ") || undefined}>{r.validity}</Badge></td>
+                      <td className="num fig">{slots ?? <Unknown why={t("Not recorded with this result")} />}</td>
+                      <td className={`num fig fig-lead ${markClass(mark)}`} title={markLabel(mark)}>{decode != null ? <><span>{tps(decode)}</span><MarkNote t={mark} /></> : ""}</td>
+                      <td><Badge tone={VERDICT_TONE[r.validity] ?? "neutral"} title={r.validity_notes.join("; ") || undefined}>{t(r.validity)}</Badge></td>
                       <td className="num fig subtle">{date(r.created_at)}</td>
                     </tr>
                   );

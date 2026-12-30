@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import { Button } from "./Button";
 
@@ -53,7 +54,7 @@ export function Modal({ title, onClose, children, footer, width, className }: { 
       <div ref={ref} className={className ? `modal ${className}` : "modal"} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} style={width ? { width: `min(${width}px, 100%)` } : undefined}>
         <div className="modal-head">
           <h2 id={titleId}>{title}</h2>
-          <Button variant="ghost" size="sm" icon="x" className="close" aria-label="Close dialog" onClick={onClose} />
+          <Button variant="ghost" size="sm" icon="x" className="close" aria-label={t("Close dialog")} onClick={onClose} />
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
@@ -85,7 +86,7 @@ export function Drawer({ title, subtitle, onClose, children, actions, width }: {
           </div>
           <div className="row close" style={{ flexWrap: "nowrap" }}>
             {actions}
-            <Button variant="ghost" size="sm" icon="x" aria-label="Close panel" onClick={onClose} />
+            <Button variant="ghost" size="sm" icon="x" aria-label={t("Close panel")} onClick={onClose} />
           </div>
         </div>
         <div className="drawer-body">{children}</div>

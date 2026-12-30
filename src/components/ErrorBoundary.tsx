@@ -1,6 +1,7 @@
 // Error boundaries: a render error in one page shows a fallback for that page only, so the
 // sidebar, the status bar and the always-mounted Chat survive. Every caught error goes to
 // anvil.log through `api.logFrontend`.
+import { t } from "../lib/i18n";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { Button } from "./ui/Button";
@@ -20,7 +21,7 @@ export function logUiError(what: string, e: unknown, extra?: string) {
 
 /** The text "Copy details" puts on the clipboard. Pure. */
 export function errorDetails(area: string, error: Error, componentStack?: string | null): string {
-  return [`Anvil: ${area} hit an error`, `${error.name}: ${error.message}`, error.stack ?? "", componentStack ? `Components:${componentStack}` : ""].filter(Boolean).join("\n");
+  return ["Anvil: " + area + " hit an error", `${error.name}: ${error.message}`, error.stack ?? "", componentStack ? `Components:${componentStack}` : ""].filter(Boolean).join("\n");
 }
 
 interface Props {
@@ -62,14 +63,14 @@ export class ErrorBoundary extends Component<Props, State> {
     return (
       <div className="notice error" role="alert" style={{ margin: 16 }}>
         <div className="notice-body">
-          <strong>{this.props.root ? "Anvil hit an error" : `${capitalize(this.props.area)} hit an error`}</strong>
+          <strong>{this.props.root ? t("Anvil hit an error") : t("{area} hit an error", { area: capitalize(this.props.area) })}</strong>
           <p className="small" style={{ margin: "6px 0", whiteSpace: "pre-wrap" }}>{error.message || String(error)}</p>
-          <p className="small muted" style={{ margin: "6px 0" }}>It was written to logs/anvil.log. {this.props.root ? "" : "The rest of the app still works."}</p>
+          <p className="small muted" style={{ margin: "6px 0" }}>{t("It was written to logs/anvil.log.")}{" "}{this.props.root ? "" : t("The rest of the app still works.")}</p>
           <div className="row" style={{ gap: 8 }}>
-            {!this.props.root && <Button size="sm" onClick={() => this.setState({ error: null, stack: null })}>Try again</Button>}
-            <Button size="sm" icon="refresh" onClick={() => window.location.reload()}>Reload page</Button>
-            <Button size="sm" variant="ghost" onClick={this.copy}>{copied ? "Copied" : "Copy details"}</Button>
-            <ReportProblemButton size="sm" variant="ghost" what={`${capitalize(this.props.area)} hit an error. What I was doing:`} logs={errorDetails(this.props.area, error, this.state.stack)} />
+            {!this.props.root && <Button size="sm" onClick={() => this.setState({ error: null, stack: null })}>{t("Try again")}</Button>}
+            <Button size="sm" icon="refresh" onClick={() => window.location.reload()}>{t("Reload page")}</Button>
+            <Button size="sm" variant="ghost" onClick={this.copy}>{copied ? t("Copied") : t("Copy details")}</Button>
+            <ReportProblemButton size="sm" variant="ghost" what={capitalize(this.props.area) + " hit an error. What I was doing:"} logs={errorDetails(this.props.area, error, this.state.stack)} />
           </div>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { glossaryEntry, type GlossaryEntry } from "../../lib/glossary";
 import { Chip } from "../ui";
 
@@ -7,14 +8,14 @@ export function GlossaryEntryView({ entry, onOpen, headingLevel = 3 }: { entry: 
   return (
     <article className="glossary-entry" id={`term-${entry.id}`} aria-labelledby={`term-${entry.id}-h`}>
       <H id={`term-${entry.id}-h`} className="glossary-term">{entry.term}</H>
-      {entry.aka && entry.aka.length > 0 && <div className="small muted">Also called: {entry.aka.join(", ")}</div>}
+      {entry.aka && entry.aka.length > 0 && <div className="small muted">{t("Also called: {aka}", { aka: entry.aka.join(", ") })}</div>}
       <p className="glossary-short">{entry.short}</p>
       {entry.body.map((p, i) => (
         <p key={i} className="glossary-body">{p}</p>
       ))}
-      {entry.example && <p className="glossary-example"><strong>Example:</strong> {entry.example}</p>}
+      {entry.example && <p className="glossary-example"><strong>{t("Example:")}</strong> {entry.example}</p>}
       {entry.related && entry.related.length > 0 && (
-        <div className="chips" aria-label="Related terms">
+        <div className="chips" aria-label={t("Related terms")}>
           {entry.related.map((id) => {
             const r = glossaryEntry(id);
             if (!r) return null;

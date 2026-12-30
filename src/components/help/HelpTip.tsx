@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useExperience } from "../../lib/experience";
 import { glossaryEntry } from "../../lib/glossary";
@@ -13,7 +14,7 @@ import { useHelp } from "./HelpContext";
  */
 export function HelpTip({ term, title, always = false, children }: { term?: string; title?: string; always?: boolean; children?: ReactNode }) {
   const entry = term ? glossaryEntry(term) : undefined;
-  const heading = title ?? entry?.term ?? "Help";
+  const heading = title ?? entry?.term ?? t("Help");
   const body = children ?? entry?.short;
   const [open, setOpen] = useState(false);
   const [alignEnd, setAlignEnd] = useState(false);
@@ -67,7 +68,7 @@ export function HelpTip({ term, title, always = false, children }: { term?: stri
         role="button"
         tabIndex={0}
         className="helptip-button"
-        aria-label={`What is ${heading}?`}
+        aria-label={t("What is {heading}?", { heading })}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={toggle}
@@ -91,7 +92,7 @@ export function HelpTip({ term, title, always = false, children }: { term?: stri
                 if (e.key === "Enter" || e.key === " ") more(e);
               }}
             >
-              Read more in the glossary
+              {t("Read more in the glossary")}
             </span>
           )}
         </span>

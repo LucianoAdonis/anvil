@@ -1,9 +1,10 @@
 // One message in the thread: Markdown for replies and for your own messages (with your line
 // breaks kept), attachments, reasoning, speed readout and actions (copy, edit and resend,
 // regenerate, delete).
+import { t, useLang } from "../../lib/i18n";
 import { lazy, memo, Suspense } from "react";
 import type { ChatAvatar, ChatStats, Delivery, StoredMessage } from "../../lib/api";
-import { seconds, tps } from "../../lib/format";
+import { num, seconds, tps } from "../../lib/format";
 import { hardBreaks, modelLabel } from "../../lib/chatView";
 import { Icon } from "../ui";
 import { AvatarView } from "./Avatar";
@@ -48,6 +49,7 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
   /** More of a paced reply became visible (to follow it with the scroll). */
   onReveal?: () => void;
 }) {
+  useLang();
   const user = m.role === "user";
   const st = m.stats;
   const whole = !user && delivery ? delivery : null;
@@ -64,8 +66,8 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
   const first = bubbles ? bubbles[0] ?? "" : text;
   const rest = bubbles ? bubbles.slice(1) : [];
   const typing = (
-    <span className="typing typing-labelled" role="status" aria-label={whole ? "Typing" : "Generating"}>
-      {whole && <span className="typing-text">typing</span>}<i /><i /><i />
+    <span className="typing typing-labelled" role="status" aria-label={whole ? t("Typing") : t("Generating")}>
+      {whole && <span className="typing-text">{t("typing")}</span>}<i /><i /><i />
     </span>
   );
   const footer = (
@@ -73,26 +75,26 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
       {paced.revealing && (
         <div className="pace-row">
           <Icon name="clock" size={12} />
-          <span>Shown at {pace} tok/s{paced.behind > 0 ? `, the model is ${paced.behind} tokens ahead` : ""}</span>
-          <button type="button" className="link-button" onClick={() => onShowAll?.(m.id)}>Show all</button>
+          <span>{paced.behind > 0 ? t("Shown at {pace} tok/s, the model is {behind} tokens ahead", { pace, behind: paced.behind }) : t("Shown at {pace} tok/s", { pace })}</span>
+          <button type="button" className="link-button" onClick={() => onShowAll?.(m.id)}>{t("Show all")}</button>
         </div>
       )}
       {holding && (
         <div className="pace-row">
           <Icon name="clock" size={12} />
-          <span>{streaming ? "Writing the whole reply before showing it" : "The rest arrives in a moment"}</span>
-          <button type="button" className="link-button" onClick={() => onShowAll?.(m.id)}>Show all</button>
+          <span>{streaming ? t("Writing the whole reply before showing it") : t("The rest arrives in a moment")}</span>
+          <button type="button" className="link-button" onClick={() => onShowAll?.(m.id)}>{t("Show all")}</button>
         </div>
       )}
       {st && !holding && (st.ttft_s != null || st.seconds > 0 || st.finish_reason) && (
-        <div className="stats" aria-label="Reply speed">
-          <span title="How fast the model wrote this reply"><Icon name="zap" size={12} /> {m.pace ? "model " : ""}{tps(st.tokens_per_s)} tok/s</span>
-          {m.pace ? <span title="The reading pace this reply was shown at">shown at {m.pace} tok/s</span> : null}
+        <div className="stats" aria-label={t("Reply speed")}>
+          <span title={t("How fast the model wrote this reply")}><Icon name="zap" size={12} /> {m.pace ? t("model {tokens_per_s} tok/s", { tokens_per_s: tps(st.tokens_per_s) }) : `${tps(st.tokens_per_s)} tok/s`}</span>
+          {m.pace ? <span title={t("The reading pace this reply was shown at")}>{t("shown at {pace} tok/s", { pace: m.pace })}</span> : null}
           <span>TTFT {seconds(st.ttft_s)}</span>
-          {st.completion_tokens != null && <span>{st.completion_tokens} tokens</span>}
+          {st.completion_tokens != null && <span>{t("{completion_tokens} tokens", { completion_tokens: st.completion_tokens })}</span>}
           <span>{seconds(st.seconds)}</span>
-          {st.finish_reason === "length" && <span className="warn-text">cut at max tokens</span>}
-          {st.finish_reason === "cancelled" && <span>stopped</span>}
+          {st.finish_reason === "length" && <span className="warn-text">{t("cut at max tokens")}</span>}
+          {st.finish_reason === "cancelled" && <span>{t("stopped")}</span>}
         </div>
       )}
       {st && !holding && <ContextLine stats={st} />}
@@ -105,7 +107,7 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
       <AvatarView avatar={avatar} role={m.role} />
       <div className="msg-body">
         <div className="bubble">
-          <span className="role" title={user ? undefined : m.model ?? undefined}>{user ? "You" : modelLabel(m.model) || "Assistant"}</span>
+          <span className="role" title={user ? undefined : m.model ?? undefined}>{user ? t("You") : modelLabel(m.model) || t("Assistant")}</span>
           {m.attachments.length > 0 && (
             <ul className="msg-attachments">
               {m.attachments.map((a, i) => (
@@ -117,7 +119,7 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
           )}
           {m.reasoning.trim() !== "" && (
             <details className="reasoning" open={streaming && m.content === ""}>
-              <summary><Icon name="chevronRight" size={12} />Reasoning</summary>
+              <summary><Icon name="chevronRight" size={12} />{t("Reasoning")}</summary>
               <p>{m.reasoning}</p>
             </details>
           )}
@@ -127,7 +129,7 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
           ) : (streaming || paced.revealing || holding) && !m.error ? (
             typing
           ) : interrupted ? (
-            <p className="small muted">This reply was interrupted before it finished. Regenerate to ask again.</p>
+            <p className="small muted">{t("This reply was interrupted before it finished. Regenerate to ask again.")}</p>
           ) : null}
           {rest.length === 0 && !(first && holding) && footer}
         </div>
@@ -145,25 +147,25 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
         )}
         {!streaming && !paced.revealing && !holding && (m.content || m.error || interrupted || m.attachments.length > 0 || !!m.tool_calls?.length) && (
           <div className="msg-actions">
-            {m.content && <CopyButton text={m.content} label="Copy" className="msg-action" />}
+            {m.content && <CopyButton text={m.content} label={t("Copy")} className="msg-action" />}
             {onBookmark && (
-              <button type="button" className="msg-action" aria-label="Bookmark message" aria-pressed={!!bookmarked}
-                title={bookmarked ? "Remove bookmark" : "Bookmark message"} onClick={() => onBookmark(m)}>
-                <Icon name="heart" size={13} /><span>{bookmarked ? "Bookmarked" : "Bookmark"}</span>
+              <button type="button" className="msg-action" aria-label={t("Bookmark message")} aria-pressed={!!bookmarked}
+                title={bookmarked ? t("Remove bookmark") : t("Bookmark message")} onClick={() => onBookmark(m)}>
+                <Icon name="heart" size={13} /><span>{bookmarked ? t("Bookmarked") : t("Bookmark")}</span>
               </button>
             )}
             {onBranch && (
-              <button type="button" className="msg-action" aria-label="Branch here"
-                title={canBranch ? "Start a separate chat from here" : "Wait for the reply to finish"}
+              <button type="button" className="msg-action" aria-label={t("Branch here")}
+                title={canBranch ? t("Start a separate chat from here") : t("Wait for the reply to finish")}
                 disabled={!canBranch} onClick={() => onBranch(m.id)}>
-                <Icon name="layers" size={13} /><span>Branch</span>
+                <Icon name="layers" size={13} /><span>{t("Branch")}</span>
               </button>
             )}
-            {user && <button type="button" className="msg-action" disabled={disabled} onClick={() => onEdit(m)}><Icon name="pencil" size={13} /><span>Edit</span></button>}
-            {!user && isLastReply && <button type="button" className="msg-action" disabled={disabled} onClick={onRegenerate} title="Regenerate (Ctrl+Shift+G)"><Icon name="refresh" size={13} /><span>Regenerate</span></button>}
+            {user && <button type="button" className="msg-action" disabled={disabled} onClick={() => onEdit(m)}><Icon name="pencil" size={13} /><span>{t("Edit")}</span></button>}
+            {!user && isLastReply && <button type="button" className="msg-action" disabled={disabled} onClick={onRegenerate} title={t("Regenerate (Ctrl+Shift+G)")}><Icon name="refresh" size={13} /><span>{t("Regenerate")}</span></button>}
             {onDelete && (
-              <button type="button" className="msg-action danger" disabled={disabled} onClick={() => onDelete(m)} aria-label={user ? "Delete this message" : "Delete this reply"} title="Delete (you can undo)">
-                <Icon name="trash" size={13} /><span>Delete</span>
+              <button type="button" className="msg-action danger" disabled={disabled} onClick={() => onDelete(m)} aria-label={user ? t("Delete this message") : t("Delete this reply")} title={t("Delete (you can undo)")}>
+                <Icon name="trash" size={13} /><span>{t("Delete")}</span>
               </button>
             )}
           </div>
@@ -179,24 +181,28 @@ export function ContextLine({ stats }: { stats: ChatStats }) {
   const prompt = stats.prompt_tokens ?? null;
   const cached = stats.cached_tokens ?? null;
   if (!c && prompt === null) return null;
-  const n = (x: number) => x.toLocaleString();
+  const n = (x: number) => num(x);
   const share = prompt && cached !== null ? Math.round((cached / prompt) * 100) : null;
   const summary = prompt !== null
-    ? `Prompt ${n(prompt)} tokens${cached !== null ? `, ${n(cached)} from cache (${share}%)` : ""}${stats.prompt_seconds != null ? `, read in ${seconds(stats.prompt_seconds)}` : ""}`
-    : `Prompt about ${n(c ? c.system + c.memories + c.history + c.newest + (c.tools ?? 0) : 0)} tokens`;
-  const parts: [string, number][] = c ? ([["System prompt", c.system], ["Memories", c.memories], ["Tool descriptions", c.tools ?? 0], ["Earlier messages", c.history], ["This message", c.newest]] as [string, number][]).filter(([, v]) => v > 0) : [];
+    ? [
+        t("Prompt {prompt} tokens", { prompt: n(prompt) }),
+        cached !== null && t("{cached} from cache ({share}%)", { cached: n(cached), share: share ?? 0 }),
+        stats.prompt_seconds != null && t("read in {prompt_seconds}", { prompt_seconds: seconds(stats.prompt_seconds) }),
+      ].filter(Boolean).join(", ")
+    : t("Prompt about {tools} tokens", { tools: n(c ? c.system + c.memories + c.history + c.newest + (c.tools ?? 0) : 0) });
+  const parts: [string, number][] = c ? ([[t("System prompt"), c.system], [t("Memories"), c.memories], [t("Tool descriptions"), c.tools ?? 0], [t("Earlier messages"), c.history], [t("This message"), c.newest]] as [string, number][]).filter(([, v]) => v > 0) : [];
   return (
     <details className="context-line">
-      <summary title="What the engine read before answering">{summary}</summary>
+      <summary title={t("What the engine read before answering")}>{summary}</summary>
       {c && (
-        <ul aria-label="What filled the context">
-          {parts.map(([label, v]) => <li key={label}><span>{label}</span> <span>about {n(v)}</span></li>)}
-          {c.tools_full && c.tools && c.tools_full > c.tools ? <li><span>Saved by loading tools and skills on request</span> <span>about {n(c.tools_full - c.tools)}</span></li> : null}
-          {c.dropped > 0 && <li><span>Left out to fit</span> <span>{c.dropped} older message{c.dropped === 1 ? "" : "s"}</span></li>}
+        <ul aria-label={t("What filled the context")}>
+          {parts.map(([label, v]) => <li key={label}><span>{label}</span> <span>{t("about {v}", { v: n(v) })}</span></li>)}
+          {c.tools_full && c.tools && c.tools_full > c.tools ? <li><span>{t("Saved by loading tools and skills on request")}</span> <span>{t("about {tools}", { tools: n(c.tools_full - c.tools) })}</span></li> : null}
+          {c.dropped > 0 && <li><span>{t("Left out to fit")}</span> <span>{c.dropped === 1 ? t("1 older message") : t("{dropped} older messages", { dropped: c.dropped })}</span></li>}
         </ul>
       )}
       {prompt !== null && cached !== null && prompt > 0 && cached / prompt < 0.5 && c && c.history > c.newest && (
-        <p className="muted">Most of the prompt was read again. The start of the conversation changed since the last reply, or the engine keeps no prompt cache.</p>
+        <p className="muted">{t("Most of the prompt was read again. The start of the conversation changed since the last reply, or the engine keeps no prompt cache.")}</p>
       )}
     </details>
   );

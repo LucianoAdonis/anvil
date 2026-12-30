@@ -1,3 +1,5 @@
+import { InEnglish } from "./components/help/InEnglish";
+import { msg, rich, t, useLang } from "./lib/i18n";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./styles.css";
 import { api, type AppInfo, type DiagnosticsInfo } from "./lib/api";
@@ -45,7 +47,7 @@ import { ShortcutsSheet } from "./components/help/ShortcutsSheet";
 import { GlossaryDrawer } from "./components/help/GlossaryDrawer";
 import { Onboarding, type GuidePoint } from "./components/help/Onboarding";
 import { ExperiencePrompt, GuideResume } from "./components/help/ExperiencePrompt";
-import { GLOSSARY } from "./lib/glossary";
+import { glossary } from "./lib/glossary";
 import { OTHER_BENCHMARKS, toolIntent } from "./lib/otherBenchmarks";
 import { setIntent } from "./lib/intents";
 import { NavContext } from "./lib/nav";
@@ -65,39 +67,39 @@ export const NAV: { label: string | null; items: NavItem[] }[] = [
   {
     label: null,
     items: [
-      { id: "home", label: "Home", icon: "home" },
-      { id: "dashboard", label: "Dashboard", icon: "dashboard" },
+      { id: "home", label: msg("Home"), icon: "home" },
+      { id: "dashboard", label: msg("Dashboard"), icon: "dashboard" },
     ],
   },
   {
-    label: "Run",
+    label: msg("Run"),
     items: [
-      { id: "chat", label: "Chat", icon: "chat" },
-      { id: "engines", label: "Engines", icon: "engine" },
-      { id: "models", label: "Models", icon: "models" },
-      { id: "discover", label: "Discover", icon: "sparkles" },
-      { id: "builds", label: "What runs on my PC", icon: "gauge" },
-      { id: "profiles", label: "Profiles", icon: "profiles" },
-      { id: "optimize", label: "Optimize", icon: "zap" },
+      { id: "chat", label: msg("Chat"), icon: "chat" },
+      { id: "engines", label: msg("Engines"), icon: "engine" },
+      { id: "models", label: msg("Models"), icon: "models" },
+      { id: "discover", label: msg("Discover"), icon: "sparkles" },
+      { id: "builds", label: msg("What runs on my PC"), icon: "gauge" },
+      { id: "profiles", label: msg("Profiles"), icon: "profiles" },
+      { id: "optimize", label: msg("Optimize"), icon: "zap" },
     ],
   },
   {
-    label: "Measure",
+    label: msg("Measure"),
     items: [
-      { id: "benchmarks", label: "Benchmarks", icon: "benchmarks" },
-      { id: "community", label: "Community", icon: "community" },
-      { id: "simulator", label: "Speed simulator", icon: "compare" },
-      { id: "other-benchmarks", label: "Other benchmarks", icon: "external" },
+      { id: "benchmarks", label: msg("Benchmarks"), icon: "benchmarks" },
+      { id: "community", label: msg("Community"), icon: "community" },
+      { id: "simulator", label: msg("Speed simulator"), icon: "compare" },
+      { id: "other-benchmarks", label: msg("Other benchmarks"), icon: "external" },
     ],
   },
   {
-    label: "System",
+    label: msg("System"),
     items: [
-      { id: "integrations", label: "Integrations", icon: "link" },
-      { id: "tools", label: "Tools", icon: "wrench" },
-      { id: "hardware", label: "Hardware", icon: "hardware" },
-      { id: "glossary", label: "Glossary", icon: "info" },
-      { id: "settings", label: "Settings", icon: "settings" },
+      { id: "integrations", label: msg("Integrations"), icon: "link" },
+      { id: "tools", label: msg("Tools"), icon: "wrench" },
+      { id: "hardware", label: msg("Hardware"), icon: "hardware" },
+      { id: "glossary", label: msg("Glossary"), icon: "info" },
+      { id: "settings", label: msg("Settings"), icon: "settings" },
     ],
   },
 ];
@@ -105,11 +107,13 @@ export const NAV: { label: string | null; items: NavItem[] }[] = [
 /** Keep the familiar page IDs and shortcuts, but group the first few tasks for newcomers. */
 const NEWCOMER_GROUPS: { label: string | null; pages: PageId[] }[] = [
   { label: null, pages: ["home"] },
-  { label: "Choose a model", pages: ["builds", "discover", "models"] },
-  { label: "Run and chat", pages: ["engines", "chat", "benchmarks"] },
+  { label: msg("Choose a model"), pages: ["builds", "discover", "models"] },
+  { label: msg("Run and chat"), pages: ["engines", "chat", "benchmarks"] },
   { label: null, pages: ["glossary", "settings"] },
 ];
 export const NEWCOMER_PAGES = NEWCOMER_GROUPS.flatMap((group) => group.pages);
+/** Pages whose text goes through t(). The others say that they are in English. */
+const TRANSLATED_PAGES = new Set<PageId>(["home", "chat", "glossary"]);
 const MORE_KEY = "anvil.nav.more";
 
 export function pageLabel(id: PageId): string {
@@ -135,21 +139,21 @@ const PAGE_WORDS: Partial<Record<PageId, string>> = {
 /** Sidebar theme picker: shows the choice (System stays System) and opens a menu to change it. */
 function ThemeMenu() {
   const { choice } = useTheme();
-  const current = THEME_CHOICES.find((t) => t.id === choice) ?? THEME_CHOICES[0];
+  const current = THEME_CHOICES.find((th) => th.id === choice) ?? THEME_CHOICES[0];
   return (
     <Menu
       className="theme-menu"
-      label="Theme"
-      triggerLabel={`Theme: ${current.label}`}
-      buttonLabel={current.label}
+      label={t("Theme")}
+      triggerLabel={t("Theme: {theme}", { theme: t(current.label) })}
+      buttonLabel={t(current.label)}
       icon={current.icon}
       variant="ghost"
       placement="above"
-      items={THEME_CHOICES.map((t) => ({
-        label: t.label,
-        icon: t.icon,
-        checked: t.id === choice,
-        onSelect: () => void chooseTheme(t.id),
+      items={THEME_CHOICES.map((th) => ({
+        label: t(th.label),
+        icon: th.icon,
+        checked: th.id === choice,
+        onSelect: () => void chooseTheme(th.id),
       }))}
     />
   );
@@ -196,7 +200,7 @@ function renderPage(page: PageId, navigate: (p: PageId) => void) {
 /** What a page shows while its code loads. */
 function PageLoading() {
   return (
-    <div className="stack" role="status" aria-label="Loading page" style={{ padding: 16 }}>
+    <div className="stack" role="status" aria-label={t("Loading page")} style={{ padding: 16 }}>
       <Skeleton width={220} height={28} />
       <Skeleton height={120} />
     </div>
@@ -224,14 +228,14 @@ function ShellStatusBar({ version, onOpenEngines, onJobNext }: { version: string
 /** The running count on the Engines nav item: re-renders only when the count changes. */
 function RunningCount() {
   const n = useEngineSlice((s) => (s.detected ?? []).filter((e) => e.running).length);
-  return n > 0 ? <span className="nav-count" aria-label={`${n} running`}>{n}</span> : null;
+  return n > 0 ? <span className="nav-count" aria-label={t("{n} running", { n })}>{n}</span> : null;
 }
 
 /** How many installed engines are behind their latest release. */
 function OutdatedCount() {
   const n = outdated(useEngineUpdates().checks).length;
   if (n === 0) return null;
-  const text = `${n} ${n === 1 ? "engine is" : "engines are"} outdated`;
+  const text = n === 1 ? t("1 engine is outdated") : t("{n} engines are outdated", { n });
   return <span className="nav-outdated" role="img" aria-label={text} title={text}><Icon name="download" size={12} />{n}</span>;
 }
 
@@ -248,25 +252,25 @@ function StartupNotices({ settingsError, info, onDismissSettings }: { settingsEr
     <div className="stack" style={{ gap: 8, marginBottom: 12 }}>
       {settingsError && (
         <Notice tone="error">
-          Settings could not be loaded: {settingsError}{" "}
-          <button type="button" className="link-button" onClick={onDismissSettings}>Dismiss</button>
+          {t("Settings could not be loaded: {settingsError}", { settingsError })}{" "}
+          <button type="button" className="link-button" onClick={onDismissSettings}>{t("Dismiss")}</button>
         </Notice>
       )}
       {problems.map((p) => (
         <Notice key={p.file} tone="warn">
           {p.area === "settings" || p.area === "downloads"
-            ? <>{fileName(p.file)} could not be read and was reset ({p.error}).{p.moved_to ? <> The old file is at <code>{p.moved_to}</code>.</> : null}</>
-            : <>{fileName(p.file)} could not be read and is not listed: {p.error}</>}{" "}
-          <button type="button" className="link-button" onClick={() => reveal(p.moved_to ?? p.file)}>Show file</button>{" "}
-          <button type="button" className="link-button" onClick={() => hide(`p:${p.file}`)}>Dismiss</button>
+            ? <>{t("{file} could not be read and was reset ({error}).", { file: fileName(p.file), error: p.error })}{p.moved_to ? <>{" "}{rich("The old file is at {path}.", { path: <code>{p.moved_to}</code> })}</> : null}</>
+            : <>{t("{file} could not be read and is not listed: {error}", { file: fileName(p.file), error: p.error })}</>}{" "}
+          <button type="button" className="link-button" onClick={() => reveal(p.moved_to ?? p.file)}>{t("Show file")}</button>{" "}
+          <button type="button" className="link-button" onClick={() => hide(`p:${p.file}`)}>{t("Dismiss")}</button>
         </Notice>
       ))}
       {crash && !dismissed.includes("crash") && (
         <Notice tone="warn">
-          Anvil closed unexpectedly last time. A crash note was saved; attaching it to an issue helps fix it.{" "}
-          <button type="button" className="link-button" onClick={() => reveal(crash)}>Show crash note</button>{" "}
-          <ReportProblemButton size="sm" variant="ghost" what="Anvil closed unexpectedly. What I was doing:" />{" "}
-          <button type="button" className="link-button" onClick={() => hide("crash")}>Dismiss</button>
+          {t("Anvil closed unexpectedly last time. A crash note was saved; attaching it to an issue helps fix it.")}{" "}
+          <button type="button" className="link-button" onClick={() => reveal(crash)}>{t("Show crash note")}</button>{" "}
+          <ReportProblemButton size="sm" variant="ghost" what={t("Anvil closed unexpectedly. What I was doing:")} />{" "}
+          <button type="button" className="link-button" onClick={() => hide("crash")}>{t("Dismiss")}</button>
         </Notice>
       )}
     </div>
@@ -278,6 +282,7 @@ function fileName(path: string): string {
 }
 
 function Shell() {
+  const lang = useLang();
   useLongWorkNotifications();
   const updates = useUpdates();
   useEffect(() => (import.meta.env.DEV ? undefined : startEngineUpdateChecks()), []);
@@ -356,15 +361,15 @@ function Shell() {
   // Each page starts at the top, with its name in the window title.
   useEffect(() => {
     mainRef.current?.scrollTo?.({ top: 0 });
-    document.title = `${pageLabel(page)} · Anvil`;
+    document.title = `${t(pageLabel(page))} · Anvil`;
     if (!focusHeading.current) return;
     focusHeading.current = false;
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       const h = Array.from(mainRef.current?.querySelectorAll<HTMLElement>("h1") ?? []).find((el) => !el.closest("[hidden]"));
       h?.focus();
     }, 0);
-    return () => window.clearTimeout(t);
-  }, [page]);
+    return () => window.clearTimeout(timer);
+  }, [page, lang]);
 
   // Stable context values, so their consumers do not re-render with every shell render.
   const help: HelpActions = useMemo(() => ({
@@ -425,8 +430,8 @@ function Shell() {
       const items: PaletteItem[] = [];
       for (const p of profiles.status === "fulfilled" ? profiles.value ?? [] : []) {
         items.push(
-          { confirm: "Start the saved profile and load its model?", id: `profile-start-${p.name}`, label: `Start ${p.name}`, group: "Profiles", icon: "play", keywords: `profile run launch ${paletteModel(p.model)} ${p.engine}`, run: () => goTo("profiles", profileStartIntent(p)) },
-          { id: `profile-edit-${p.name}`, label: `Edit ${p.name}`, group: "Profiles", icon: "pencil", keywords: `profile open change ${paletteModel(p.model)} ${p.engine}`, run: () => goTo("profiles", `select:${p.name}`) },
+          { confirm: t("Start the saved profile and load its model?"), id: `profile-start-${p.name}`, label: t("Start {name}", { name: p.name }), group: "Profiles", icon: "play", keywords: `profile run launch ${paletteModel(p.model)} ${p.engine}`, run: () => goTo("profiles", profileStartIntent(p)) },
+          { id: `profile-edit-${p.name}`, label: t("Edit {name}", { name: p.name }), group: "Profiles", icon: "pencil", keywords: `profile open change ${paletteModel(p.model)} ${p.engine}`, run: () => goTo("profiles", `select:${p.name}`) },
         );
       }
       for (const r of runs.status === "fulfilled" ? runs.value ?? [] : []) {
@@ -434,10 +439,10 @@ function Shell() {
         const peers = started.status === "fulfilled" ? started.value?.filter(s => s.profile === r.key && s.engine === r.engine && s.base_url === r.base_url && s.pid === r.pid) : [];
         const launch = peers?.length === 1 && r.pid && r.pid > 0 ? peers[0].launch_id : null;
         if (!launch) {
-          items.push({ id: `run-review-${r.key}`, label: `Review ${r.key} in Engines`, group: "Profiles", icon: "engine", keywords: "stop running", run: () => openPage("engines") });
+          items.push({ id: `run-review-${r.key}`, label: t("Review {key} in Engines", { key: r.key }), group: "Profiles", icon: "engine", keywords: "stop running", run: () => openPage("engines") });
           continue;
         }
-        items.push({ confirm: "Stop this running server? Active requests may be interrupted.", id: `run-stop-${r.key}`, label: `Stop ${r.key}`, group: "Profiles", icon: "stop", keywords: `stop end kill running ${r.engine} ${r.loaded_models.map(paletteModel).join(" ")}`, run: () => void api.engineStopConfirmed(r.key, launch).then((o) => done(o?.message ?? `Stopped ${r.key}`)).catch(failed(`Could not stop ${r.key}`)) });
+        items.push({ confirm: t("Stop this running server? Active requests may be interrupted."), id: `run-stop-${r.key}`, label: t("Stop {key}", { key: r.key }), group: "Profiles", icon: "stop", keywords: `stop end kill running ${r.engine} ${r.loaded_models.map(paletteModel).join(" ")}`, run: () => void api.engineStopConfirmed(r.key, launch).then((o) => done(o?.message ?? t("Stopped {key}", { key: r.key }))).catch(failed(t("Could not stop {key}", { key: r.key }))) });
       }
       const rs = router.status === "fulfilled" ? router.value : null;
       if (rs?.running) {
@@ -449,15 +454,15 @@ function Shell() {
           const unload = m.state === "loaded";
           const verb = unload ? "unload" : "load";
           if (!action) {
-            items.push({ id: `router-review-${m.id}`, label: `Review ${name} in Engines`, group: "Profiles",
+            items.push({ id: `router-review-${m.id}`, label: t("Review {name} in Engines", { name }), group: "Profiles",
               icon: "engine", keywords: "llama.cpp router model load unload", run: () => openPage("engines") });
             continue;
           }
           items.push({
-            confirm: unload ? "Unload this model? Active requests may be interrupted." : "Load this model into memory?",
-            id: `router-${verb}-${m.id}`, label: `Router · ${verb} ${name}`, group: "Profiles",
+            confirm: unload ? t("Unload this model? Active requests may be interrupted.") : t("Load this model into memory?"),
+            id: `router-${verb}-${m.id}`, label: unload ? t("Router · unload {name}", { name }) : t("Router · load {name}", { name }), group: "Profiles",
             icon: unload ? "stop" : "play", keywords: "llama.cpp router model free memory",
-            run: () => void action().then(t => done(t)).catch(failed(`Could not ${verb} ${name}`)),
+            run: () => void action().then(done).catch(failed(unload ? t("Could not unload {name}", { name }) : t("Could not load {name}", { name }))),
           });
         }
       }
@@ -472,35 +477,35 @@ function Shell() {
       const n = NUMBERED_PAGES.indexOf(item.id as (typeof NUMBERED_PAGES)[number]);
       return {
         id: `page-${item.id}`,
-        label: item.label,
+        label: t(item.label),
         group: "Pages" as const,
         icon: item.icon,
-        keywords: `go to open ${item.id} ${PAGE_WORDS[item.id] ?? ""}`,
+        keywords: `go to open ${item.id} ${item.label} ${PAGE_WORDS[item.id] ?? ""}`,
         keys: n >= 0 ? [MOD, String(n + 1)] : item.id === "settings" ? [MOD, ","] : undefined,
         run: () => openPage(item.id),
       };
     }),
-    { id: "act-new-profile", label: "New profile", group: "Actions", icon: "plus", keywords: "create profile launch config engine", run: () => goTo("profiles", "new") },
-    { id: "act-guide", label: "Run the first-run guide", group: "Actions", icon: "sparkles", keywords: "onboarding welcome wizard setup help start", run: () => openGuide() },
-    { id: "act-level", label: "Experience level", group: "Actions", icon: "sparkles", keywords: "beginner newcomer expert explain less tips help level", run: () => goTo("settings", "experience") },
-    { id: "act-shortcuts", label: "Keyboard shortcuts", group: "Actions", icon: "info", keys: ["?"], keywords: "keys cheat sheet hotkeys", run: () => setShortcuts(true) },
-    ...THEME_CHOICES.map((t) => ({
-      id: `act-theme-${t.id}`,
-      label: t.id === "system" ? "Theme: follow the system" : `Theme: ${t.label.toLowerCase()}`,
+    { id: "act-new-profile", label: t("New profile"), group: "Actions", icon: "plus", keywords: "create profile launch config engine", run: () => goTo("profiles", "new") },
+    { id: "act-guide", label: t("Run the first-run guide"), group: "Actions", icon: "sparkles", keywords: "onboarding welcome wizard setup help start", run: () => openGuide() },
+    { id: "act-level", label: t("Experience level"), group: "Actions", icon: "sparkles", keywords: "beginner newcomer expert explain less tips help level", run: () => goTo("settings", "experience") },
+    { id: "act-shortcuts", label: t("Keyboard shortcuts"), group: "Actions", icon: "info", keys: ["?"], keywords: "keys cheat sheet hotkeys", run: () => setShortcuts(true) },
+    ...THEME_CHOICES.map((th) => ({
+      id: `act-theme-${th.id}`,
+      label: th.id === "system" ? t("Theme: follow the system") : t("Theme: {theme}", { theme: t(th.label).toLowerCase() }),
       group: "Actions" as const,
-      icon: t.icon,
+      icon: th.icon,
       keywords: "theme dark light system appearance mode colour color",
-      run: () => void chooseTheme(t.id),
+      run: () => void chooseTheme(th.id),
     })),
-    { id: "act-export", label: "Export or import profiles and settings", group: "Actions", icon: "share", keywords: "backup transfer json toml", run: () => goTo("settings", "transfer") },
-    { id: "act-privacy", label: "What Anvil changes on your PC", group: "Actions", icon: "folder", keywords: "privacy telemetry network files uninstall disk", run: () => goTo("settings", "privacy") },
-    { id: "act-diagnostics", label: "Open logs folder or create a diagnostics file", group: "Actions", icon: "folder", keywords: "logs crash debug support diagnostics", run: () => goTo("settings", "diagnostics") },
-    { id: "act-report", label: "Report a problem", group: "Actions", icon: "share", keywords: "bug issue crash broken feedback github support", run: () => void reportProblem().catch(() => {}) },
-    { id: "act-updates", label: "Check for Anvil updates", group: "Actions", icon: "refresh", keywords: "version upgrade update new release what's new notes", run: () => updates.openDialog() },
-    { id: "act-bench", label: "Run a benchmark", group: "Actions", icon: "benchmarks", keywords: "speed test tokens per second", run: () => openPage("benchmarks") },
+    { id: "act-export", label: t("Export or import profiles and settings"), group: "Actions", icon: "share", keywords: "backup transfer json toml", run: () => goTo("settings", "transfer") },
+    { id: "act-privacy", label: t("What Anvil changes on your PC"), group: "Actions", icon: "folder", keywords: "privacy telemetry network files uninstall disk", run: () => goTo("settings", "privacy") },
+    { id: "act-diagnostics", label: t("Open logs folder or create a diagnostics file"), group: "Actions", icon: "folder", keywords: "logs crash debug support diagnostics", run: () => goTo("settings", "diagnostics") },
+    { id: "act-report", label: t("Report a problem"), group: "Actions", icon: "share", keywords: "bug issue crash broken feedback github support", run: () => void reportProblem().catch(() => {}) },
+    { id: "act-updates", label: t("Check for Anvil updates"), group: "Actions", icon: "refresh", keywords: "version upgrade update new release what's new notes", run: () => updates.openDialog() },
+    { id: "act-bench", label: t("Run a benchmark"), group: "Actions", icon: "benchmarks", keywords: "speed test tokens per second", run: () => openPage("benchmarks") },
     ...SETTINGS_INDEX.map((s) => ({
       id: `setting-${s.id}`,
-      label: `Settings: ${s.label}`,
+      label: t("Settings: {section}", { section: t(s.label) }),
       group: "Settings" as const,
       icon: "settings" as const,
       keywords: s.keywords,
@@ -515,7 +520,7 @@ function Shell() {
       keywords: `${g.title} ${t.maker} ${t.keywords}`,
       run: () => goTo("other-benchmarks", toolIntent(t.id)),
     }))),
-    ...GLOSSARY.map((e) => ({
+    ...glossary().map((e) => ({
       id: `term-${e.id}`,
       label: e.term,
       group: "Glossary" as const,
@@ -531,12 +536,12 @@ function Shell() {
       key={item.id}
       type="button"
       className="nav-item"
-      title={item.label}
+      title={t(item.label)}
       aria-current={page === item.id ? "page" : undefined}
       onClick={() => setPage(item.id)}
     >
       <Icon name={item.icon} size={17} />
-      <span className="nav-label">{item.label}</span>
+      <span className="nav-label">{t(item.label)}</span>
       {item.id === "engines" && <><OutdatedCount /><RunningCount /></>}
     </button>
   );
@@ -553,28 +558,28 @@ function Shell() {
           mainRef.current?.focus();
         }}
       >
-        Skip to content
+        {t("Skip to content")}
       </a>
       <aside className="sidebar">
         <div className="brand">
           <BrandMark size={28} />
           <span className="brand-text">
-            <div className="brand-name">Anvil</div>
-            <div className="brand-sub">Local LLM workbench</div>
+            <div className="brand-name">{"Anvil"}</div>
+            <div className="brand-sub">{t("Local LLM workbench")}</div>
           </span>
         </div>
-        <button type="button" className="nav-search" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K" aria-label="Search and jump" title="Search and jump (Ctrl+K)">
+        <button type="button" className="nav-search" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K" aria-label={t("Search and jump")} title={t("Search and jump (Ctrl+K)")}>
           <Icon name="search" size={15} />
-          <span className="nav-label">Search and jump</span>
+          <span className="nav-label">{t("Search and jump")}</span>
           <span className="kbd-row" aria-hidden="true"><kbd>{MOD}</kbd><kbd>K</kbd></span>
         </button>
-        <nav className="nav" aria-label="Sections">
+        <nav className="nav" aria-label={t("Sections")}>
           {(simpleNav
             ? NEWCOMER_GROUPS.map(({ label, pages }) => ({ label, items: pages.map((id) => NAV.flatMap((g) => g.items).find((i) => i.id === id)!) }))
             : NAV
           ).map((group, gi) => (
             <div className="nav-group" key={group.label ?? gi}>
-              {group.label && <div className="nav-group-label" aria-hidden="true">{group.label}</div>}
+              {group.label && <div className="nav-group-label" aria-hidden="true">{t(group.label)}</div>}
               {group.items.map((item) => navButton(item))}
             </div>
           ))}
@@ -583,9 +588,9 @@ function Shell() {
             const open = moreOpen || rest.some((i) => i.id === page);
             return (
               <div className="nav-group nav-more">
-                <button type="button" className="nav-item nav-more-toggle" aria-expanded={open} aria-controls="nav-more-list" title="More pages" onClick={toggleMore}>
+                <button type="button" className="nav-item nav-more-toggle" aria-expanded={open} aria-controls="nav-more-list" title={t("More pages")} onClick={toggleMore}>
                   <Icon name={open ? "chevronDown" : "chevronRight"} size={17} />
-                  <span className="nav-label">More</span>
+                  <span className="nav-label">{t("More")}</span>
                 </button>
                 {open && <div id="nav-more-list">{rest.map((item) => navButton(item))}</div>}
               </div>
@@ -608,11 +613,18 @@ function Shell() {
           <WhatsNewNotice version={info?.version ?? null} />
           {/* One boundary per page (keyed, so another page starts clean) and one for Chat: an
               error in one leaves the sidebar, the status bar and the others working. */}
-          <ErrorBoundary key={page} area={`the ${NAV.flatMap((g) => g.items).find((i) => i.id === page)?.label ?? page} page`}>
-            <Suspense fallback={<PageLoading />}>{renderPage(page, setPage)}</Suspense>
+          <ErrorBoundary key={page} area={t("the {page} page", { page: t(pageLabel(page)) })}>
+            {TRANSLATED_PAGES.has(page) || lang === "en" ? (
+              <Suspense fallback={<PageLoading />}>{renderPage(page, setPage)}</Suspense>
+            ) : (
+              <>
+                <p className="page-language small muted">{t("This page is still in English.")}</p>
+                <InEnglish><Suspense fallback={<PageLoading />}>{renderPage(page, setPage)}</Suspense></InEnglish>
+              </>
+            )}
           </ErrorBoundary>
           {(chatMounted || page === "chat") && (
-            <ErrorBoundary area="Chat">
+            <ErrorBoundary area={t("Chat")}>
               <Chat onNavigate={setPage} active={page === "chat"} />
             </ErrorBoundary>
           )}

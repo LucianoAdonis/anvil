@@ -2,6 +2,7 @@
 // and end at a chat. Each part is what the single buttons already do (Install, Download, Run), run
 // one after the other. It lives outside any page, because a download takes minutes and people look
 // around meanwhile: Home shows it again when they come back, and a toast says when it is ready.
+import { t } from "./i18n";
 import { useSyncExternalStore } from "react";
 import { api, engineMoreApi, engineOpsApi, ENGINE_NAMES, type DownloadItem, type EngineKind, type SuggestedEntry } from "./api";
 import { getEngineSnapshot, refreshEngines } from "./engineStatus";
@@ -95,7 +96,7 @@ async function install(kind: EngineKind, alive: () => boolean) {
     const ended = new Map<number, { ok: boolean; message: string }>();
     const check = () => {
       const e = installJob === null ? undefined : ended.get(installJob);
-      if (e) { if (e.ok) done(); else fail(new Error(e.message || `${ENGINE_NAMES[kind]} could not be installed.`)); }
+      if (e) { if (e.ok) done(); else fail(new Error(e.message || t("{kind} could not be installed.", { kind: ENGINE_NAMES[kind] }))); }
     };
     const off = await api.onJobDone((e) => {
       if (e.kind !== "install") return;
@@ -130,8 +131,8 @@ async function download(entry: SuggestedEntry, alive: () => boolean): Promise<{ 
     const look = (items: DownloadItem[]) => {
       const i = items.find((x) => x.id === item.id);
       if (i?.state === "done") done(i);
-      else if (i?.state === "failed") fail(new Error(i.error || "The download failed."));
-      else if (i?.state === "cancelled") fail(new Error("The download was cancelled."));
+      else if (i?.state === "failed") fail(new Error(i.error || t("The download failed.")));
+      else if (i?.state === "cancelled") fail(new Error(t("The download was cancelled.")));
     };
     const off = await api.onDownloads(look);
     // It may have ended before the listener was on.
@@ -144,12 +145,12 @@ async function download(entry: SuggestedEntry, alive: () => boolean): Promise<{ 
 async function load(file: { path: string; file_name: string }): Promise<string | null> {
   const target = { path: file.path, file_name: file.file_name, name: null };
   const plan = await engineOpsApi.runPlan(target);
-  if (!plan) throw new Error("No installed engine can run this model yet.");
+  if (!plan) throw new Error(t("No installed engine can run this model yet."));
   const refused = refusalOf(plan.decision);
   if (refused) throw new Error(refused.reason);
   const out = await engineOpsApi.run(target);
   const settled = await followOutcome(out.engine, out);
-  if (settled.result !== "ready") throw new Error(withConsoleHint(settled.message ?? `${ENGINE_NAMES[out.engine]} stopped before it was ready.`));
+  if (settled.result !== "ready") throw new Error(withConsoleHint(settled.message ?? t("{engine} stopped before it was ready.", { engine: ENGINE_NAMES[out.engine] })));
   const url = out.base_url ?? firstLocalChat(getEngineSnapshot().detected?.filter((e) => e.kind === out.engine) ?? [], out.model)?.engine.base_url;
   return url ? modelIntent({ engine_url: url, model: out.model }) : null;
 }
@@ -169,7 +170,7 @@ export async function startSetup(plan: SetupPlan): Promise<void> {
     if (!alive()) return;
     let file = plan.file;
     if (!file) {
-      if (!plan.download) throw new Error("No model was chosen.");
+      if (!plan.download) throw new Error(t("No model was chosen."));
       next({ phase: "model" });
       file = await download(plan.download, alive);
     }

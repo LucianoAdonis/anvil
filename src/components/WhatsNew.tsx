@@ -1,6 +1,7 @@
 // Release notes in the app: the "New in this release" list before an update installs
 // (Settings > About) and once after Anvil starts as a new version.
 
+import { t } from "../lib/i18n";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Notice } from "./ui";
 import { BUNDLED_WHATS_NEW, readSeen, writeSeen } from "../lib/releaseNotes";
@@ -54,11 +55,11 @@ export function WhatsNewNotice({ version, notes = BUNDLED_WHATS_NEW }: { version
   return (
     <Notice tone="success">
       <div className="row">
-        <strong>Anvil updated to v{version}.</strong>
+        <strong>{t("Anvil updated to v{version}.", { version })}</strong>
         <button type="button" className="link-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          What's new
+          {t("What's new")}
         </button>
-        <button type="button" className="link-button" onClick={dismiss}>Dismiss</button>
+        <button type="button" className="link-button" onClick={dismiss}>{t("Dismiss")}</button>
       </div>
       {expanded && <ReleaseNotes text={notes} />}
     </Notice>

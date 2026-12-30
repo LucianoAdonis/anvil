@@ -1,6 +1,7 @@
 // The start guard's answer, shown the same way on every start path (src/lib/startOutcome.ts):
 // before a start, what it will do; after a refusal, why, with "Use port N" and "Replace"; after a
 // start, that nothing was started when it was already running, or the guard's note.
+import { t } from "../../lib/i18n";
 import type { ModelActionOutcome, StartDecision, StartedEngine } from "../../lib/api";
 import { decisionLine, outcomeLine, refusalOf, startedLine, type NoteLine, type Refusal } from "../../lib/startOutcome";
 import { Button, Notice } from "../ui";
@@ -33,10 +34,10 @@ export function RefusalNote({ refusal, busy, onUsePort, onReplace }: {
         {((port != null && onUsePort) || (refusal.canReplace && onReplace)) && (
           <div className="row" style={{ gap: 8 }}>
             {port != null && onUsePort && (
-              <Button size="sm" variant="primary" icon="play" loading={busy} onClick={() => onUsePort(port)}>Use port {port}</Button>
+              <Button size="sm" variant="primary" icon="play" loading={busy} onClick={() => onUsePort(port)}>{t("Use port {port}", { port })}</Button>
             )}
             {refusal.canReplace && onReplace && (
-              <Button size="sm" variant="danger" icon="refresh" disabled={busy} onClick={onReplace}>Replace</Button>
+              <Button size="sm" variant="danger" icon="refresh" disabled={busy} onClick={onReplace}>{t("Replace")}</Button>
             )}
           </div>
         )}
@@ -60,9 +61,9 @@ export function DecisionNote({ decision, model, busy, onUseIt, onUsePort, onRepl
   if (refusal) return <RefusalNote refusal={refusal} busy={busy} onUsePort={onUsePort} onReplace={onReplace} />;
   const line = decisionLine(decision, { model });
   return (
-    <div className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "center" }} aria-label="What Start will do">
+    <div className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "center" }} aria-label={t("What Start will do")}>
       <div style={{ flex: 1, minWidth: 0 }}><LineNote line={line} /></div>
-      {decision.action === "reuse" && onUseIt && <Button size="sm" variant="primary" icon="check" loading={busy} onClick={onUseIt}>Use it</Button>}
+      {decision.action === "reuse" && onUseIt && <Button size="sm" variant="primary" icon="check" loading={busy} onClick={onUseIt}>{t("Use it")}</Button>}
     </div>
   );
 }

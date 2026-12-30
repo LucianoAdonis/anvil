@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { markLabel, type Timing } from "../../lib/timing";
 
 /**
@@ -7,9 +8,9 @@ import { markLabel, type Timing } from "../../lib/timing";
 export function TimingKey() {
   return (
     <>
-      <span className="t-key t-best">Fastest like for like</span>
-      <span className="t-key t-pb">Engine's best</span>
-      <span className="t-key t-slow">Slower than its best</span>
+      <span className="t-key t-best">{t("Fastest like for like")}</span>
+      <span className="t-key t-pb">{t("Engine's best")}</span>
+      <span className="t-key t-slow">{t("Slower than its best")}</span>
     </>
   );
 }

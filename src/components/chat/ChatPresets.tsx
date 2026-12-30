@@ -1,6 +1,7 @@
 // Chat presets ("setups"): the picker on a new chat, the Setup and Reading cards in the chat
 // settings, and the dialog to save, edit, hide, delete and restore presets and to set the app
 // defaults. Stored by anvil-core chat_presets.rs in chats/_presets.json.
+import { getLang, t } from "../../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { chatApi, type ChatDefaults, type ChatPreset, type ChatPresetSettings, type ChatPresetView, type ChatSettings, type Delivery, type SuggestOptions, type Thinking } from "../../lib/api";
 import { MAX_PACE, PACE_CHOICES, paceLabel } from "../../lib/chatPace";
@@ -19,13 +20,13 @@ export function currentPreset(view: ChatPresetView | null, settings: ChatSetting
 export function PresetPicker({ presets, current, onPick }: { presets: ChatPreset[]; current: string | null; onPick: (p: ChatPreset) => void }) {
   if (presets.length === 0) return null;
   return (
-    <div className="preset-picker" role="group" aria-label="Chat setups">
-      <p className="small muted">Start from a setup</p>
+    <div className="preset-picker" role="group" aria-label={t("Chat setups")}>
+      <p className="small muted">{t("Start from a setup")}</p>
       <div className="preset-chips">
         {presets.map((p) => (
-          <button key={p.id} type="button" className="preset-chip" aria-pressed={current === p.id} title={[p.description, presetSummary(p.settings)].filter(Boolean).join(" ")} onClick={() => onPick(p)}>
+          <button key={p.id} type="button" className="preset-chip" aria-pressed={current === p.id} title={[p.builtin ? t(p.description) : p.description, getLang() === "en" ? presetSummary(p.settings) : ""].filter(Boolean).join(" ")} onClick={() => onPick(p)}>
             {current === p.id && <Icon name="check" size={12} />}
-            {p.name}
+            {p.builtin ? t(p.name) : p.name}
           </button>
         ))}
       </div>

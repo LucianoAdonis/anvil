@@ -1,6 +1,8 @@
 // What the Chat page sends: settings resolved chat over folder over defaults, memories folded
 // into the system prompt, attachments turned into OpenAI content parts, and history trimmed to
 // the engine's context. Pure functions, tested in chatPrompt.test.ts.
+import { locale } from "./format";
+import { t } from "./i18n";
 import type { ChatMemory, ContextBreakdown, ChatSettings, ContentPart, RichMessage, StoredMessage, Thinking } from "./api";
 
 export interface EffectiveSettings {
@@ -238,12 +240,12 @@ export function newId(): string {
 
 /** "just now", "5 min", "3 h", "Mon 14", "12 Nov" for the chat list. */
 export function shortWhen(iso: string, now: Date = new Date()): string {
-  const t = new Date(iso);
-  if (Number.isNaN(t.getTime())) return "";
-  const s = (now.getTime() - t.getTime()) / 1000;
-  if (s < 60) return "just now";
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  const s = (now.getTime() - at.getTime()) / 1000;
+  if (s < 60) return t("just now");
   if (s < 3600) return `${Math.floor(s / 60)} min`;
   if (s < 86400) return `${Math.floor(s / 3600)} h`;
-  if (s < 7 * 86400) return t.toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
-  return t.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  if (s < 7 * 86400) return at.toLocaleDateString(locale(), { weekday: "short", day: "numeric" });
+  return at.toLocaleDateString(locale(), { day: "numeric", month: "short" });
 }

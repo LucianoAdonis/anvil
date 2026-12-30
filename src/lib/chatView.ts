@@ -1,6 +1,7 @@
 // How the Chat page shows things: titles (never a file path), model names, avatars, hard line
 // breaks for your own messages, and the layout choices it remembers. Pure functions, tested in
 // chatView.test.ts. The Rust side has the same title rules (anvil-core chats::display_title).
+import { t } from "./i18n";
 import { inkOn } from "./ink";
 import { isQuickLaunch, QUICK_LAUNCH_LABEL } from "./format";
 import type { ChatAvatar, ChatAvatars } from "./api";
@@ -25,9 +26,9 @@ export function modelLabel(id: string | null | undefined): string {
 
 /** The title to show: a path-like title becomes the model's short name; whitespace collapsed. */
 export function displayTitle(title: string): string {
-  const t = looksLikePath(title) ? modelLabel(title) : title;
-  const clean = t.split(/\s+/).filter(Boolean).join(" ");
-  return clean || "New chat";
+  const shown = looksLikePath(title) ? modelLabel(title) : title;
+  const clean = shown.split(/\s+/).filter(Boolean).join(" ");
+  return clean && clean !== "New chat" ? clean : t("New chat");
 }
 
 const BLOCK_START = /^\s*([-*+]\s|\d+[.)]\s|#{1,6}\s|>|\||```|~~~)/;

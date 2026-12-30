@@ -1,5 +1,6 @@
 // First-run advice: what kind of machine this is, which engine to start with and which first
 // model fits. Pure functions over the hardware, engine and suggestion data the app already has.
+import { t } from "./i18n";
 import type { EngineInstall, EngineKind, EngineStatus, HardwareInfo, SuggestedEntry } from "./api";
 
 const GIB = 1024 ** 3;
@@ -35,12 +36,12 @@ export function summarizeMachine(hw: HardwareInfo): MachineSummary {
   const unified = gpu?.vendor === "apple";
   const vramGb = unified ? ramGb * 0.75 : (gpu?.vram_total_mb ?? 0) / 1024;
   let verdict: string;
-  if (!gpu || vramGb < 3) verdict = "No usable GPU memory found. Small models (1B to 4B) run on the CPU, slowly but fine for trying things.";
-  else if (vramGb < 7) verdict = `${vramGb.toFixed(0)} GiB of GPU memory: good for 3B to 8B models at Q4.`;
-  else if (vramGb < 13) verdict = `${vramGb.toFixed(0)} GiB of GPU memory: 8B to 14B models run fully on the GPU.`;
-  else if (vramGb < 20) verdict = `${vramGb.toFixed(0)} GiB of GPU memory: 14B models comfortably, and MoE models like 30B-A3B with some offload.`;
-  else if (vramGb < 40) verdict = `${vramGb.toFixed(0)} GiB of GPU memory: 27B to 35B models at Q4 with a long context.`;
-  else verdict = `${vramGb.toFixed(0)} GiB of GPU memory: 70B-class models at Q4, or large MoE models.`;
+  if (!gpu || vramGb < 3) verdict = t("No usable GPU memory found. Small models (1B to 4B) run on the CPU, slowly but fine for trying things.");
+  else if (vramGb < 7) verdict = t("{toFixed} GiB of GPU memory: good for 3B to 8B models at Q4.", { toFixed: vramGb.toFixed(0) });
+  else if (vramGb < 13) verdict = t("{toFixed} GiB of GPU memory: 8B to 14B models run fully on the GPU.", { toFixed: vramGb.toFixed(0) });
+  else if (vramGb < 20) verdict = t("{toFixed} GiB of GPU memory: 14B models comfortably, and MoE models like 30B-A3B with some offload.", { toFixed: vramGb.toFixed(0) });
+  else if (vramGb < 40) verdict = t("{toFixed} GiB of GPU memory: 27B to 35B models at Q4 with a long context.", { toFixed: vramGb.toFixed(0) });
+  else verdict = t("{toFixed} GiB of GPU memory: 70B-class models at Q4, or large MoE models.", { toFixed: vramGb.toFixed(0) });
   return { gpuName: gpu?.name ?? null, vendor: gpu?.vendor ?? "none", vramGb, ramGb, unified, verdict };
 }
 
@@ -61,19 +62,22 @@ export interface EngineAdvice {
 export function recommendEngine(hw: HardwareInfo, installs: EngineInstall[], running: EngineStatus[]): EngineAdvice {
   const live = running.find((e) => e.running && e.kind !== "openai" && e.models.some((m) => m.loaded));
   if (live) {
-    return { kind: live.kind, present: true, running: true, reason: "It is already running with a model loaded. Keep using it; Anvil works with what you have." };
+    return { kind: live.kind, present: true, running: true, reason: t("It is already running with a model loaded. Keep using it; Anvil works with what you have.") };
   }
   const has = (k: EngineKind) => installs.some((i) => i.installation.kind === k && i.installation.installed);
   if (has("lmstudio")) {
-    return { kind: "lmstudio", present: true, running: running.some((e) => e.kind === "lmstudio" && e.running), reason: "It is already installed, has a friendly model browser, and Anvil can start it and load models from profiles." };
+    return { kind: "lmstudio", present: true, running: running.some((e) => e.kind === "lmstudio" && e.running), reason: t("It is already installed, has a friendly model browser, and Anvil can start it and load models from profiles.") };
   }
   const m = summarizeMachine(hw);
-  const why = m.vendor === "none" ? "its CPU build" : m.vendor === "apple" ? "its Metal build" : "the right build for your GPU";
   return {
     kind: "llamacpp",
     present: has("llamacpp"),
     running: running.some((e) => e.kind === "llamacpp" && e.running),
-    reason: `It is open source (MIT), takes any llama-server flag, and Anvil installs ${why} from the official GitHub release with one click.`,
+    reason: m.vendor === "none"
+      ? t("It is open source (MIT), takes any llama-server flag, and Anvil installs its CPU build from the official GitHub release with one click.")
+      : m.vendor === "apple"
+        ? t("It is open source (MIT), takes any llama-server flag, and Anvil installs its Metal build from the official GitHub release with one click.")
+        : t("It is open source (MIT), takes any llama-server flag, and Anvil installs the right build for your GPU from the official GitHub release with one click."),
   };
 }
 

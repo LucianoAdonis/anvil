@@ -16,6 +16,7 @@
 //
 // The level is cached in localStorage so the first frame already matches it (an expert never
 // sees a flash of beginner content); settings stay the source of truth.
+import { msg, t } from "./i18n";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type Experience, type Settings } from "./api";
 import { useToast } from "../components/ui/Toast";
@@ -27,9 +28,9 @@ export const EXPERIENCE_CACHE_KEY = "anvil.experience";
 
 /** The three answers, worded for people who run models locally. */
 export const EXPERIENCE_CHOICES: { id: Experience; label: string; short: string; effect: string }[] = [
-  { id: "new", label: "New to local models", short: "New", effect: "Explains the words and suggests a first engine and model." },
-  { id: "some", label: "I use LM Studio or Ollama", short: "Some", effect: "Skips the basics. Keeps suggestions, tips and the ? notes." },
-  { id: "expert", label: "I run llama.cpp myself", short: "Expert", effect: "No explanations or tips. Advanced options and commands open, numbers without verdicts." },
+  { id: "new", label: msg("New to local models"), short: msg("New"), effect: msg("Explains the words and suggests a first engine and model.") },
+  { id: "some", label: msg("I use LM Studio or Ollama"), short: msg("Some"), effect: msg("Skips the basics. Keeps suggestions, tips and the ? notes.") },
+  { id: "expert", label: msg("I run llama.cpp myself"), short: msg("Expert"), effect: msg("No explanations or tips. Advanced options and commands open, numbers without verdicts.") },
 ];
 
 /** "new", "some" or "expert"; anything else is null (not answered). */
@@ -155,7 +156,7 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
       await saveExperience({ experience: level });
     } catch (e) {
       // It still applies for this session; say it was not kept.
-      notify({ title: "Could not save the experience level", text: `It applies until Anvil closes. ${errorText(e)}`, tone: "bad" });
+      notify({ title: t("Could not save the experience level"), text: t("It applies until Anvil closes. {why}", { why: errorText(e) }), tone: "bad" });
     }
   }, [notify]);
 
@@ -167,7 +168,7 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
       await saveExperience(level ? { experience: level, onboarded: true } : { onboarded: true });
     } catch (e) {
       // Closing still works; the guide may show again next time, and this says why.
-      notify({ title: "Could not save that the guide was finished", text: `It may open again next time. ${errorText(e)}`, tone: "bad" });
+      notify({ title: t("Could not save that the guide was finished"), text: t("It may open again next time. {why}", { why: errorText(e) }), tone: "bad" });
     }
   }, [notify]);
 
