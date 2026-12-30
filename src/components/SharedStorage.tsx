@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useEffect, useState } from "react";
 import { api, type DuplicateGroup, type LinkOutcome } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
@@ -28,8 +29,8 @@ export default function SharedStorage() {
   async function dedupe(g: DuplicateGroup) {
     const [keep, ...copies] = g.paths;
     const ok = window.confirm(
-      `Keep ${keep} and replace ${copies.length} other cop${copies.length === 1 ? "y" : "ies"} with hard links?\n\n` +
-        "Each copy is checked byte for byte (SHA-256) first; a file that differs is left alone.",
+      (copies.length === 1 ? t("Keep {keep} and replace 1 other copy with a hard link?", { keep }) : t("Keep {keep} and replace {copies} other copies with hard links?", { keep, copies: copies.length })) + "\n\n" +
+        t("Each copy is checked byte for byte (SHA-256) first; a file that differs is left alone."),
     );
     if (!ok) return;
     setBusy(g.file_name);
@@ -37,7 +38,7 @@ export default function SharedStorage() {
     for (const dup of copies) {
       try {
         await api.libraryDedupe(keep, dup);
-        messages.push(`linked ${dup}`);
+        messages.push(t("linked {dup}", { dup }));
       } catch (e) {
         messages.push(`${dup}: ${errorText(e)}`);
       }
@@ -68,24 +69,23 @@ export default function SharedStorage() {
     <section className="stack-lg">
       <div>
         <div className="section-head">
-          <h2>Shared storage</h2>
+          <h2>{t("Shared storage")}</h2>
           <div className="actions">
-            <Button icon="refresh" onClick={() => void load()}>Rescan</Button>
+            <Button icon="refresh" onClick={() => void load()}>{t("Rescan")}</Button>
             <Button variant="primary" icon="link" loading={linking} onClick={linkAll}>
-              {linking ? "Linking..." : "Link library into LM Studio"}
+              {linking ? t("Linking...") : t("Link library into LM Studio")}
             </Button>
           </div>
         </div>
         <p className="muted" style={{ maxWidth: "80ch" }}>
-          Keep one copy of every model. Engines that read a folder (LM Studio) get hard links to the Anvil library, so a
-          20 GB file never takes 40 GB. llama.cpp reads the library directly.
+          {t("Keep one copy of every model. Engines that read a folder (LM Studio) get hard links to the Anvil library, so a 20 GB file never takes 40 GB. llama.cpp reads the library directly.")}
         </p>
       </div>
 
       {error && <Notice tone="error">{error}</Notice>}
       {links && (
         <Notice tone={failed ? "warn" : "success"}>
-          <p>{`${linked} linked, ${existing} already there, ${failed} failed`}</p>
+          <p>{t("{linked} linked, {existing} already there, {failed} failed", { linked, existing, failed })}</p>
           {links
             .filter((l) => l.error)
             .map((l) => (
@@ -97,22 +97,22 @@ export default function SharedStorage() {
       )}
 
       {groups === null ? (
-        <div className="stack" role="status" aria-label="Looking for duplicates">
-          <span className="sr-only">Looking for duplicates...</span>
+        <div className="stack" role="status" aria-label={t("Looking for duplicates")}>
+          <span className="sr-only">{t("Looking for duplicates...")}</span>
           <Skeleton height={80} />
           <Skeleton height={140} />
         </div>
       ) : groups.length === 0 ? (
-        <EmptyState icon="check" title="Nothing to free">
-          No duplicate models found. Every model is stored once.
+        <EmptyState icon="check" title={t("Nothing to free")}>
+          {t("No duplicate models found. Every model is stored once.")}
         </EmptyState>
       ) : (
         <>
           <Card className="row" style={{ gap: 16, flexWrap: "nowrap" }}>
             <span className="stat-icon warn"><Icon name="disk" size={20} /></span>
             <div style={{ flex: 1 }}>
-              <p className="big-num">{`Save ${bytes(total)}`}</p>
-              <p className="muted">These models are stored more than once. Linking the copies frees the space and keeps every path working.</p>
+              <p className="big-num">{t("Save {total}", { total: bytes(total) })}</p>
+              <p className="muted">{t("These models are stored more than once. Linking the copies frees the space and keeps every path working.")}</p>
             </div>
           </Card>
           <div className="grid-cards">
@@ -123,7 +123,7 @@ export default function SharedStorage() {
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <h3 style={{ overflowWrap: "anywhere" }}>{g.file_name}</h3>
                     <p className="small muted num">
-                      {bytes(g.size)} each, {g.paths.length} copies, {bytes(g.wasted_bytes)} to free
+                      {t("{size} each, {paths} copies, {wasted_bytes} to free", { size: bytes(g.size), paths: g.paths.length, wasted_bytes: bytes(g.wasted_bytes) })}
                     </p>
                   </div>
                 </div>
@@ -131,13 +131,13 @@ export default function SharedStorage() {
                   {g.paths.map((p, i) => (
                     <li key={p} className="path-row">
                       <span className="truncate">{p}</span>
-                      {i === 0 ? <Badge tone="ok">keep</Badge> : <Badge>link</Badge>}
+                      {i === 0 ? <Badge tone="ok">{t("keep")}</Badge> : <Badge>{t("link")}</Badge>}
                     </li>
                   ))}
                 </ul>
                 <div className="card-foot">
                   <Button icon="link" loading={busy === g.file_name} onClick={() => void dedupe(g)} disabled={busy !== null}>
-                    {busy === g.file_name ? "Checking and linking..." : "Link copies"}
+                    {busy === g.file_name ? t("Checking and linking...") : t("Link copies")}
                   </Button>
                   {done[g.file_name] && <span className="small muted truncate">{done[g.file_name]}</span>}
                 </div>

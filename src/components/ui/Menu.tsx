@@ -80,8 +80,8 @@ export function Menu({ label, items, icon = "more", trigger, buttonLabel, size =
 
   /** Back to the trigger, so the next Tab continues from the menu instead of the top of the page. */
   function focusTrigger() {
-    const t = button.current ?? wrap.current?.querySelector<HTMLElement>("button, [tabindex]");
-    t?.focus();
+    const opener = button.current ?? wrap.current?.querySelector<HTMLElement>("button, [tabindex]");
+    opener?.focus();
   }
 
   function onKeyDown(e: React.KeyboardEvent) {

@@ -1,5 +1,6 @@
 // MLX model folders in the library (<models>/mlx/<owner>/<name>), next to the GGUF files.
 // Shown only when there is at least one. Run picks MLX-LM (anvil-core model_ops::plan_run).
+import { t } from "../../lib/i18n";
 import { useEffect, useState } from "react";
 import { engineOpsApi, type EngineLocalModel } from "../../lib/api";
 import { bytes } from "../../lib/format";
@@ -15,10 +16,10 @@ export default function MlxLibrary() {
   }, []);
   if (models.length === 0) return null;
   return (
-    <section aria-label="MLX models" style={{ marginTop: 20 }}>
+    <section aria-label={t("MLX models")} style={{ marginTop: 20 }}>
       <div className="section-head">
-        <h2>MLX models</h2>
-        <span className="hint">{models.length} {models.length === 1 ? "folder" : "folders"} for MLX-LM (Apple Silicon)</span>
+        <h2>{t("MLX models")}</h2>
+        <span className="hint">{models.length === 1 ? t("1 folder") : t("{models} folders", { models: models.length })}{" "}{t("for MLX-LM (Apple Silicon)")}</span>
       </div>
       <div className="model-list">
         {models.map((m) => (

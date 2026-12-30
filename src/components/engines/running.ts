@@ -1,6 +1,7 @@
 // What runs now, as the Engines page lists it: Anvil's own runs (running or starting, with Stop,
 // Restart and Logs) first, then every other server that answers. Pure; the data is the shared
 // engine state (src/lib/engineStatus.ts).
+import { t } from "../../lib/i18n";
 import type { EngineKind, EngineRun, EngineStatus, StartedEngine } from "../../lib/api";
 import { benchable, isCloudTag } from "../bench/startLogic";
 import { liveRuns, portOf } from "../../lib/engineStatus";
@@ -129,19 +130,23 @@ export function shortModel(id: string): string {
  *  not Anvil. Pure. */
 export function runningLine(row: RunningRow): string {
   const at = row.port ? `:${row.port}` : row.baseUrl;
-  const model = row.models[0] ? `, ${shortModel(row.models[0].id)}${row.models.length > 1 ? ` and ${row.models.length - 1} more` : ""}` : "";
-  const verb = row.state === "starting" ? "Starting" : "Running";
-  return `${verb} on ${at}${row.state === "starting" ? "" : model}${row.mine ? "" : " (started outside Anvil)"}`;
+  const by = row.mine ? "" : t(" (started outside Anvil)");
+  if (row.state === "starting") return t("Starting on {address}", { address: at }) + by;
+  const first = row.models[0];
+  if (!first) return t("Running on {address}", { address: at }) + by;
+  const model = shortModel(first.id);
+  const n = row.models.length - 1;
+  return (n > 0 ? t("Running on {address}, {model} and {n} more", { address: at, model, n }) : t("Running on {address}, {model}", { address: at, model })) + by;
 }
 
 /** "45 s", "12 min", "3 h 05 min", from an RFC 3339 start time. Null when unknown. Pure. */
 export function uptime(startedAt: string | null, now: number): string | null {
-  const t = startedAt ? Date.parse(startedAt) : NaN;
-  if (!Number.isFinite(t)) return null;
-  const s = Math.max(0, Math.floor((now - t) / 1000));
+  const at = startedAt ? Date.parse(startedAt) : NaN;
+  if (!Number.isFinite(at)) return null;
+  const s = Math.max(0, Math.floor((now - at) / 1000));
   if (s < 60) return `${s} s`;
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m} min`;
+  if (m < 60) return t("{m} min", { m });
   const h = Math.floor(m / 60);
-  return h < 48 ? `${h} h ${String(m % 60).padStart(2, "0")} min` : `${Math.floor(h / 24)} d ${h % 24} h`;
+  return h < 48 ? t("{h} h {padStart} min", { h, padStart: String(m % 60).padStart(2, "0") }) : `${Math.floor(h / 24)} d ${h % 24} h`;
 }

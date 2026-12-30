@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useState } from "react";
 import { ENGINE_NAMES, engineMoreApi, type CatalogEntry, type EngineKind, type EngineVersion, type UpdateCheck } from "../../lib/api";
 import { errorText } from "../../lib/format";
@@ -16,7 +17,7 @@ function LocalCopies({ check }: { check: UpdateCheck }) {
     setError("");
     try {
       const result = await engineMoreApi.versions(check.kind, false);
-      if (result.kind !== check.kind) throw new Error("The inventory belongs to a different engine.");
+      if (result.kind !== check.kind) throw new Error(t("The inventory belongs to a different engine."));
       setList(result.versions.filter(row => row.kind === check.kind));
     } catch (e) { setError(errorText(e)); }
     finally { setBusy(false); }
@@ -28,34 +29,34 @@ function LocalCopies({ check }: { check: UpdateCheck }) {
   const unknown = list?.filter(v => !known(v)).length ?? 0;
   return (
     <>
-      <Button size="sm" icon="layers" disabled={busy} aria-label={`Check local copies of ${ENGINE_NAMES[check.kind]}`} onClick={() => void inspect()}>
-        {busy ? "Checking files…" : "Check local copies"}
+      <Button size="sm" icon="layers" disabled={busy} aria-label={t("Check local copies of {kind}", { kind: ENGINE_NAMES[check.kind] })} onClick={() => void inspect()}>
+        {busy ? t("Checking files…") : t("Check local copies")}
       </Button>
-      {error && <p role="alert">Could not check installed copies. {error}</p>}
+      {error && <p role="alert">{t("Could not check installed copies. {error}", { error })}</p>}
       {list && <div className="small">
-        <strong>Default on disk · {current ?? "Unknown"}</strong>
-        {current && check.installed && current !== check.installed && <p>The last version check reported {check.installed}. Check which version will launch before updating.</p>}
-        {!current ? <p>Could not verify an active version to switch back to.</p> : others.size ? (
+        <strong>{t("Default on disk · {current}", { current: current ?? t("Unknown") })}</strong>
+        {current && check.installed && current !== check.installed && <p>{t("The last version check reported {installed}. Check which version will launch before updating.", { installed: check.installed })}</p>}
+        {!current ? <p>{t("Could not verify an active version to switch back to.")}</p> : others.size ? (
           <>
-            <p>{others.size} other {others.size === 1 ? "version" : "versions"} on disk. Keep a known working copy before updating.</p>
-            <ul>{[...others.values()].map(v => <li key={v.version}>{v.version} · {v.managed ? "Anvil-managed" : "External"}</li>)}</ul>
+            <p>{others.size === 1 ? t("1 other version on disk. Keep a known working copy before updating.") : t("{size} other versions on disk. Keep a known working copy before updating.", { size: others.size })}</p>
+            <ul>{[...others.values()].map(v => <li key={v.version}>{v.version} · {v.managed ? t("Anvil-managed") : t("External")}</li>)}</ul>
           </>
-        ) : <p>No other confirmed version on disk.</p>}
-        {unknown > 0 && <p>{unknown} unlabelled {unknown === 1 ? "copy" : "copies"}. No executable was run to check.</p>}
-        <p>To switch back, choose a local build in Versions and restart the engine when ready. The inventory does not test that a build runs.</p>
+        ) : <p>{t("No other confirmed version on disk.")}</p>}
+        {unknown > 0 && <p>{unknown === 1 ? t("1 unlabelled copy. No executable was run to check.") : t("{unknown} unlabelled copies. No executable was run to check.", { unknown })}</p>}
+        <p>{t("To switch back, choose a local build in Versions and restart the engine when ready. The inventory does not test that a build runs.")}</p>
       </div>}
     </>
   );
 }
 
 function ineligible(check: UpdateCheck, entry: CatalogEntry | undefined, os: Platform | null) {
-  if (check.held) return "Older version held by choice. Switch in Versions if you want to change it.";
-  if (!isOutdated(check) || !check.latest) return "No confirmed update.";
-  if (!UPDATABLE.includes(check.kind)) return "Update through the engine's official installer.";
-  if (!entry || entry.plan.kind !== check.kind) return "Installation plan unavailable.";
-  if (!os || (entry.info.platforms.length && !entry.info.platforms.includes(os))) return "Cannot confirm support on this operating system.";
-  if (entry.plan.command?.length && !shellPreview(entry.plan.command, os)) return "Cannot safely preview this installer command.";
-  if (!entry.plan.managed && !entry.plan.release && !entry.plan.command?.length) return "No automatic update command is available.";
+  if (check.held) return t("Older version held by choice. Switch in Versions if you want to change it.");
+  if (!isOutdated(check) || !check.latest) return t("No confirmed update.");
+  if (!UPDATABLE.includes(check.kind)) return t("Update through the engine's official installer.");
+  if (!entry || entry.plan.kind !== check.kind) return t("Installation plan unavailable.");
+  if (!os || (entry.info.platforms.length && !entry.info.platforms.includes(os))) return t("Cannot confirm support on this operating system.");
+  if (entry.plan.command?.length && !shellPreview(entry.plan.command, os)) return t("Cannot safely preview this installer command.");
+  if (!entry.plan.managed && !entry.plan.release && !entry.plan.command?.length) return t("No automatic update command is available.");
   return "";
 }
 
@@ -74,7 +75,7 @@ export function UpdateReview({ updates, catalog, catalogState, os, rows, selecte
       (VERSIONED.includes(c.kind) && (c.installed || catalog.find(e => e.info.kind === c.kind)?.installation.installed)))
     .map(check => {
       const entry = catalog.find(c => c.info.kind === check.kind);
-      const blocked = installing[check.kind] !== undefined ? "An installation is in progress." : ineligible(check, entry, os);
+      const blocked = installing[check.kind] !== undefined ? t("An installation is in progress.") : ineligible(check, entry, os);
       // Selection belongs to the exact information the user reviewed. A new command or version
       // must not silently become selected during a concurrent refresh.
       const key = JSON.stringify([check.kind, check.installed, check.latest, entry?.plan, blocked, os]);
@@ -84,22 +85,22 @@ export function UpdateReview({ updates, catalog, catalogState, os, rows, selecte
   const ready = entries.filter(e => !e.blocked && picks.includes(e.key)).map(e => e.check.kind);
   const disabled = !ready.length || updates.checking || !!updates.error || catalogState !== "ready";
   return (
-    <Modal title="Review updates" className="engine-tools" width={820} onClose={onClose} footer={
+    <Modal title={t("Review updates")} className="engine-tools" width={820} onClose={onClose} footer={
       <>
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{t("Cancel")}</Button>
         <Button variant="primary" disabled={disabled} onClick={() => { if (!disabled) onInstall(ready); }}>
-          Install {ready.length} {ready.length === 1 ? "update" : "updates"}
+          {t("Install")}{" "}{ready.length === 1 ? t("1 update") : t("{ready} updates", { ready: ready.length })}
         </Button>
       </>
     }>
       <div className="stack">
-        <p>Check local copies and review the official installer for each selected engine. Installers use the latest matching release at install time. No update starts until you confirm.</p>
-        {updates.checking && <p role="status">Checking for updates…</p>}
-        {updates.error && <Notice tone="warn">The last update check failed. Check again in Engine versions before installing.</Notice>}
-        {catalogState === "refreshing" && <p role="status">Refreshing installer plans…</p>}
-        {catalogState === "failed" && <Notice tone="warn">Installer plans could not refresh. Close this review and press Refresh before installing.</Notice>}
-        {!updates.checks && !updates.checking && !updates.error && <p>Updates have not been checked yet. Choose Check for updates in Engine versions.</p>}
-        {updates.checks && !entries.length && !updates.checking && !updates.error && <p>No updates or installed versions to review.</p>}
+        <p>{t("Check local copies and review the official installer for each selected engine. Installers use the latest matching release at install time. No update starts until you confirm.")}</p>
+        {updates.checking && <p role="status">{t("Checking for updates…")}</p>}
+        {updates.error && <Notice tone="warn">{t("The last update check failed. Check again in Engine versions before installing.")}</Notice>}
+        {catalogState === "refreshing" && <p role="status">{t("Refreshing installer plans…")}</p>}
+        {catalogState === "failed" && <Notice tone="warn">{t("Installer plans could not refresh. Close this review and press Refresh before installing.")}</Notice>}
+        {!updates.checks && !updates.checking && !updates.error && <p>{t("Updates have not been checked yet. Choose Check for updates in Engine versions.")}</p>}
+        {updates.checks && !entries.length && !updates.checking && !updates.error && <p>{t("No updates or installed versions to review.")}</p>}
         {entries.map(({ check, entry, blocked, key }) => {
           const name = ENGINE_NAMES[check.kind];
           const running = rows.filter(row => row.kind === check.kind);
@@ -108,17 +109,17 @@ export function UpdateReview({ updates, catalog, catalogState, os, rows, selecte
             <section className="engine-check" key={key} aria-label={name}>
               <div className="row">
                 <label className="row">
-                  <input type="checkbox" aria-label={`Update ${name}`} disabled={!!blocked} checked={checked}
+                  <input type="checkbox" aria-label={t("Update {name}", { name })} disabled={!!blocked} checked={checked}
                     onChange={() => setPicks(checked ? picks.filter(p => p !== key) : [...picks, key])} />
                   <strong>{name}</strong>
                 </label>
-                <span className="small">{check.installed ?? "Unknown"}{check.latest && check.latest !== check.installed ? ` → ${check.latest}` : ""}</span>
+                <span className="small">{check.installed ?? t("Unknown")}{check.latest && check.latest !== check.installed ? ` → ${check.latest}` : ""}</span>
               </div>
               {blocked && <p className="small muted">{blocked}</p>}
               {!!running.length && <p className="small">
-                {running.length} running {running.length === 1 ? "server" : "servers"}. Finish active work first. Restart to use the selected build.
+                {running.length === 1 ? t("1 running server. Finish active work first. Restart to use the selected build.") : t("{running} running servers. Finish active work first. Restart to use the selected build.", { running: running.length })}
               </p>}
-              {VERSIONED.includes(check.kind) ? <LocalCopies check={check} /> : <p className="small subtle">Anvil cannot switch versions for this engine.</p>}
+              {VERSIONED.includes(check.kind) ? <LocalCopies check={check} /> : <p className="small subtle">{t("Anvil cannot switch versions for this engine.")}</p>}
               {checked && entry && <SetupPlan entry={entry} os={os} />}
             </section>
           );

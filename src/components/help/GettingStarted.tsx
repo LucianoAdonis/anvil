@@ -2,6 +2,7 @@
 // first benchmark, each done or not from state Anvil already has, with one action on the current
 // step. It hides itself once every step is done, and never shows for experts.
 import { msg, t } from "../../lib/i18n";
+import { fromData } from "../../lib/fromData";
 import { useEffect, useRef, useState } from "react";
 import { api, chatApi, runnableFile, ENGINE_NAMES, type EngineInstall, type EngineStatus, type HardwareInfo, type LibraryFile, type SuggestedEntry } from "../../lib/api";
 import { bytes, errorText, modelName } from "../../lib/format";
@@ -142,7 +143,7 @@ export function GettingStarted({ hardware, engines, installs, onInstalled, resul
   function detail(id: StepId): string {
     switch (id) {
       case "engine":
-        return state.engine ? t("An engine is on this PC.") : advice ? t("{kind} is the one to start with here. {reason}", { kind: ENGINE_NAMES[advice.kind], reason: advice.reason }) : t("The program that loads a model and answers.");
+        return state.engine ? t("An engine is on this PC.") : advice ? t("{kind} is the one to start with here. {reason}", { kind: ENGINE_NAMES[advice.kind], reason: fromData(advice.reason) }) : t("The program that loads a model and answers.");
       case "model":
         return files.length ? files.length === 1 ? t("1 model available.") : t("{files} models available.", { files: files.length }) : loaded ? t("Already loaded.") : t("Choose a GGUF file suited to this PC.");
       case "load":

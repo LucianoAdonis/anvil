@@ -1,4 +1,5 @@
 import { getLang, msg, t } from "../lib/i18n";
+import { fromData } from "../lib/fromData";
 import { useEffect, useRef, useState } from "react";
 import { VersionButton } from "../lib/updates";
 import { api, ENGINE_NAMES, type DownloadItem, type DownloadState, type EngineStatus, type HardwareInfo, type JobDoneEvent, type JobProgressEvent, type PresenceView } from "../lib/api";
@@ -183,7 +184,7 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
             <span className="truncate status-summary">{t("Starting {kind}", { kind: starting.map((s) => ENGINE_NAMES[s.kind]).join(", ") })}</span>
           </button>
         ) : presence ? (
-          <button type="button" onClick={onOpenEngines} title={presence.engines.map((p) => p.detail).join("\n") || undefined}>
+          <button type="button" onClick={onOpenEngines} title={presence.engines.map((p) => fromData(p.detail)).join("\n") || undefined}>
             <span className={`dot${presence.engines.some((p) => p.server === "model_loaded") ? " ok" : presence.engines.some((p) => p.server !== "off") ? " warn" : ""}`} aria-hidden="true" />
             <span className="truncate status-summary">{presenceSummary(presence)}</span>
           </button>

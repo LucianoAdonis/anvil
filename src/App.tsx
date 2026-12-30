@@ -113,7 +113,7 @@ const NEWCOMER_GROUPS: { label: string | null; pages: PageId[] }[] = [
 ];
 export const NEWCOMER_PAGES = NEWCOMER_GROUPS.flatMap((group) => group.pages);
 /** Pages whose text goes through t(). The others say that they are in English. */
-const TRANSLATED_PAGES = new Set<PageId>(["home", "chat", "glossary"]);
+const TRANSLATED_PAGES = new Set<PageId>(["home", "chat", "glossary", "builds", "discover", "models", "engines"]);
 const MORE_KEY = "anvil.nav.more";
 
 export function pageLabel(id: PageId): string {

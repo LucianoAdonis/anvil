@@ -7,6 +7,7 @@
 // Models > Downloads), builds:note (Your build), optimize:client:<note> (Optimize client notes).
 // Experts (src/lib/experience.tsx) see no lightbulb and no `generic` tip (builds:note); advice
 // about this machine (storage) and about a config (Optimize) shows at every level.
+import { t } from "./i18n";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { appuxApi, type DismissedTip } from "./api";
 import { useToast } from "../components/ui/Toast";
@@ -51,28 +52,28 @@ export function TipsProvider({ children }: { children: ReactNode }) {
 
   const dismiss = useCallback((id: string, title: string) => {
     // Hide at once; the saved list replaces it when the backend answers.
-    setDismissed((d) => [...d.filter((t) => t.id !== id), { id, title }]);
+    setDismissed((d) => [...d.filter((x) => x.id !== id), { id, title }]);
     Promise.resolve()
       .then(() => appuxApi.tipDismiss(id, title))
       .then((d) => { if (Array.isArray(d)) setDismissed(d); })
-      .catch((e) => notify({ title: "Could not save that the tip was dismissed", text: `It may show again next time. ${errorText(e)}`, tone: "bad" }));
+      .catch((e) => notify({ title: t("Could not save that the tip was dismissed"), text: t("It may show again next time. {why}", { why: errorText(e) }), tone: "bad" }));
   }, [notify]);
 
   const restore = useCallback((id: string | null) => {
-    setDismissed((d) => (id == null ? [] : d.filter((t) => t.id !== id)));
+    setDismissed((d) => (id == null ? [] : d.filter((x) => x.id !== id)));
     Promise.resolve()
       .then(() => appuxApi.tipsRestore(id))
       .then((d) => { if (Array.isArray(d)) setDismissed(d); })
-      .catch((e) => notify({ title: "Could not bring the tip back", text: errorText(e), tone: "bad" }));
+      .catch((e) => notify({ title: t("Could not bring the tip back"), text: errorText(e), tone: "bad" }));
   }, [notify]);
 
   const register = useCallback((tip: TipEntry) => {
-    setCurrent((c) => [...c.filter((t) => t.id !== tip.id), tip]);
-    return () => setCurrent((c) => c.filter((t) => t.id !== tip.id));
+    setCurrent((c) => [...c.filter((x) => x.id !== tip.id), tip]);
+    return () => setCurrent((c) => c.filter((x) => x.id !== tip.id));
   }, []);
 
   const value = useMemo<TipsState>(
-    () => ({ dismissed, current, isDismissed: (id) => dismissed.some((t) => t.id === id), dismiss, restore, register }),
+    () => ({ dismissed, current, isDismissed: (id) => dismissed.some((x) => x.id === id), dismiss, restore, register }),
     [dismissed, current, dismiss, restore, register],
   );
   return <TipsContext.Provider value={value}>{children}</TipsContext.Provider>;

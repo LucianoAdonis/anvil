@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { errorText } from "../../lib/format";
@@ -73,30 +74,30 @@ export function EngineConsole({ text, issue }: { text: string | null; issue: str
 
   return (
     <div className="stack engine-tools">
-      {issue && <p role="alert">Could not read earlier output. {issue} Live messages can still appear.</p>}
-      {!shown ? <EmptyState icon="terminal" title="Waiting for output" compact>Lines appear here as the engine prints them.</EmptyState> : (
+      {issue && <p role="alert">{t("Could not read earlier output. {issue} Live messages can still appear.", { issue })}</p>}
+      {!shown ? <EmptyState icon="terminal" title={t("Waiting for output")} compact>{t("Lines appear here as the engine prints them.")}</EmptyState> : (
         <>
           <div className="engine-filters">
-            <TextInput type="search" label="Find in output" value={search} onChange={e => setSearch(e.target.value)} />
-            <Select label="Log level" value={level} onChange={e => setLevel(e.target.value)}>
-              <option value="">All output</option>
-              <option value="issues">Warnings and errors</option>
-              <option value="errors">Errors only</option>
+            <TextInput type="search" label={t("Find in output")} value={search} onChange={e => setSearch(e.target.value)} />
+            <Select label={t("Log level")} value={level} onChange={e => setLevel(e.target.value)}>
+              <option value="">{t("All output")}</option>
+              <option value="issues">{t("Warnings and errors")}</option>
+              <option value="errors">{t("Errors only")}</option>
             </Select>
           </div>
           <div className="row">
             <label className="row">
               <input type="checkbox" checked={context} onChange={e => setContext(e.target.checked)} />
-              Show surrounding lines
+              {t("Show surrounding lines")}
             </label>
             <Button size="sm" onClick={() => setFrozen(frozen === null ? text : null)}>
-              {frozen === null ? "Pause display" : "Resume display"}
+              {frozen === null ? t("Pause display") : t("Resume display")}
             </Button>
-            {frozen && frozen !== text && <span className="small">More output is available.</span>}
+            {frozen && frozen !== text && <span className="small">{t("More output is available.")}</span>}
           </div>
-          <p className="small subtle">Latest {CONSOLE_LINES} lines. Levels are inferred from keywords. Output may include private details.</p>
-          <span role="status" className="small">{count ? `${count} of ${lines.length} lines match` : "No matching lines."}</span>
-          {count > 0 && <pre className="console" tabIndex={0} ref={output} aria-label="Console output">{filtered.join("\n")}</pre>}
+          <p className="small subtle">{t("Latest {CONSOLE_LINES} lines. Levels are inferred from keywords. Output may include private details.", { CONSOLE_LINES })}</p>
+          <span role="status" className="small">{count ? t("{count} of {lines} lines match", { count, lines: lines.length }) : t("No matching lines.")}</span>
+          {count > 0 && <pre className="console" tabIndex={0} ref={output} aria-label={t("Console output")}>{filtered.join("\n")}</pre>}
         </>
       )}
     </div>

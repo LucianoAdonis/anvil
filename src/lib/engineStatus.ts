@@ -14,6 +14,7 @@
 //   `engines::runstate`). A run that crashed settles the start at once, with why, before any
 //   other server answering on the port can count as ready. A start that reused a server that
 //   already served the model is never "starting".
+import { t } from "./i18n";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { api, engineOpsApi, ENGINE_NAMES, type EngineKind, type EngineRun, type EngineStatus, type EnginesSnapshotView, type HardwareInfo, type PresenceView, type StartedEngine } from "./api";
 import { errorText } from "./format";
@@ -198,10 +199,10 @@ export function startOutcome(snap: Pick<EngineSnapshot, "presence" | "detected" 
     const run = runFor(snap.runs, s.key);
     if (run?.state === "crashed") {
       const last = run.last_lines.filter((l) => l.trim()).slice(-1)[0];
-      return { result: "crashed", message: `${name} stopped before it was ready: ${run.note ?? last ?? `exit code ${run.exit_code ?? "unknown"}`}` };
+      return { result: "crashed", message: t("{name} stopped before it was ready: {exit_code}", { name, exit_code: run.note ?? last ?? t("exit code {exit_code}", { exit_code: run.exit_code ?? "unknown" }) }) };
     }
     if (run?.state === "stopped") {
-      return run.note ? { result: "crashed", message: `${name} stopped before it was ready: ${run.note}` } : { result: "stopped" };
+      return run.note ? { result: "crashed", message: t("{name} stopped before it was ready: {note}", { name, note: run.note }) } : { result: "stopped" };
     }
     if (run?.state === "running") return { result: "ready" };
     if (!run) {
@@ -209,13 +210,13 @@ export function startOutcome(snap: Pick<EngineSnapshot, "presence" | "detected" 
       // from an answer asked for after the start; an older one may predate its record.)
       if (engineReady(snap, s)) return { result: "ready" };
       if (askedAt < s.since) return null;
-      return { result: "crashed", message: `${name} is not running: Anvil holds no run for it and nothing answers on :${portOf(s.baseUrl) ?? "its port"}. Its console on the Engines page says why.` };
+      return { result: "crashed", message: t("{name} is not running: Anvil holds no run for it and nothing answers on :{baseUrl}. Its console on the Engines page says why.", { name, baseUrl: portOf(s.baseUrl) ?? t("its port") }) };
     }
   } else if (engineReady(snap, s)) {
     return { result: "ready" };
   }
   if (now >= s.deadline) {
-    return { result: "timeout", message: `${name} was started but is not answering yet${s.wantModel ? " with a model loaded" : ""}. It may still be loading; its console shows what it is doing.` };
+    return { result: "timeout", message: t("{name} was started but is not answering yet{wantModel}. It may still be loading; its console shows what it is doing.", { name, wantModel: s.wantModel ? t(" with a model loaded") : "" }) };
   }
   return null;
 }
@@ -223,7 +224,7 @@ export function startOutcome(snap: Pick<EngineSnapshot, "presence" | "detected" 
 /** What the engine views show for a starting engine: "Starting", with the seconds so far. */
 export function startingLabel(s: StartingEngine, now = Date.now()): string {
   const secs = Math.max(0, Math.round((now - s.since) / 1000));
-  return s.wantModel ? `Starting, loading the model (${secs} s)` : `Starting (${secs} s)`;
+  return s.wantModel ? t("Starting, loading the model ({secs} s)", { secs }) : t("Starting ({secs} s)", { secs });
 }
 
 function settleStarts(now: number, askedAt = now) {
@@ -252,8 +253,8 @@ function resolveWaiters(id: string, r: StartSettled) {
 
 /** Whether an error means the command does not exist (an older backend, a mock without it). */
 function missingCommand(e: unknown): boolean {
-  const t = errorText(e).toLowerCase();
-  return /not (found|a function)|unknown command|is not a function|cannot read properties of undefined/.test(t);
+  const why = errorText(e).toLowerCase();
+  return /not (found|a function)|unknown command|is not a function|cannot read properties of undefined/.test(why);
 }
 
 async function loadSeparately(gen: number): Promise<Partial<EngineSnapshot> | null> {
@@ -401,7 +402,7 @@ export function trackStartDetailed(kind: EngineKind, opts: TrackOpts = {}): { id
   // other starts of the engine (another model loading into the router) are left alone.
   const same = (x: { kind: EngineKind; key?: string | null; model?: string | null }) => x.kind === kind && (x.key ?? null) === key && ("model" in x ? (x.model ?? null) === entry.model : true);
   const replaced = state.starting.filter(same);
-  set({ starting: [...state.starting.filter((x) => !same(x)), entry], timedOut: state.timedOut.filter((t) => !(t.kind === kind && (t.key ?? null) === key)) });
+  set({ starting: [...state.starting.filter((x) => !same(x)), entry], timedOut: state.timedOut.filter((x) => !(x.kind === kind && (x.key ?? null) === key)) });
   const done = new Promise<StartSettled>((resolve) => waiters.set(id, [resolve]));
   // Whoever waited for a replaced start follows the new one.
   for (const r of replaced) {
@@ -448,7 +449,7 @@ export function isStarting(kind: EngineKind): boolean {
 
 /** Dismiss one start's failure (by its id), or every failure of an engine kind. */
 export function dismissTimeout(idOrKind: string) {
-  set({ timedOut: state.timedOut.filter((t) => t.id !== idOrKind && t.kind !== idOrKind) });
+  set({ timedOut: state.timedOut.filter((x) => x.id !== idOrKind && x.kind !== idOrKind) });
 }
 
 // One clock for the ages the engine views show ("checked 3 s ago", "Starting (12 s)", uptime):
@@ -486,9 +487,9 @@ export function useClock(on = true): number {
 
 /** "Checked 3 s ago" for the shared state's last answer, or "Checking" before the first. Pure. */
 export function checkedAgo(updatedAt: number | null, now: number): string {
-  if (!updatedAt) return "Checking";
+  if (!updatedAt) return t("Checking");
   const s = Math.max(0, Math.round((now - updatedAt) / 1000));
-  return s < 60 ? `Checked ${s} s ago` : `Checked ${Math.floor(s / 60)} min ago`;
+  return s < 60 ? t("Checked {s} s ago", { s }) : t("Checked {s} min ago", { s: Math.floor(s / 60) });
 }
 
 /** Anvil's runs that hold a server now (running or starting), newest first, then the servers

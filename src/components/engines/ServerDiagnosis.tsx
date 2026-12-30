@@ -1,3 +1,4 @@
+import { msg, t } from "../../lib/i18n";
 import { useState } from "react";
 import { ENGINE_NAMES, type EngineKind, type EngineModel } from "../../lib/api";
 import type { EngineSnapshot } from "../../lib/engineStatus";
@@ -42,16 +43,16 @@ function locationOf(base: string) {
     const path = u.pathname.replace(/\/+$/, "").replace(/\/v1$/, "");
     return { id: u.origin + path, endpoint: base, local, label: local ? `:${u.port || (u.protocol === "https:" ? 443 : 80)}` : u.host };
   } catch {
-    return { id: base, endpoint: null, local: false, label: "unverified address" };
+    return { id: base, endpoint: null, local: false, label: t("unverified address") };
   }
 }
 
 function modelState(m: EngineModel): State {
-  if (m.embedding) return "Embedding";
-  if (!benchable(m)) return "Remote model";
-  if (m.status === "failed" || (m.exit_code != null && m.exit_code !== 0)) return "Failed";
-  if (m.status === "loading") return "Loading";
-  return m.loaded ? "Loaded" : "Available";
+  if (m.embedding) return msg("Embedding");
+  if (!benchable(m)) return msg("Remote model");
+  if (m.status === "failed" || (m.exit_code != null && m.exit_code !== 0)) return msg("Failed");
+  if (m.status === "loading") return msg("Loading");
+  return m.loaded ? msg("Loaded") : msg("Available");
 }
 
 /** Retain only the fields used for local comparison, never commands, logs or process data. */
@@ -61,7 +62,7 @@ function observe(snapshot: EngineSnapshot): Server[] {
     const loc = locationOf(d.base_url);
     const key = d.kind + "/" + loc.id;
     servers.set(key, {
-      key, kind: d.kind, label: `${ENGINE_NAMES[d.kind]} on ${loc.label}`, endpoint: loc.endpoint, local: loc.local,
+      key, kind: d.kind, label: t("{name} on {address}", { name: ENGINE_NAMES[d.kind], address: loc.label }), endpoint: loc.endpoint, local: loc.local,
       locked: false, running: d.running, version: d.version,
       models: d.models.map(m => ({ id: m.id, state: modelState(m), context: m.context_length || null, quant: m.quantization, exit: m.exit_code })),
     });
@@ -75,7 +76,7 @@ function observe(snapshot: EngineSnapshot): Server[] {
     // Presence can survive a failed refresh. A fresh model list rules out a locked endpoint.
     if (servers.get(key)?.models.length) continue;
     servers.set(key, {
-      key, kind: p.kind, label: `${ENGINE_NAMES[p.kind]} on ${loc.label}`, endpoint: loc.endpoint, local: loc.local,
+      key, kind: p.kind, label: t("{name} on {address}", { name: ENGINE_NAMES[p.kind], address: loc.label }), endpoint: loc.endpoint, local: loc.local,
       locked: true, running: true, version: p.version, models: [],
     });
   }
@@ -84,26 +85,26 @@ function observe(snapshot: EngineSnapshot): Server[] {
 
 function diagnosis(server: Server, context = 0) {
   const has = (state: State) => server.models.some(m => m.state === state);
-  if (!server.endpoint) return ["Unverified address", "Check this server's address in Settings."];
-  if (server.locked) return ["Key required", server.local
-    ? "Review the key for this exact server before trying again."
-    : "This address is outside the local loopback interface. Verify the server before sharing an API key."];
-  if (!server.running) return ["No response", "Start the server or check the configured port."];
-  if (!server.local) return ["Network server", "This address is outside the local loopback interface. Verify where prompts go."];
+  if (!server.endpoint) return [msg("Unverified address"), msg("Check this server's address in Settings.")];
+  if (server.locked) return [msg("Key required"), server.local
+    ? msg("Review the key for this exact server before trying again.")
+    : msg("This address is outside the local loopback interface. Verify the server before sharing an API key.")];
+  if (!server.running) return [msg("No response"), msg("Start the server or check the configured port.")];
+  if (!server.local) return [msg("Network server"), msg("This address is outside the local loopback interface. Verify where prompts go.")];
   if (server.models.some(m => m.state === "Loaded" && (!context || (m.context ?? 0) >= context))) {
-    return ["Local chat loaded", "The server reports a loaded chat model. No prompt was sent."];
+    return [msg("Local chat loaded"), msg("The server reports a loaded chat model. No prompt was sent.")];
   }
-  if (has("Loaded")) return ["No local model meets this context", "Check the reported context or load a model with enough space. Unknown limits do not qualify."];
-  if (has("Failed")) return ["Model load failed", "Inspect Engine status and the server console for the first error."];
-  if (has("Loading")) return ["Still loading", "Wait for the next status check."];
-  if (has("Available")) return ["No local chat loaded", "Use Models to load a chat model. Some engines load it on the first request."];
-  if (has("Remote model")) return ["No local chat listed", "Listed remote models may send prompts off this device."];
-  if (has("Embedding")) return ["Embedding models only", "Embeddings cannot answer chat prompts."];
-  return ["No models listed", "Check the engine's model library and server settings."];
+  if (has(msg("Loaded"))) return [msg("No local model meets this context"), msg("Check the reported context or load a model with enough space. Unknown limits do not qualify.")];
+  if (has(msg("Failed"))) return [msg("Model load failed"), msg("Inspect Engine status and the server console for the first error.")];
+  if (has(msg("Loading"))) return [msg("Still loading"), msg("Wait for the next status check.")];
+  if (has(msg("Available"))) return [msg("No local chat loaded"), msg("Use Models to load a chat model. Some engines load it on the first request.")];
+  if (has(msg("Remote model"))) return [msg("No local chat listed"), msg("Listed remote models may send prompts off this device.")];
+  if (has(msg("Embedding"))) return [msg("Embedding models only"), msg("Embeddings cannot answer chat prompts.")];
+  return [msg("No models listed"), msg("Check the engine's model library and server settings.")];
 }
 
 function describe(m: Model) {
-  return [m.state, m.context ? `${m.context} tokens` : "unknown context", m.quant].filter(Boolean).join(", ");
+  return [m.state, m.context ? t("{context} tokens", { context: m.context }) : t("unknown context"), m.quant].filter(Boolean).join(", ");
 }
 
 function changes(before: Server[], current: Server[]) {
@@ -112,39 +113,39 @@ function changes(before: Server[], current: Server[]) {
   for (const s of current) {
     const b = old.get(s.key);
     old.delete(s.key);
-    if (!b) { groups.push({ server: s, notes: ["Newly detected."] }); continue; }
+    if (!b) { groups.push({ server: s, notes: [t("Newly detected.")] }); continue; }
     const notes: string[] = [];
-    if (b.version !== s.version) notes.push(`Version changed from ${b.version || "unknown"} to ${s.version || "unknown"}.`);
-    if (diagnosis(b)[0] !== diagnosis(s)[0]) notes.push(`${diagnosis(b)[0]} → ${diagnosis(s)[0]}`);
+    if (b.version !== s.version) notes.push(t("Version changed from {version} to {version2}.", { version: b.version || t("unknown"), version2: s.version || t("unknown") }));
+    if (diagnosis(b)[0] !== diagnosis(s)[0]) notes.push(`${t(diagnosis(b)[0])} → ${t(diagnosis(s)[0])}`);
     if (!b.locked && !s.locked && b.running && s.running) {
       const models = new Map(b.models.map(m => [m.id, m]));
       for (const m of s.models) {
         const was = models.get(m.id);
-        if (!was) notes.push(`New model · ${modelLabel(m.id)} · ${describe(m)}`);
+        if (!was) notes.push(t("New model · {id} · {m}", { id: modelLabel(m.id), m: describe(m) }));
         else if (describe(was) !== describe(m)) notes.push(`${modelLabel(m.id)} · ${describe(was)} → ${describe(m)}`);
         models.delete(m.id);
       }
-      for (const m of models.values()) notes.push(`No longer listed · ${modelLabel(m.id)}`);
+      for (const m of models.values()) notes.push(t("No longer listed · {id}", { id: modelLabel(m.id) }));
     }
     if (notes.length) groups.push({ server: s, notes });
   }
-  for (const server of old.values()) groups.push({ server, notes: ["No longer detected."] });
+  for (const server of old.values()) groups.push({ server, notes: [t("No longer detected.")] });
   return groups;
 }
 
 /** Allow only static names/statuses and counts. No server-supplied text belongs in the report. */
 function reportFor(servers: Server[], snapshot: EngineSnapshot) {
   return [
-    "Anvil server status",
-    `Servers detected: ${servers.length}`,
+    t("Anvil server status"),
+    t("Servers detected: {servers}", { servers: servers.length }),
     ...servers.map(s => {
       const states = new Map<State, number>();
       for (const m of s.models) states.set(m.state, (states.get(m.state) ?? 0) + 1);
       const counts = [...states].map(([state, count]) => `${state} ${count}`);
-      const name = Object.prototype.hasOwnProperty.call(ENGINE_NAMES, s.kind) ? ENGINE_NAMES[s.kind] : "Unknown engine";
+      const name = Object.prototype.hasOwnProperty.call(ENGINE_NAMES, s.kind) ? ENGINE_NAMES[s.kind] : t("Unknown engine");
       return [name, diagnosis(s)[0], ...counts].join(" · ");
     }),
-    snapshot.runs ? `Crashed runs: ${snapshot.runs.filter(r => r.state === "crashed").length}` : "Run history unavailable",
+    snapshot.runs ? t("Crashed runs: {state}", { state: snapshot.runs.filter(r => r.state === "crashed").length }) : t("Run history unavailable"),
   ].join("\n");
 }
 
@@ -154,21 +155,21 @@ function ServerCard({ server, minimum, onKey }: { server: Server; minimum: numbe
     <section className="engine-check" aria-label={server.label}>
       <div className="row">
         <strong>{server.label}</strong>
-        <Badge tone={status === "Local chat loaded" ? "ok" : "warn"}>{status}</Badge>
+        <Badge tone={status === "Local chat loaded" ? "ok" : "warn"}>{t(status)}</Badge>
         {server.version && <span className="small muted">{server.version}</span>}
       </div>
-      <p className="small subtle">{help}</p>
-      {server.locked && server.endpoint && <Button size="sm" onClick={() => onKey(server)}>Review API key</Button>}
+      <p className="small subtle">{t(help)}</p>
+      {server.locked && server.endpoint && <Button size="sm" onClick={() => onKey(server)}>{t("Review API key")}</Button>}
       {server.models.length > 0 && (
         <TableWrap maxHeight={245}>
-          <table aria-label={`Models on ${server.label}`}>
-            <thead><tr><th>Model</th><th>Status</th><th>Context</th><th>Quantization</th></tr></thead>
+          <table aria-label={t("Models on {label}", { label: server.label })}>
+            <thead><tr><th>{t("Model")}</th><th>{t("Status")}</th><th>{t("Context")}</th><th>{t("Quantization")}</th></tr></thead>
             <tbody>{server.models.map((m, i) => (
               <tr key={i}>
                 <td>{modelLabel(m.id)}</td>
-                <td>{m.state}{m.state === "Failed" && m.exit != null ? ` (exit ${m.exit})` : ""}</td>
-                <td>{m.context ?? "Unknown"}</td>
-                <td>{m.quant ?? "Unknown"}</td>
+                <td>{t(m.state)}{m.state === "Failed" && m.exit != null ? t(" (exit {exit})", { exit: m.exit }) : ""}</td>
+                <td>{m.context ?? t("Unknown")}</td>
+                <td>{m.quant ?? t("Unknown")}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -195,29 +196,29 @@ export function ServerDiagnosis({ snapshot, baseline, onCapture, onKey, onClose 
   const delta = tab === "changes" && baseline ? changes(baseline.servers, servers) : [];
   const report = reportFor(servers, snapshot);
   return (
-    <Modal title="Diagnose servers" width={880} onClose={onClose} className="engine-tools">
+    <Modal title={t("Diagnose servers")} width={880} onClose={onClose} className="engine-tools">
       <div className="stack">
         <div className="row">
-          <Button size="sm" aria-pressed={tab === "servers"} onClick={() => setTab("servers")}>Servers</Button>
-          {baseline && <Button size="sm" disabled={stale} aria-pressed={tab === "changes"} onClick={() => setTab("changes")}>Changes</Button>}
-          <Button size="sm" disabled={stale} aria-pressed={tab === "report"} onClick={() => setTab("report")}>Support report</Button>
+          <Button size="sm" aria-pressed={tab === "servers"} onClick={() => setTab("servers")}>{t("Servers")}</Button>
+          {baseline && <Button size="sm" disabled={stale} aria-pressed={tab === "changes"} onClick={() => setTab("changes")}>{t("Changes")}</Button>}
+          <Button size="sm" disabled={stale} aria-pressed={tab === "report"} onClick={() => setTab("report")}>{t("Support report")}</Button>
           <Button size="sm" disabled={stale || snapshot.refreshing} onClick={() => {
             onCapture({ at: Date.now(), servers });
             setTab("changes");
-          }}>{baseline ? "Replace baseline" : "Capture baseline"}</Button>
-          {baseline && <Button size="sm" variant="ghost" onClick={() => { onCapture(null); setTab("servers"); }}>Clear baseline</Button>}
+          }}>{baseline ? t("Replace baseline") : t("Capture baseline")}</Button>
+          {baseline && <Button size="sm" variant="ghost" onClick={() => { onCapture(null); setTab("servers"); }}>{t("Clear baseline")}</Button>}
         </div>
-        {stale ? <Notice tone="warn">{snapshot.error ? "Detection failed. Refresh Engines before checking again." : "Detecting servers…"}</Notice>
+        {stale ? <Notice tone="warn">{snapshot.error ? t("Detection failed. Refresh Engines before checking again.") : t("Detecting servers…")}</Notice>
         : tab === "report" ? (
           <div className="engine-plan stack">
-            <p>All detected servers, regardless of filters. Only standard engine names, issue labels and counts are included. Review before copying.</p>
-            <label>Report preview<textarea readOnly spellCheck={false} rows={8} value={report} /></label>
-            <CopyReviewed text={report} key={report} label="Copy report" />
+            <p>{t("All detected servers, regardless of filters. Only standard engine names, issue labels and counts are included. Review before copying.")}</p>
+            <label>{t("Report preview")}<textarea readOnly spellCheck={false} rows={8} value={report} /></label>
+            <CopyReviewed text={report} key={report} label={t("Copy report")} />
           </div>
         ) : tab === "changes" && baseline ? (
           <>
-            <p className="small subtle">Compared with {new Date(baseline.at).toLocaleTimeString()}. Leave this dialog to make changes. The baseline stays in memory until you leave Engines.</p>
-            {delta.length === 0 && <p role="status">No changes since capture.</p>}
+            <p className="small subtle">{t("Compared with {toLocaleTimeString}. Leave this dialog to make changes. The baseline stays in memory until you leave Engines.", { toLocaleTimeString: new Date(baseline.at).toLocaleTimeString() })}</p>
+            {delta.length === 0 && <p role="status">{t("No changes since capture.")}</p>}
             {delta.map(({ server, notes }) => (
               <section key={server.key} className="engine-check">
                 <strong>{server.label}</strong>
@@ -228,14 +229,14 @@ export function ServerDiagnosis({ snapshot, baseline, onCapture, onKey, onClose 
         ) : (
           <>
             <div className="engine-filters">
-              <Select label="Show servers" value={filter} onChange={e => setFilter(e.target.value)}>
-                <option value="">All servers</option>
-                <option value="ready">Local chat loaded</option>
-                <option value="attention">Needs review</option>
+              <Select label={t("Show servers")} value={filter} onChange={e => setFilter(e.target.value)}>
+                <option value="">{t("All servers")}</option>
+                <option value="ready">{t("Local chat loaded")}</option>
+                <option value="attention">{t("Needs review")}</option>
               </Select>
-              <TextInput label="Minimum loaded context" type="number" min={0} step={1} placeholder="Any size" value={context} onChange={e => setContext(e.target.value)} />
+              <TextInput label={t("Minimum loaded context")} type="number" min={0} step={1} placeholder={t("Any size")} value={context} onChange={e => setContext(e.target.value)} />
             </div>
-            {!matched.length && <p>{servers.length ? "No servers match." : "No servers detected. Launch an installed engine or check the server settings."}</p>}
+            {!matched.length && <p>{servers.length ? t("No servers match.") : t("No servers detected. Launch an installed engine or check the server settings.")}</p>}
             {matched.map(s => <ServerCard server={s} key={s.key} minimum={minimum} onKey={() => { if (s.endpoint) onKey(s.kind, s.endpoint); }} />)}
           </>
         )}

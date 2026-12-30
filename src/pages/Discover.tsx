@@ -1,5 +1,7 @@
 // Discover: the Model Hub. Popular local models with GGUF downloads, a fit badge per quant, and
 // each model's Artificial Analysis Intelligence Index score, with frontier models on the same scale.
+import { msg, t } from "../lib/i18n";
+import { FromData, fromData } from "../lib/fromData";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import type { Disk, FrontierModel, HubEntry, HubFilter, HubSort, HubRequirements, HubView } from "../lib/api";
@@ -21,11 +23,11 @@ import { diskFor, downloadWarning, FIT_BADGE, hubMemoryBytes, type Budget, type 
 const STRENGTHS = ["coding", "reasoning", "chat", "vision", "tools"];
 
 const SORTS: { id: HubSort; label: string }[] = [
-  { id: "fit", label: "Best fit" },
-  { id: "intelligence", label: "Intelligence" },
-  { id: "size", label: "Size" },
-  { id: "popularity", label: "Popularity" },
-  { id: "newest", label: "Newest" },
+  { id: "fit", label: msg("Best fit") },
+  { id: "intelligence", label: msg("Intelligence") },
+  { id: "size", label: msg("Size") },
+  { id: "popularity", label: msg("Popularity") },
+  { id: "newest", label: msg("Newest") },
 ];
 
 function score(f: FrontierModel | HubEntry["model"] | undefined, view: HubView | null): number | null {
@@ -33,9 +35,9 @@ function score(f: FrontierModel | HubEntry["model"] | undefined, view: HubView |
 }
 
 function paramsText(m: HubEntry["model"]): string {
-  if (m.params_b == null) return "size unknown";
+  if (m.params_b == null) return t("size unknown");
   const total = Number(m.params_b.toFixed(1));
-  return m.active_params_b != null ? `${total}B total, ${m.active_params_b}B active (MoE)` : `${total}B dense`;
+  return m.active_params_b != null ? t("{total}B total, {active_params_b}B active (MoE)", { total, active_params_b: m.active_params_b }) : t("{total}B dense", { total });
 }
 
 function contextText(n: number): string {
@@ -48,7 +50,7 @@ function ScoreBar({ label, value, scale, reference }: { label: string; value: nu
   return (
     <div className={`score-row${reference ? " reference" : ""}`}>
       <span className="score-label">{label}</span>
-      {value == null ? <span className="score-bar" aria-hidden="true" /> : <div className="score-bar" role="meter" aria-label={`${label} index score`} aria-valuemin={0} aria-valuemax={scale} aria-valuenow={value}>
+      {value == null ? <span className="score-bar" aria-hidden="true" /> : <div className="score-bar" role="meter" aria-label={t("{label} index score", { label })} aria-valuemin={0} aria-valuemax={scale} aria-valuenow={value}>
         <span style={{ width: `${width}%` }} />
       </div>}
       <span className="score-value num">{value == null ? "n/a" : value.toFixed(1)}</span>
@@ -127,7 +129,7 @@ export default function Discover() {
     setConfirm(null);
     api.hubModels(JSON.parse(request.filterKey) as HubFilter)
       .then((data) => { if (live) setAnswer({ request, data }); })
-      .catch((e) => { if (live) setAnswer({ request, failure: errorText(e) || "The model list could not be read." }); });
+      .catch((e) => { if (live) setAnswer({ request, failure: errorText(e) || t("The model list could not be read.") }); });
     return () => { live = false; };
   }, [request]);
 
@@ -137,10 +139,10 @@ export default function Discover() {
     setNotice(null);
     try {
       const info = await api.hubRefresh();
-      setNotice(`Model list ${info.version} (${info.models} models, updated ${info.updated}).`);
+      setNotice(t("Model list {version} ({models} models, updated {updated}).", { version: info.version, models: info.models, updated: info.updated }));
       setRevision((v) => v + 1);
     } catch (e) {
-      setError(`Could not refresh the model list: ${errorText(e)}`);
+      setError(t("Could not refresh the model list: {why}", { why: errorText(e) }));
     } finally {
       setRefreshing(false);
     }
@@ -179,48 +181,48 @@ export default function Discover() {
     .filter((v): v is number => v != null);
   const scale = Math.max(10, Math.ceil(Math.max(0, ...indexScores) / 10) * 10);
   const indexHref = view ? sourceHref(view.index.url, "evaluations") : null;
-  const indexLabel = view ? `${view.index.name}, as of ${view.updated}` : "";
+  const indexLabel = view ? t("{name}, as of {updated}", { name: view.index.name, updated: view.updated }) : "";
   const topLocal = (view?.entries ?? []).filter((e) => score(e.model, view) != null)
     .sort((a, b) => (score(b.model, view) ?? 0) - (score(a.model, view) ?? 0)).slice(0, 3);
 
   return (
     <div className="page">
       <PageHeader
-        title="Discover"
+        title={t("Discover")}
         description={section === "general"
-          ? "Choose a download by size and estimated memory fit."
+          ? t("Choose a download by size and estimated memory fit.")
           : section === "mlx"
-            ? "MLX builds of the same models for Apple Silicon, served by MLX-LM from your models folder."
-            : "Open models that do one job well: images, documents and OCR, speech, embeddings, vision and code completion."}
+            ? t("MLX builds of the same models for Apple Silicon, served by MLX-LM from your models folder.")
+            : t("Open models that do one job well: images, documents and OCR, speech, embeddings, vision and code completion.")}
         actions={section === "general" ? <>
-          <Button variant="ghost" disabled={!current || refreshing} onClick={rescan}>Rescan local files</Button>
-          <Button icon="refresh" loading={refreshing} onClick={refresh}>{refreshing ? "Refreshing..." : "Refresh list"}</Button>
+          <Button variant="ghost" disabled={!current || refreshing} onClick={rescan}>{t("Rescan local files")}</Button>
+          <Button icon="refresh" loading={refreshing} onClick={refresh}>{refreshing ? t("Refreshing...") : t("Refresh list")}</Button>
         </> : undefined}
       />
 
       <div className="discover-switch">
         <SegmentedControl<DiscoverSection>
-          label="Model list"
+          label={t("Model list")}
           value={section}
           onChange={setSection}
           options={[
-            { id: "general", label: "General", icon: "models" },
-            { id: "specialized", label: "Specialized", icon: "sparkles" },
+            { id: "general", label: t("General"), icon: "models" },
+            { id: "specialized", label: t("Specialized"), icon: "sparkles" },
             ...(mac ? [{ id: "mlx" as const, label: "MLX (Mac)", icon: "engine" as const }] : []),
           ]}
         />
-        {section === "general" && <Button variant="ghost" icon="gauge" onClick={() => goTo("builds")}>What runs on my PC</Button>}
+        {section === "general" && <Button variant="ghost" icon="gauge" onClick={() => goTo("builds")}>{t("What runs on my PC")}</Button>}
       </div>
 
       {section === "specialized" ? <SpecializedModels /> : section === "mlx" ? <MlxModels mlxInstalled={mlxInstalled} /> : (<>
 
-      <section className="filter-bar hub-filters" aria-label="Filters">
+      <section className="filter-bar hub-filters" aria-label={t("Filters")}>
         <div className="search">
           <Icon name="search" size={16} />
           <input
             type="search"
-            placeholder="Search models"
-            aria-label="Search models"
+            placeholder={t("Search models")}
+            aria-label={t("Search models")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -228,82 +230,81 @@ export default function Discover() {
         <div className="row" style={{ gap: 4 }}>
           <label className="check">
             <input type="checkbox" checked={fitsOnly} onChange={(e) => setFitsOnly(e.target.checked)} />
-            Fits my PC
+            {t("Fits my PC")}
           </label>
           <HelpTip term="fit" />
         </div>
         <label className="inline">
-          Strength
-          <select aria-label="Strength" value={strength} onChange={(e) => setStrength(e.target.value)}>
-            <option value="">Any</option>
+          {t("Strength")}
+          <select aria-label={t("Strength")} value={strength} onChange={(e) => setStrength(e.target.value)}>
+            <option value="">{t("Any")}</option>
             {STRENGTHS.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
           </select>
         </label>
         <label className="inline">
-          License
-          <select aria-label="License" value={license} onChange={(e) => setLicense(e.target.value)}>
-            <option value="">Any</option>
-            <option value="permissive">Permissive (Apache 2.0, MIT)</option>
+          {t("License")}
+          <select aria-label={t("License")} value={license} onChange={(e) => setLicense(e.target.value)}>
+            <option value="">{t("Any")}</option>
+            <option value="permissive">{t("Permissive (Apache 2.0, MIT)")}</option>
             {answer?.data?.screen?.licenses.map(id => <option key={id} value={id}>{id.replace(/^LicenseRef-/, "")}</option>)}
           </select>
         </label>
         <label className="inline">
-          Sort
-          <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as HubSort)}>
-            {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          {t("Sort")}
+          <select aria-label={t("Sort")} value={sort} onChange={(e) => setSort(e.target.value as HubSort)}>
+            {SORTS.map((s) => <option key={s.id} value={s.id}>{t(s.label)}</option>)}
           </select>
         </label>
       </section>
 
       <Requirements rules={requirements} update={setRequirements} view={answer?.data ?? null}
         pending={!view} allSizes={() => setFitsOnly(false)} />
-      {current?.failure && <Notice tone="error">{current.failure} <Button size="sm" onClick={() => setRevision(v => v + 1)}>Retry catalog</Button></Notice>}
+      {current?.failure && <Notice tone="error">{current.failure} <Button size="sm" onClick={() => setRevision(v => v + 1)}>{t("Retry catalog")}</Button></Notice>}
       {error && <Notice tone="error">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
 
       {!!picks.length && <Shortlist picks={picks} remove={remove} clear={() => setPicks([])} view={view} />}
       {view && (
-        <section className="hub-guide" aria-label="Memory and comparisons">
+        <section className="hub-guide" aria-label={t("Memory and comparisons")}>
           <p>
-            <strong>{view.entries.length} {view.entries.length === 1 ? "model" : "models"}</strong>
+            <strong>{view.entries.length === 1 ? t("1 model") : t("{entries} models", { entries: view.entries.length })}</strong>
             {" · "}{view.unified
-              ? `${bytes(view.vram_bytes + view.ram_bytes)} unified memory (${bytes(view.vram_bytes)} GPU share)`
-              : `${bytes(view.vram_bytes)} GPU memory · ${bytes(view.ram_bytes)} RAM`}
-            {" · "}{bytes(view.ram_available_bytes)} RAM available at last check
+              ? t("{ram_bytes} unified memory ({vram_bytes} GPU share)", { ram_bytes: bytes(view.vram_bytes + view.ram_bytes), vram_bytes: bytes(view.vram_bytes) })
+              : t("{vram_bytes} GPU memory · {ram_bytes} RAM", { vram_bytes: bytes(view.vram_bytes), ram_bytes: bytes(view.ram_bytes) })}
+            {" "}{t("· {ram_available_bytes} RAM available at last check", { ram_available_bytes: bytes(view.ram_available_bytes) })}
           </p>
           <p className="muted">
-            {fitsOnly && "At least one variant may fit, including with CPU offload. "}
-            Estimates use file size. Longer chats, vision and other apps need extra memory.
+            {fitsOnly && t("At least one variant may fit, including with CPU offload. ")}
+            {t("Estimates use file size. Longer chats, vision and other apps need extra memory.")}
           </p>
           <details className="hub-options">
-            <summary>How fit is estimated</summary>
-            <p>Each variant is a different download of the same model. Smaller variants usually need less memory but can lose accuracy. The estimate excludes optional vision files.</p>
-            <p>A likely GPU fit allows 20% extra space. A tight fit leaves less room for chat history.</p>
-            <p>Beyond the GPU budget, Anvil counts up to 70% of {bytes(view.ram_bytes)} {view.unified ? "remaining shared memory" : "system RAM"}. The CPU may run some or all of the model more slowly. Larger files are likely too large.</p>
-            <p>Best fit ranks models by their best variant, then by popularity. Available RAM is a snapshot. Actual use depends on the engine and settings.</p>
+            <summary>{t("How fit is estimated")}</summary>
+            <p>{t("Each variant is a different download of the same model. Smaller variants usually need less memory but can lose accuracy. The estimate excludes optional vision files.")}</p>
+            <p>{t("A likely GPU fit allows 20% extra space. A tight fit leaves less room for chat history.")}</p>
+            <p>{t("Beyond the GPU budget, Anvil counts up to 70% of {ram_bytes}", { ram_bytes: bytes(view.ram_bytes) })} {view.unified ? t("remaining shared memory") : t("system RAM")}{t(". The CPU may run some or all of the model more slowly. Larger files are likely too large.")}</p>
+            <p>{t("Best fit ranks models by their best variant, then by popularity. Available RAM is a snapshot. Actual use depends on the engine and settings.")}</p>
           </details>
           <details className="hub-options">
-            <summary>Compare intelligence scores</summary>
+            <summary>{t("Compare intelligence scores")}</summary>
             <Card as="section" aria-labelledby="hub-compare">
               <div className="card-head">
                 <span className="stat-icon"><Icon name="benchmarks" size={15} /></span>
-                <h2 id="hub-compare">Local vs frontier</h2>
-                <span className="small subtle" style={{ marginLeft: "auto" }}>Index score, higher is better · scale 0 to {scale}</span>
+                <h2 id="hub-compare">{t("Local vs frontier")}</h2>
+                <span className="small subtle" style={{ marginLeft: "auto" }}>{t("Index score, higher is better · scale 0 to {scale}", { scale })}</span>
               </div>
               <label className="inline">
-                Compare with
-                <select aria-label="Compare with" value={reference || view?.reference || ""} onChange={(e) => setReference(e.target.value)}>
+                {t("Compare with")}
+                <select aria-label={t("Compare with")} value={reference || view?.reference || ""} onChange={(e) => setReference(e.target.value)}>
                   {(view?.frontier ?? []).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
                 </select>
               </label>
               <p className="small muted">
-                {indexHref ? <a href={indexHref} target="_blank" rel="noreferrer">{indexLabel}</a> : indexLabel} ({view.index.version}). Striped bars are frontier models.
-                {" "}Only entries with a cited score on this index version and a consistent date get a bar. Scores describe the tested model variant and reasoning settings. A local quant can perform differently.
+                {indexHref ? <a href={indexHref} target="_blank" rel="noreferrer">{indexLabel}</a> : indexLabel}{" "}{t("({version}). Striped bars are frontier models. Only entries with a cited score on this index version and a consistent date get a bar. Scores describe the tested model variant and reasoning settings. A local quant can perform differently.", { version: view.index.version })}
               </p>
-              {view.index.note && <p className="small muted">{view.index.note}</p>}
+              {view.index.note && <p className="small muted"><FromData text={view.index.note} /></p>}
               {ref && <p className="small muted">{ref.name} · {refScore != null && ref.scores.aa_intelligence
                 ? <a href={ref.scores.aa_intelligence.source_url} target="_blank" rel="noreferrer">{ref.scores.aa_intelligence.variant} · {ref.scores.aa_intelligence.as_of}</a>
-                : "No compatible score for this reference"}</p>}
+                : t("No compatible score for this reference")}</p>}
               <figure className="score-chart">
                 {view.frontier.map((f) => (
                   <ScoreBar key={f.id} label={f.name} value={score(f, view)} scale={scale} reference />
@@ -318,14 +319,14 @@ export default function Discover() {
       )}
 
       {view && view.entries.length === 0 && (
-        <EmptyState icon="search" title="No models match these filters">
-          {fitsOnly ? <Button onClick={() => setFitsOnly(false)}>Show all sizes</Button> : "Try a different search or clear a filter."}
+        <EmptyState icon="search" title={t("No models match these filters")}>
+          {fitsOnly ? <Button onClick={() => setFitsOnly(false)}>{t("Show all sizes")}</Button> : t("Try a different search or clear a filter.")}
         </EmptyState>
       )}
 
       {view && view.entries.length > 0 && (
         <>
-        <h2 className="sr-only">Models</h2>
+        <h2 className="sr-only">{t("Models")}</h2>
         <div className="grid-cards hub-cards">
           {view.entries.map((entry) => {
             const m = entry.model;
@@ -339,13 +340,13 @@ export default function Discover() {
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <h3 id={`hub-${m.id}`}>{m.name}</h3>
                       <p className="small muted">
-                        {m.family} · {m.publisher} · {paramsText(m)} · {contextText(m.context)} context
+                        {t("{family} · {publisher} · {m} · {context} context", { family: m.family, publisher: m.publisher, m: paramsText(m), context: contextText(m.context) })}
                       </p>
                     </div>
                   </header>
                   <div className="chips">
-                    <Badge title="License">{m.license.replace(/^LicenseRef-/, "")}</Badge>
-                    {m.strengths.map((st) => <Badge key={st} tone="accent">{st}</Badge>)}
+                    <Badge title={t("License")}>{m.license.replace(/^LicenseRef-/, "")}</Badge>
+                    {m.strengths.map((st) => <Badge key={st} tone="accent">{fromData(st)}</Badge>)}
                   </div>
 
                   {m.gguf.mmproj && (
@@ -362,12 +363,12 @@ export default function Discover() {
                           })
                         }
                       />
-                      Include vision (+{bytes(m.gguf.mmproj.bytes)})
+                      {t("Include vision (+{mmproj})", { mmproj: bytes(m.gguf.mmproj.bytes) })}
                     </label>
                   )}
                 </div>
 
-                <ul className="quants" aria-label={`${m.name} downloads`}>
+                <ul className="quants" aria-label={t("{name} downloads", { name: m.name })}>
                   {entry.quants.map((q) => {
                     const vision = !noVision.has(m.id);
                     const phase = queue.phase(entry, q, vision);
@@ -380,27 +381,27 @@ export default function Discover() {
                     return (
                       <li className="quant-row" key={q.label}>
                         <Chip accent>{q.label}</Chip>
-                        <span className="num">{bytes(q.bytes)}{shards > 1 ? ` in ${shards} files` : ""}</span>
-                        {memory < q.bytes && <span className="small muted">{bytes(memory)} excluding disk-only lookup tables</span>}
-                        <Badge tone={qf.tone}>{qf.text}</Badge>
+                        <span className="num">{bytes(q.bytes)}{shards > 1 ? t(" in {shards} files", { shards }) : ""}</span>
+                        {memory < q.bytes && <span className="small muted">{t("{memory} excluding disk-only lookup tables", { memory: bytes(memory) })}</span>}
+                        <Badge tone={qf.tone}>{t(qf.text)}</Badge>
                         <span className="spacer" />
                         <Button size="sm" variant="ghost" aria-pressed={!!pinned}
-                          aria-label={`Shortlist ${m.name} ${q.label}`} disabled={!pinned && picks.length >= LIMIT}
+                          aria-label={t("Shortlist {name} {label}", { name: m.name, label: q.label })} disabled={!pinned && picks.length >= LIMIT}
                           onClick={() => pinned ? remove(pinned) : setPicks(rows => [...rows, choice(view, entry, q, !noVision.has(m.id))])}>
-                          {pinned ? "Selected" : "Shortlist"}
+                          {pinned ? t("Selected") : t("Shortlist")}
                         </Button>
                         {plan.blocked ? (
                           <>
-                            {plan.projectorOnly && <Badge tone="warn">Weights only · review vision</Badge>}
-                            {q.inventory?.outside_destination && <span className="small muted">Parts outside the download folder</span>}
-                            {vision && q.inventory?.projector === "conflict" && <span className="small muted">Conflicting vision file</span>}
-                            <Button size="sm" onClick={() => goTo("models")}>Review matching files</Button>
+                            {plan.projectorOnly && <Badge tone="warn">{t("Weights only · review vision")}</Badge>}
+                            {q.inventory?.outside_destination && <span className="small muted">{t("Parts outside the download folder")}</span>}
+                            {vision && q.inventory?.projector === "conflict" && <span className="small muted">{t("Conflicting vision file")}</span>}
+                            <Button size="sm" onClick={() => goTo("models")}>{t("Review matching files")}</Button>
                           </>
                         ) : phase === "adding" || phase === "downloading" || phase === "paused" ? (
-                          <Badge tone="accent" dot>{phase === "paused" ? "Paused" : phase === "adding" ? "Adding to queue" : "Downloading"}</Badge>
+                          <Badge tone="accent" dot>{phase === "paused" ? t("Paused") : phase === "adding" ? t("Adding to queue") : t("Downloading")}</Badge>
                         ) : q.downloaded && !plan.projectorOnly ? (
                           <>
-                            <Badge tone="ok">Downloaded</Badge>
+                            <Badge tone="ok">{t("Downloaded")}</Badge>
                             {(() => {
                               const first = m.gguf.quants.find((x) => x.label === q.label)?.files[0]?.path;
                               const file = first ? first.split("/").pop() ?? null : null;
@@ -409,16 +410,16 @@ export default function Discover() {
                           </>
                         ) : phase === "done" || phase === "review" ? (
                           <>
-                            <Badge tone={phase === "done" ? "ok" : "warn"}>{phase === "done" ? "Downloaded" : "Check files"}</Badge>
-                            <Button size="sm" disabled={refreshing} onClick={rescan}>Rescan to verify</Button>
+                            <Badge tone={phase === "done" ? "ok" : "warn"}>{phase === "done" ? t("Downloaded") : t("Check files")}</Badge>
+                            <Button size="sm" disabled={refreshing} onClick={rescan}>{t("Rescan to verify")}</Button>
                           </>
                         ) : (
                           <>
-                            {q.inventory?.state === "partial" && <Badge tone="warn">Missing parts</Badge>}
-                            {plan.projectorOnly && <Badge tone="warn">Weights only</Badge>}
-                            {remaining > 0 && remaining !== q.bytes && <span className="small muted">{bytes(remaining)} to download</span>}
-                            <Button size="sm" icon="download" disabled={refreshing} aria-label={`${plan.projectorOnly ? "Add vision to" : "Download"} ${m.name} ${q.label}`} onClick={() => askDownload(entry, q.label)}>
-                              {plan.projectorOnly ? "Add vision" : phase === "failed" ? "Retry" : "Download"}
+                            {q.inventory?.state === "partial" && <Badge tone="warn">{t("Missing parts")}</Badge>}
+                            {plan.projectorOnly && <Badge tone="warn">{t("Weights only")}</Badge>}
+                            {remaining > 0 && remaining !== q.bytes && <span className="small muted">{t("{remaining} to download", { remaining: bytes(remaining) })}</span>}
+                            <Button size="sm" icon="download" disabled={refreshing} aria-label={plan.projectorOnly ? t("Add vision to {name}", { name: `${m.name} ${q.label}` }) : t("Download {name}", { name: `${m.name} ${q.label}` })} onClick={() => askDownload(entry, q.label)}>
+                              {plan.projectorOnly ? t("Add vision") : phase === "failed" ? t("Retry") : t("Download")}
                             </Button>
                           </>
                         )}
@@ -428,7 +429,7 @@ export default function Discover() {
                 </ul>
                 <FormatReview entry={entry} vision={!noVision.has(m.id)} mac={mac} />
                 <details className="hub-options hub-more">
-                  <summary>Scores and settings for {m.name}</summary>
+                  <summary>{t("Scores and settings for {name}", { name: m.name })}</summary>
                   <div className="hub-score">
                     {s ? (
                       <>
@@ -438,28 +439,28 @@ export default function Discover() {
                           <a href={s.source_url} target="_blank" rel="noreferrer">
                             {view.index.name} {s.index_version}
                           </a>
-                          : <span className="num">{s.value.toFixed(1)}</span>, as of {s.as_of}. Scored as {s.variant}.
+                          : <span className="num">{s.value.toFixed(1)}</span>{t(", as of {as_of}. Scored as {variant}.", { as_of: s.as_of, variant: s.variant })}
                         </p>
-                        <p className="small muted">This score covers the cited model variant. It does not establish quality for the GGUF files or local settings shown here.</p>
+                        <p className="small muted">{t("This score covers the cited model variant. It does not establish quality for the GGUF files or local settings shown here.")}</p>
                       </>
                     ) : raw ? (
-                      <p className="small muted">Score excluded from comparisons · {scoreIssue(raw, view)}.</p>
+                      <p className="small muted">{t("Score excluded from comparisons · {view}.", { view: scoreIssue(raw, view) ?? "" })}</p>
                     ) : (
-                      <p className="small muted">Not scored on {view.index.name} {view.index.version}.</p>
+                      <p className="small muted">{t("Not scored on {name} {version}.", { name: view.index.name, version: view.index.version })}</p>
                     )}
                   </div>
 
-                  {m.notes && <p className="small hub-notes">{m.notes}</p>}
+                  {m.notes && <p className="small hub-notes"><FromData text={m.notes} /></p>}
 
                   <div className="hub-foot">
                     <p className="mono small muted">
-                      {m.ollama && <>ollama: {m.ollama} </>}
-                      {m.lmstudio && <>lm studio: {m.lmstudio} </>}
-                      {m.mlx && m.mlx.length > 0 && <>mlx: {m.mlx.map((b) => b.label).join(", ")} </>}
+                      {m.ollama && <>{t("ollama: {ollama}", { ollama: m.ollama })} </>}
+                      {m.lmstudio && <>{t("lm studio: {lmstudio}", { lmstudio: m.lmstudio })} </>}
+                      {m.mlx && m.mlx.length > 0 && <>{t("mlx: {label}", { label: m.mlx.map((b) => b.label).join(", ") })} </>}
                     </p>
                     <p className="small subtle">
-                      Settings: temperature {m.settings.temperature ?? "default"}, context {contextText(m.settings.context)}, thinking{" "}
-                      {m.settings.thinking === "none" ? "not supported" : m.settings.thinking === "always" ? "always on" : `${m.settings.thinking_default} by default`}.
+                      {t("Settings: temperature {temperature}, context {context}, thinking", { temperature: m.settings.temperature ?? "default", context: contextText(m.settings.context) })}{" "}
+                      {m.settings.thinking === "none" ? t("not supported") : m.settings.thinking === "always" ? t("always on") : t("{thinking_default} by default", { thinking_default: t(m.settings.thinking_default) })}.
                     </p>
                   </div>
                 </details>
@@ -470,7 +471,7 @@ export default function Discover() {
         </>
       )}
 
-      {!current && <SkeletonCards count={4} lines={4} label="Loading the model list" />}
+      {!current && <SkeletonCards count={4} lines={4} label={t("Loading the model list")} />}
       </>)}
 
       {confirm && view && section === "general" && (

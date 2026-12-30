@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import type { FitEstimate, GgufInfo } from "../../lib/api";
 import { bytes } from "../../lib/format";
 import { Badge } from "../ui";
@@ -11,11 +12,11 @@ export default function FitDetails({ estimate, info }: { estimate: FitEstimate; 
   return (
     <div className="fit-details stack" style={{ gap: 6 }}>
       <p className="small subtle num">
-        {`KV cache ${bytes(estimate.kv_cache_bytes)}`}
-        {estimate.recurrent_state_bytes ? ` · recurrent state ${bytes(estimate.recurrent_state_bytes)}` : ""}
-        {estimate.vram_bytes ? ` · GPU memory ${bytes(estimate.vram_bytes)}` : ""}
+        {t("KV cache {kv_cache_bytes}", { kv_cache_bytes: bytes(estimate.kv_cache_bytes) })}
+        {estimate.recurrent_state_bytes ? t(" · recurrent state {recurrent_state_bytes}", { recurrent_state_bytes: bytes(estimate.recurrent_state_bytes) }) : ""}
+        {estimate.vram_bytes ? t(" · GPU memory {vram_bytes}", { vram_bytes: bytes(estimate.vram_bytes) }) : ""}
       </p>
-      {hybrid && <div><Badge tone="accent">hybrid attention</Badge></div>}
+      {hybrid && <div><Badge tone="accent">{t("hybrid attention")}</Badge></div>}
       {(estimate.notes ?? []).map((n) => (
         <p key={n} className="small muted">
           {n}

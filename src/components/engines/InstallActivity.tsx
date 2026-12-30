@@ -1,3 +1,4 @@
+import { msg, t } from "../../lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, engineMoreApi, ENGINE_NAMES, type EngineKind, type JobDoneEvent, type JobProgressEvent } from "../../lib/api";
 import { errorText } from "../../lib/format";
@@ -32,13 +33,13 @@ export function useInstallActivity(onComplete: (kind: EngineKind, ok: boolean, m
   }, []);
   const finish = useCallback((kind: EngineKind, ok: boolean, message: string) => {
     active.current.delete(kind);
-    note(kind, ok ? "Complete" : "Failed", message);
+    note(kind, ok ? msg("Complete") : msg("Failed"), message);
     complete.current(kind, ok, message);
   }, [note]);
   useTauriEvent<JobProgressEvent>(api.onJobProgress, e => {
     if (e.kind !== "install" || typeof e.data !== "string") return;
     const kind = jobs.current.get(e.job);
-    if (kind) note(kind, "Installing", e.data);
+    if (kind) note(kind, msg("Installing"), e.data);
     else if (awaiting.current.size) early.current.set(e.job, { ...early.current.get(e.job), line: e.data });
   });
 
@@ -65,10 +66,10 @@ export function useInstallActivity(onComplete: (kind: EngineKind, ok: boolean, m
   async function begin(kind: EngineKind, release: boolean) {
     if (active.current.has(kind)) return;
     active.current.add(kind);
-    note(kind, "Installing", "Starting the installer");
+    note(kind, msg("Installing"), t("Starting the installer"));
     const listener = ready.current;
     if (!await listener) {
-      if (listener === ready.current) finish(kind, false, "Cannot follow installation progress. Reopen Engines before trying again.");
+      if (listener === ready.current) finish(kind, false, t("Cannot follow installation progress. Reopen Engines before trying again."));
       return;
     }
     if (listener !== ready.current) return;
@@ -76,12 +77,12 @@ export function useInstallActivity(onComplete: (kind: EngineKind, ok: boolean, m
     try {
       const id = release ? await engineMoreApi.installRelease(kind) : await api.engineInstall(kind);
       if (listener !== ready.current) return;
-      if (!Number.isSafeInteger(id) || jobs.current.has(id)) throw new Error("Could not identify the installation job. Check its status before retrying.");
+      if (!Number.isSafeInteger(id) || jobs.current.has(id)) throw new Error(t("Could not identify the installation job. Check its status before retrying."));
       const buffered = early.current.get(id);
       if (buffered?.result) finish(kind, buffered.result.ok, buffered.result.message);
       else {
         jobs.current.set(id, kind);
-        if (buffered?.line) note(kind, "Installing", buffered.line);
+        if (buffered?.line) note(kind, msg("Installing"), buffered.line);
       }
     } catch (e) {
       if (listener === ready.current) finish(kind, false, errorText(e));
@@ -104,7 +105,7 @@ export function InstallActivity({ entries }: { entries: Activity[] }) {
         <section className="engine-check" aria-label={ENGINE_NAMES[kind]} key={kind}>
           <div className="row">
             <strong>{ENGINE_NAMES[kind]}</strong>
-            <Badge tone={state === "Complete" ? "ok" : state === "Failed" ? "bad" : "accent"}>{state}</Badge>
+            <Badge tone={state === "Complete" ? "ok" : state === "Failed" ? "bad" : "accent"}>{t(state)}</Badge>
           </div>
           <p className="small">{message}</p>
         </section>

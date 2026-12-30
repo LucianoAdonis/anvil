@@ -1,3 +1,5 @@
+import { msg, rich, t } from "../lib/i18n";
+import { FromData, fromData } from "../lib/fromData";
 import { useEffect, useRef, useState } from "react";
 import { api, engineOpsApi, type CatalogEntry, type EngineKind, type EngineLocalModel, type EnginePresence, type GgufInfo, type StartedEngine, type StartPreflight, type UpdateCheck, ENGINE_NAMES } from "../lib/api";
 import { errorText, num } from "../lib/format";
@@ -35,7 +37,7 @@ import { EngineConsole, useEngineConsole } from "../components/engines/EngineCon
 type LaunchFormState = { kind: EngineKind; model: string; port: number | null };
 type LaunchOpts = { port?: number | null; replace?: boolean };
 
-const PLATFORM_LABEL = { windows: "Windows", macos: "macOS", linux: "Linux" } as const;
+const PLATFORM_LABEL = { windows: msg("Windows"), macos: "macOS", linux: msg("Linux") } as const;
 
 /** The port each engine starts on when the form names none, as the start guard picks it
  * (anvil-core `start_guard::default_start_port`): llama-server's 9931 since llama.cpp 0.7.0;
@@ -57,9 +59,9 @@ const SINGLE_MODEL: EngineKind[] = ["llamacpp", "koboldcpp", "llamafile", "mlxlm
 /** Engines that take the model as typed text; `required` ones cannot start without it. LM Studio
  * offers its own models in a list first, with typing a key as the fallback. */
 const TEXT_MODEL: Partial<Record<EngineKind, { label: string; placeholder: string; required: boolean }>> = {
-  lmstudio: { label: "Model", placeholder: "Model key, for example qwen3.6-35b-a3b", required: false },
-  mlxlm: { label: "Model", placeholder: "An MLX folder from the list, or a Hugging Face id such as mlx-community/Qwen3-1.7B-4bit", required: true },
-  llamaswap: { label: "Config file", placeholder: "Path to llama-swap's YAML config", required: true },
+  lmstudio: { label: msg("Model"), placeholder: msg("Model key, for example qwen3.6-35b-a3b"), required: false },
+  mlxlm: { label: msg("Model"), placeholder: msg("An MLX folder from the list, or a Hugging Face id such as mlx-community/Qwen3-1.7B-4bit"), required: true },
+  llamaswap: { label: msg("Config file"), placeholder: msg("Path to llama-swap's YAML config"), required: true },
 };
 
 /** The picker's choice that switches LM Studio to a typed key. */
@@ -127,11 +129,11 @@ export default function Engines() {
   const [versionsFor, setVersionsFor] = useState<EngineKind | null>(null);
   const { begin, activity, installing } = useInstallActivity((kind, ok, message) => {
     if (ok) {
-      setDoneMsg(`${ENGINE_NAMES[kind]} installation complete.`);
+      setDoneMsg(t("{kind} installation complete.", { kind: ENGINE_NAMES[kind] }));
       setPanelsKey(k => k + 1);
       void checkEngineUpdates();
       void refresh();
-    } else setActionError(`Installing ${ENGINE_NAMES[kind]} failed: ${message}`);
+    } else setActionError(t("Installing {kind} failed: {message}", { kind: ENGINE_NAMES[kind], message }));
   });
   const updates = useEngineUpdates();
   const behind = outdated(updates.checks);
@@ -167,7 +169,7 @@ export default function Engines() {
   /** The console drawer, following one run's output. */
   function openLogs(key: string, kind: EngineKind) {
     setShowInstalls(false);
-    setConsoleTitle(`${ENGINE_NAMES[kind]} console`);
+    setConsoleTitle(t("{kind} console", { kind: ENGINE_NAMES[kind] }));
     setConsoleOpen(true);
     void consoleView.read(key);
   }
@@ -178,7 +180,7 @@ export default function Engines() {
     const model = form.model.trim();
     // Guard against launching with no model selected (the backend would reject it anyway).
     if ((needsModel(kind) || TEXT_MODEL[kind]?.required) && !model) {
-      setLaunchError(`Select a ${ENGINE_NAMES[kind]} model before starting.`);
+      setLaunchError(t("Select a {kind} model before starting.", { kind: ENGINE_NAMES[kind] }));
       return;
     }
     if (launching || isStarting(kind)) return;
@@ -216,7 +218,7 @@ export default function Engines() {
     setActionError(null);
     try {
       const out = await api.engineStop(row.key);
-      setStopMsg({ ok: !!out?.stopped, text: out?.message ?? `Stopped ${ENGINE_NAMES[row.kind]}.` });
+      setStopMsg({ ok: !!out?.stopped, text: out?.message ?? t("Stopped {kind}.", { kind: ENGINE_NAMES[row.kind] }) });
       setStartNote(null);
     } catch (e) {
       setActionError(errorText(e));
@@ -301,8 +303,8 @@ export default function Engines() {
         context: contextLength ? Math.min(contextLength, 32768) : 8192, parallel: 1, gpu_layers: "max", kv_cache: null,
         flash_attention: null, thinking: "off", temperature: null,
       });
-      setDoneMsg(`Profile ${name} created.`);
-    } catch (err) { setDetectError(`Could not create a starter profile. ${errorText(err)}`); }
+      setDoneMsg(t("Profile {name} created.", { name }));
+    } catch (err) { setDetectError(t("Could not create a starter profile. {why}", { why: errorText(err) })); }
     finally { creating.current = false; }
   }
 
@@ -363,29 +365,29 @@ export default function Engines() {
   return (
     <div className="page">
       <PageHeader
-        title="Engines"
-        description="Install, launch and stop local inference engines. Anvil downloads only from each project's official source."
+        title={t("Engines")}
+        description={t("Install, launch and stop local inference engines. Anvil downloads only from each project's official source.")}
         actions={
           <>
-            <Menu label="Engine tools" buttonLabel="Engine tools" items={[
-              { label: "Diagnose servers", icon: "activity", onSelect: () => setDiagnose(true) },
-              ...(activity.length ? [{ label: "Install activity", icon: "download" as const, onSelect: showActivity }] : []),
-              { label: "Review updates", icon: "layers", onSelect: () => setReview([]) },
-              { label: "Choose engines", icon: "search", disabled: !catalog.length, onSelect: () => setChooser(true) },
+            <Menu label={t("Engine tools")} buttonLabel={t("Engine tools")} items={[
+              { label: t("Diagnose servers"), icon: "activity", onSelect: () => setDiagnose(true) },
+              ...(activity.length ? [{ label: t("Install activity"), icon: "download" as const, onSelect: showActivity }] : []),
+              { label: t("Review updates"), icon: "layers", onSelect: () => setReview([]) },
+              { label: t("Choose engines"), icon: "search", disabled: !catalog.length, onSelect: () => setChooser(true) },
             ]} />
-            {hasConsole && <Button icon="terminal" onClick={() => setConsoleOpen(true)}>Console</Button>}
-            <Button icon="refresh" onClick={() => void refresh()}>Refresh</Button>
+            {hasConsole && <Button icon="terminal" onClick={() => setConsoleOpen(true)}>{t("Console")}</Button>}
+            <Button icon="refresh" onClick={() => void refresh()}>{t("Refresh")}</Button>
           </>
         }
       />
 
       {detectError && <Notice tone="error">{detectError}</Notice>}
       {catalogError && <Notice tone="error">{catalogError}</Notice>}
-      {engines.timedOut.map((t) => (
-        <Notice key={t.id} tone={t.crashed ? "error" : "warn"}>
-          {t.message}{" "}
-          <button type="button" className="link-button" onClick={() => (t.key ? openLogs(t.key, t.kind) : setConsoleOpen(true))}>Open console</button>{" "}
-          <button type="button" className="link-button" onClick={() => dismissTimeout(t.id)}>Dismiss</button>
+      {engines.timedOut.map((late) => (
+        <Notice key={late.id} tone={late.crashed ? "error" : "warn"}>
+          {late.message}{" "}
+          <button type="button" className="link-button" onClick={() => (late.key ? openLogs(late.key, late.kind) : setConsoleOpen(true))}>{t("Open console")}</button>{" "}
+          <button type="button" className="link-button" onClick={() => dismissTimeout(late.id)}>{t("Dismiss")}</button>
         </Notice>
       ))}
       <StartedNote started={startNote} />
@@ -393,19 +395,19 @@ export default function Engines() {
       {doneMsg && <Notice tone="success">{doneMsg}</Notice>}
       {behind.length > 0 && (
         <Notice tone="warn">
-          {behind.length === 1 ? "One engine is" : `${behind.length} engines are`} behind the latest release:{" "}
-          {behind.map((c) => `${c.name} (${c.installed}, latest ${c.latest})`).join(", ")}.{" "}
+          {behind.length === 1 ? t("One engine is behind the latest release:") : t("{behind} engines are behind the latest release:", { behind: behind.length })}{" "}
+          {behind.map((c) => t("{name} ({installed}, latest {latest})", { name: c.name, installed: c.installed!, latest: c.latest! })).join(", ")}.{" "}
           {behindHere.length > 1 && (
-            <button type="button" className="link-button" onClick={() => setReview(behindHere.map(c => c.kind))}>Update {behindHere.length === behind.length ? "all" : `the ${behindHere.length} Anvil can update`}</button>
+            <button type="button" className="link-button" onClick={() => setReview(behindHere.map(c => c.kind))}>{behindHere.length === behind.length ? t("Update all") : t("Update the {n} Anvil can update", { n: behindHere.length })}</button>
           )}{" "}
-          <button type="button" className="link-button" onClick={() => scrollToAnchor("engine-versions")}>See versions</button>
+          <button type="button" className="link-button" onClick={() => scrollToAnchor("engine-versions")}>{t("See versions")}</button>
         </Notice>
       )}
 
       <div id="engine-running" />
-      <Section title="Running now" hint={<CheckedAgo updatedAt={engines.updatedAt} />}>
+      <Section title={t("Running now")} hint={<CheckedAgo updatedAt={engines.updatedAt} />}>
         {engines.detected === null ? (
-          <SkeletonCards count={1} lines={2} label="Checking engines" />
+          <SkeletonCards count={1} lines={2} label={t("Checking engines")} />
         ) : (
           <RunningNow
             rows={rows}
@@ -424,11 +426,11 @@ export default function Engines() {
 
       <div id="engine-packages" />
       {!loaded && catalog.length === 0 ? (
-        <Section title="On this PC">
-          <SkeletonCards count={4} label="Loading engines" />
+        <Section title={t("On this PC")}>
+          <SkeletonCards count={4} label={t("Loading engines")} />
         </Section>
       ) : here.length > 0 && (
-        <Section title="On this PC" hint="Installed or answering; sorted by fit for this PC">
+        <Section title={t("On this PC")} hint={t("Installed or answering; sorted by fit for this PC")}>
           <div className="grid-cards">
             {here.map((entry) => cardFor(entry))}
           </div>
@@ -437,8 +439,8 @@ export default function Engines() {
 
       {toInstall.length > 0 && (
         <Section
-          title="Install an engine"
-          hint="Anvil installs and starts these"
+          title={t("Install an engine")}
+          hint={t("Anvil installs and starts these")}
           actions={
             <Button
               size="sm"
@@ -446,10 +448,10 @@ export default function Engines() {
               icon={catalogShown ? "chevronDown" : "chevronRight"}
               aria-expanded={catalogShown}
               aria-controls="engine-catalog"
-              aria-label={catalogShown ? "Hide the engines to install" : `Show ${toInstall.length} engines to install`}
+              aria-label={catalogShown ? t("Hide the engines to install") : t("Show {toInstall} engines to install", { toInstall: toInstall.length })}
               onClick={() => setCatalogOpen(!catalogShown)}
             >
-              {catalogShown ? "Hide" : `Show ${toInstall.length}`}
+              {catalogShown ? t("Hide") : t("Show {toInstall}", { toInstall: toInstall.length })}
             </Button>
           }
         >
@@ -463,8 +465,8 @@ export default function Engines() {
 
       {connectOnly.length > 0 && (
         <Section
-          title="Detect and connect"
-          hint="Start these yourself; Anvil finds them on their ports and points your tools at them"
+          title={t("Detect and connect")}
+          hint={t("Start these yourself; Anvil finds them on their ports and points your tools at them")}
           actions={
             <Button
               size="sm"
@@ -472,10 +474,10 @@ export default function Engines() {
               icon={connectShown ? "chevronDown" : "chevronRight"}
               aria-expanded={connectShown}
               aria-controls="engine-connect"
-              aria-label={connectShown ? "Hide the engines to connect" : `Show ${connectOnly.length} engines to connect`}
+              aria-label={connectShown ? t("Hide the engines to connect") : t("Show {connectOnly} engines to connect", { connectOnly: connectOnly.length })}
               onClick={() => setConnectOpen(!connectShown)}
             >
-              {connectShown ? "Hide" : `Show ${connectOnly.length}`}
+              {connectShown ? t("Hide") : t("Show {connectOnly}", { connectOnly: connectOnly.length })}
             </Button>
           }
         >
@@ -488,7 +490,7 @@ export default function Engines() {
       )}
       {hostOs && (otherCount > 0 || otherOs) && (
         <button type="button" className="link-button small" aria-pressed={otherOs} onClick={() => setOtherOs(!otherOs)}>
-          {otherOs ? `Hide engines for other systems` : `Show ${otherCount} ${otherCount === 1 ? "engine" : "engines"} for other systems`}
+          {otherOs ? t("Hide engines for other systems") : otherCount === 1 ? t("Show 1 engine for other systems") : t("Show {otherCount} engines for other systems", { otherCount })}
         </button>
       )}
 
@@ -523,7 +525,7 @@ export default function Engines() {
       )}
 
       {openEntry && (
-        <Modal title={`Launch ${openEntry.info.name}`} onClose={closeLaunch}>
+        <Modal title={t("Launch {name}", { name: openEntry.info.name })} onClose={closeLaunch}>
           <LaunchForm
             key={openEntry.info.kind}
             kind={openEntry.info.kind}
@@ -539,8 +541,8 @@ export default function Engines() {
       )}
 
       {consoleOpen && (
-        <Drawer title={showInstalls ? "Install activity" : consoleTitle}
-          subtitle={showInstalls ? "Latest installer outcome for each engine since opening this page" : "Engine output, newest at the bottom"}
+        <Drawer title={showInstalls ? t("Install activity") : consoleTitle}
+          subtitle={showInstalls ? t("Latest installer outcome for each engine since opening this page") : t("Engine output, newest at the bottom")}
           onClose={() => setConsoleOpen(false)} width={680}>
           {showInstalls ? <InstallActivity entries={activity} /> : <EngineConsole text={consoleView.text} issue={consoleView.error} />}
         </Drawer>
@@ -630,13 +632,13 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, refusal, l
       return;
     }
     let cancelled = false;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       Promise.resolve()
         .then(() => api.enginePreflight({ engine: kind, model: model || null, port: form.port }))
         .then((p) => { if (!cancelled) setPreflight(p ?? null); })
         .catch(() => { if (!cancelled) setPreflight(null); });
     }, PREFLIGHT_DEBOUNCE_MS);
-    return () => { cancelled = true; clearTimeout(t); };
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [kind, model, form.port, modelsLoaded, pickModel]);
 
   // The chosen GGUF file's trained context and architecture, from its header.
@@ -655,7 +657,7 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, refusal, l
   const autoPort = preflight ? (decisionPort(preflight) ?? preflight.examined_port) : LAUNCH_PORT[kind] ?? 8080;
   const startDisabled = !modelsLoaded || (pickModel && (!hasModels || model === "")) || (!!text?.required && !model) || !!shownRefusal;
   const action = preflight?.action;
-  const startLabel = !modelsLoaded ? "Loading models" : action === "reuse" ? "Use it" : action === "load" ? "Load" : "Start";
+  const startLabel = !modelsLoaded ? t("Loading models") : action === "reuse" ? t("Use it") : action === "load" ? t("Load") : t("Start");
 
   function usePort(port: number) {
     setForm((f) => ({ ...f, port }));
@@ -673,9 +675,9 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, refusal, l
       {error && <Notice tone="error">{error}</Notice>}
       <div className="form-3" style={{ gridTemplateColumns: "minmax(0, 1fr) 120px" }}>
         {pickModel && hasModels && (
-          <label>Model
+          <label>{t("Model")}
             <select value={form.model} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}>
-              <option value="">Select a model</option>
+              <option value="">{t("Select a model")}</option>
               {modelOptions.map((o) => (
                 <option key={o.id} value={o.id} disabled={o.disabled}>{o.name}</option>
               ))}
@@ -683,7 +685,7 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, refusal, l
           </label>
         )}
         {lmsList && (
-          <label>Model
+          <label>{t("Model")}
             <select
               value={form.model}
               onChange={(e) => {
@@ -696,15 +698,15 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, refusal, l
                 }
               }}
             >
-              <option value="">Start the server only</option>
+              <option value="">{t("Start the server only")}</option>
               {(lmsModels ?? []).map((m) => <option key={m.id} value={m.id}>{lmsChoice(m)}</option>)}
-              <option value={TYPE_KEY}>Type a model key</option>
+              <option value={TYPE_KEY}>{t("Type a model key")}</option>
             </select>
           </label>
         )}
         {text && !lmsList && (
-          <label>{kind === "lmstudio" && typeKey ? "Model key" : text.label}
-            <input type="text" value={form.model} placeholder={text.placeholder} list={textSuggestions.length ? `launch-models-${kind}` : undefined} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))} />
+          <label>{kind === "lmstudio" && typeKey ? t("Model key") : t(text.label)}
+            <input type="text" value={form.model} placeholder={t(text.placeholder)} list={textSuggestions.length ? `launch-models-${kind}` : undefined} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))} />
             {textSuggestions.length > 0 && (
               <datalist id={`launch-models-${kind}`}>
                 {textSuggestions.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
@@ -713,7 +715,7 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, refusal, l
           </label>
         )}
         {!text && (kind === "ollama" || (pickModel && !hasModels)) && <div />}
-        <label><span>Port <HelpTip term="port" /></span>
+        <label><span>{rich("Port {help}", { help: <HelpTip term="port" /> })}</span>
           <input
             type="number"
             min={1}
@@ -729,23 +731,23 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, refusal, l
       </div>
       {kind === "lmstudio" && typeKey && (lmsModels?.length ?? 0) > 0 && (
         <button type="button" className="link-button small" style={{ alignSelf: "flex-start" }} onClick={() => { setTypeKey(false); setForm((f) => ({ ...f, model: "" })); }}>
-          Pick from LM Studio's models
+          {t("Pick from LM Studio's models")}
         </button>
       )}
       {info && (info.context_length || info.architecture) && (
-        <p className="small subtle" title="From the GGUF file's header">
-          {[info.architecture, info.context_length ? `trained context ${num(info.context_length)} tokens` : null].filter(Boolean).join(", ")}
+        <p className="small subtle" title={t("From the GGUF file's header")}>
+          {[info.architecture, info.context_length ? t("trained context {context_length} tokens", { context_length: num(info.context_length) }) : null].filter(Boolean).join(", ")}
         </p>
       )}
       {pickModel && !hasModels && modelsLoaded && (loadError || kind === "strata" ? (
         <p className="muted small">
-          {loadError ? `Could not load models: ${loadError}` : "No runnable Strata models found; check that Strata is installed and has a model configured."}
+          {loadError ? t("Could not load models: {loadError}", { loadError }) : t("No runnable Strata models found; check that Strata is installed and has a model configured.")}
         </p>
       ) : (
         <NoModelYet onBrowse={() => { onCancel(); goTo("discover"); }} />
       ))}
       {pickModel && hasModels && form.model === "" && (
-        <p className="muted small">Select a model to continue.</p>
+        <p className="muted small">{t("Select a model to continue.")}</p>
       )}
       {shownRefusal ? (
         <RefusalNote refusal={shownRefusal} busy={launching} onUsePort={usePort} onReplace={() => onLaunch({ replace: true })} />
@@ -753,7 +755,7 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, refusal, l
         <DecisionNote decision={preflight} model={!!model} />
       )}
       <div className="row" style={{ justifyContent: "flex-end" }}>
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button onClick={onCancel}>{t("Cancel")}</Button>
         <Button type="submit" variant="primary" icon={action === "reuse" ? "check" : "play"} disabled={startDisabled} loading={launching}>
           {startLabel}
         </Button>
@@ -768,17 +770,15 @@ function EngineExplainer() {
     <Card as="section" className="engine-explainer" aria-labelledby="engine-explainer-title">
       <div className="engine-explainer-icon"><Icon name="engine" size={20} /></div>
       <div className="engine-explainer-body">
-        <h2 id="engine-explainer-title">What is an engine? <HelpTip term="engine" /></h2>
+        <h2 id="engine-explainer-title">{rich("What is an engine? {help}", { help: <HelpTip term="engine" /> })}</h2>
         <p>
-          The program that loads a model file into memory and answers requests over HTTP. Other apps call it a
-          {" "}<strong>runtime</strong>, <strong>backend</strong>, <strong>inference server</strong> or <strong>loader</strong>; it is the same thing.
-          Anvil installs and starts some engines itself, and connects to the others when they are running.
+          {rich("The program that loads a model file into memory and answers requests over HTTP. Other apps call it a {runtime}, {backend}, {b} or {loader}; it is the same thing. Anvil installs and starts some engines itself, and connects to the others when they are running.", { runtime: <strong>{t("runtime")}</strong>, backend: <strong>{t("backend")}</strong>, b: <strong>{t("inference server")}</strong>, loader: <strong>{t("loader")}</strong> })}
         </p>
-        <div className="engine-explainer-terms" aria-label="Where each word comes from">
-          <Chip title="LM Studio calls its llama.cpp and MLX engines runtimes">runtime: LM Studio</Chip>
-          <Chip title="LocalAI installs backends on demand">backend: LocalAI</Chip>
-          <Chip title="vLLM describes itself as an inference and serving engine">inference server: vLLM, SGLang</Chip>
-          <Chip title="text-generation-webui picks a loader per model">loader: text-generation-webui</Chip>
+        <div className="engine-explainer-terms" aria-label={t("Where each word comes from")}>
+          <Chip title={t("LM Studio calls its llama.cpp and MLX engines runtimes")}>{t("runtime: LM Studio")}</Chip>
+          <Chip title={t("LocalAI installs backends on demand")}>{t("backend: LocalAI")}</Chip>
+          <Chip title={t("vLLM describes itself as an inference and serving engine")}>{t("inference server: vLLM, SGLang")}</Chip>
+          <Chip title={t("text-generation-webui picks a loader per model")}>{t("loader: text-generation-webui")}</Chip>
         </div>
       </div>
     </Card>
@@ -824,13 +824,13 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
   const name = info.name;
   const canLaunch = installation.installed && info.can_launch;
   const { showGuidance } = useExperience();
-  const menu: MenuEntry[] = [{ label: "Official download page", icon: "external", href: plan.official_url }];
+  const menu: MenuEntry[] = [{ label: t("Official download page"), icon: "external", href: plan.official_url }];
   // A single-model engine serves one model per server: another one starts on a free port.
-  if (run && canLaunch && SINGLE_MODEL.includes(kind)) menu.push({ label: "Launch another server", icon: "play", onSelect: onLaunch });
-  if (onVersions) menu.push({ label: `${name} versions`, icon: "layers", onSelect: onVersions });
-  menu.push({ label: "API key for this server", icon: "settings", onSelect: onKey });
-  if (onProfiles) menu.push({ label: `${name} profiles and defaults`, icon: "profiles", onSelect: onProfiles });
-  if (onOptimize) menu.push({ label: `Optimize settings for ${name}`, icon: "zap", onSelect: onOptimize });
+  if (run && canLaunch && SINGLE_MODEL.includes(kind)) menu.push({ label: t("Launch another server"), icon: "play", onSelect: onLaunch });
+  if (onVersions) menu.push({ label: t("{name} versions", { name }), icon: "layers", onSelect: onVersions });
+  menu.push({ label: t("API key for this server"), icon: "settings", onSelect: onKey });
+  if (onProfiles) menu.push({ label: t("{name} profiles and defaults", { name }), icon: "profiles", onSelect: onProfiles });
+  if (onOptimize) menu.push({ label: t("Optimize settings for {name}", { name }), icon: "zap", onSelect: onOptimize });
   const also = info.also_called ?? [];
   return (
     <Card as="article" aria-label={name} className="package">
@@ -838,122 +838,122 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
         <EngineIcon monogram={info.monogram} color={info.color} size={32} kind={kind} name={name} />
         <div className="titles">
           <h3>{name}</h3>
-          <p className="package-tagline">{info.tagline}</p>
+          <p className="package-tagline"><FromData text={info.tagline} /></p>
         </div>
       </div>
 
       <div className="package-body">
         <div className="package-meta">
-          {entry.rank === 1 && <Badge tone="accent">Recommended</Badge>}
+          {entry.rank === 1 && <Badge tone="accent">{t("Recommended")}</Badge>}
           {/* A server Anvil only connects to can answer without an install Anvil knows of:
               "Not installed" next to "Model loaded" reads as a contradiction, so leave it out. */}
-          {installation.installed ? <Badge tone="ok" dot>Installed</Badge> : !(run || (presence && presence.server !== "off")) && <Badge>Not installed</Badge>}
-          {update && <Badge tone="warn" title={`${update.installed} is ${update.running ? "running" : "installed"}; ${update.latest} is the latest release`}>Outdated: {update.latest} is out</Badge>}
+          {installation.installed ? <Badge tone="ok" dot>{t("Installed")}</Badge> : !(run || (presence && presence.server !== "off")) && <Badge>{t("Not installed")}</Badge>}
+          {update && <Badge tone="warn" title={update.running ? t("{installed} is running; {latest} is the latest release", { installed: update.installed!, latest: update.latest! }) : t("{installed} is installed; {latest} is the latest release", { installed: update.installed!, latest: update.latest! })}>{t("Outdated: {latest} is out", { latest: update.latest! })}</Badge>}
           {starting ? (
-            <Badge tone="warn" dot>Starting</Badge>
+            <Badge tone="warn" dot>{t("Starting")}</Badge>
           ) : presence ? (
-            <Badge tone={presenceTone(presence)} dot title={presence.detail}>{presence.label}</Badge>
-          ) : run && <Badge tone={run.state === "starting" ? "warn" : "ok"} dot>{run.state === "starting" ? "Starting" : "Running"}</Badge>}
-          {!info.can_launch && <Badge>Detect and connect</Badge>}
-          {info.untested && <Badge tone="warn" title="Added from the project's docs and code; not yet checked against a real server in Anvil">Untested</Badge>}
-          <Chip title="License">{info.license}</Chip>
-          <span className="small subtle">{info.platforms.map((p) => PLATFORM_LABEL[p]).join(", ")}</span>
+            <Badge tone={presenceTone(presence)} dot title={fromData(presence.detail)}><FromData text={presence.label} /></Badge>
+          ) : run && <Badge tone={run.state === "starting" ? "warn" : "ok"} dot>{run.state === "starting" ? t("Starting") : t("Running")}</Badge>}
+          {!info.can_launch && <Badge>{t("Detect and connect")}</Badge>}
+          {info.untested && <Badge tone="warn" title={t("Added from the project's docs and code; not yet checked against a real server in Anvil")}>{t("Untested")}</Badge>}
+          <Chip title={t("License")}>{info.license}</Chip>
+          <span className="small subtle">{info.platforms.map((p) => t(PLATFORM_LABEL[p])).join(", ")}</span>
         </div>
         {starting ? (
-          <div className="stack engine-starting" style={{ gap: 4 }} role="status" aria-label={`${name} is starting`}>
-            <ProgressBar label={`Starting ${name}`} value={null} />
-            <span className="small subtle">{startingLabel(starting, now)}. The card updates when it is ready.</span>
+          <div className="stack engine-starting" style={{ gap: 4 }} role="status" aria-label={t("{name} is starting", { name })}>
+            <ProgressBar label={t("Starting {name}", { name })} value={null} />
+            <span className="small subtle">{t("{now}. The card updates when it is ready.", { now: startingLabel(starting, now) })}</span>
           </div>
         ) : (
           <>
             {run && (
               <p className="small mono" title={run.baseUrl}>
-                {runningLine(run)}{runCount > 1 ? `, ${runCount - 1} more in Running now` : ""}
+                {runningLine(run)}{runCount > 1 ? t(", {runCount} more in Running now", { runCount: runCount - 1 }) : ""}
               </p>
             )}
             {/* The sentence about the app and its server; the line above has the data. */}
-            {presence && (!run || showGuidance) && <p className="presence-detail small">{presence.detail}</p>}
+            {presence && (!run || showGuidance) && <p className="presence-detail small"><FromData text={presence.detail} /></p>}
           </>
         )}
         {presence?.server === "locked" && (
-          <Button size="sm" variant="secondary" icon="settings" onClick={onKey}>Add API key</Button>
+          <Button size="sm" variant="secondary" icon="settings" onClick={onKey}>{t("Add API key")}</Button>
         )}
         {installing !== null && (
-          <div className="stack" style={{ gap: 4 }} role="status" aria-label={`Installing ${name}`}>
-            <ProgressBar label={`Installing ${name}`} value={null} />
+          <div className="stack" style={{ gap: 4 }} role="status" aria-label={t("Installing {name}", { name })}>
+            <ProgressBar label={t("Installing {name}", { name })} value={null} />
             <span className="small subtle truncate" title={installing}>{installing}</span>
           </div>
         )}
         {also.length > 0 && (
-          <p className="package-aka small"><span className="subtle">Also called</span> {also.join(", ")}</p>
+          <p className="package-aka small"><span className="subtle">{t("Also called")}</span> {also.join(", ")}</p>
         )}
         {entry.rank === 1 && entry.reason && (
           <div className="package-reason">
             <Icon name="sparkles" size={14} />
-            <span>{entry.reason}</span>
+            <span><FromData text={entry.reason} /></span>
           </div>
         )}
         {info.connect_note && (
           <p className="package-connect small">
             <Icon name="link" size={14} />
-            <span>{withCode(info.connect_note)}</span>
+            <span><FromData text={info.connect_note}>{withCode}</FromData></span>
           </p>
         )}
         {/* MLX-LM's plan depends on the machine (Apple Silicon, uv, pipx, Homebrew, Python):
             say what was found, or why it cannot be installed here. */}
         {!installation.installed && ((plan.notes?.length ?? 0) > 0 || kind === "mlxlm") && (
-          <div className="package-checks small" aria-label={`What Anvil checked for ${name}`}>
+          <div className="package-checks small" aria-label={t("What Anvil checked for {name}", { name })}>
             <p>{plan.summary}</p>
             {plan.notes && plan.notes.length > 0 && <ul>{plan.notes.map((n) => <li key={n} className="subtle">{n}</li>)}</ul>}
           </div>
         )}
         {!installation.installed && plan.command && (
-          <div className="cmd" title="Installer command Anvil runs">{plan.command.join(" ")}</div>
+          <div className="cmd" title={t("Installer command Anvil runs")}>{plan.command.join(" ")}</div>
         )}
         {!installation.installed && plan.manual && (
-          <div className="cmd" title="Run this yourself; Anvil does not run it">{plan.manual}</div>
+          <div className="cmd" title={t("Run this yourself; Anvil does not run it")}>{plan.manual}</div>
         )}
       </div>
 
       <div className="package-foot">
         {!installation.installed && info.can_install && (plan.command || plan.release || plan.managed) && (
-          <Button variant={entry.rank === 1 ? "primary" : "secondary"} className={entry.rank === 1 ? "btn-keep" : undefined} size="sm" icon="download" onClick={onInstall} disabled={!onInstall} loading={installing !== null} title={installing !== null ? `Installing ${ENGINE_NAMES[kind]}` : `Install ${ENGINE_NAMES[kind]}`}>
-            {installing !== null ? `Installing ${ENGINE_NAMES[kind]}` : `Install ${ENGINE_NAMES[kind]}`}
+          <Button variant={entry.rank === 1 ? "primary" : "secondary"} className={entry.rank === 1 ? "btn-keep" : undefined} size="sm" icon="download" onClick={onInstall} disabled={!onInstall} loading={installing !== null} title={installing !== null ? t("Installing {kind}", { kind: ENGINE_NAMES[kind] }) : t("Install {kind}", { kind: ENGINE_NAMES[kind] })}>
+            {installing !== null ? t("Installing {kind}", { kind: ENGINE_NAMES[kind] }) : t("Install {kind}", { kind: ENGINE_NAMES[kind] })}
           </Button>
         )}
         {update && (UPDATABLE.includes(kind) ? (
-          <Button size="sm" icon="download" onClick={onUpdate} loading={installing !== null} title={`Update ${name} to ${update.latest}`}>
-            {installing !== null ? "Updating" : "Update"}
+          <Button size="sm" icon="download" onClick={onUpdate} loading={installing !== null} title={t("Update {name} to {latest}", { name, latest: update.latest! })}>
+            {installing !== null ? t("Updating") : t("Update")}
           </Button>
         ) : (
-          <a className="web" href={update.release_url} target="_blank" rel="noreferrer" title={`${name} ${update.latest} release page`}>
+          <a className="web" href={update.release_url} target="_blank" rel="noreferrer" title={t("{name} {latest} release page", { name, latest: update.latest! })}>
             <Icon name="download" size={14} />
-            <span className="web-label">Get {update.latest}</span>
+            <span className="web-label">{t("Get {latest}", { latest: update.latest! })}</span>
           </a>
         ))}
         {run?.mine ? (
           <>
             {run.canRestart && (
-              <Button size="sm" icon="refresh" onClick={() => onRestart(run)} disabled={busy} title={`Restart ${name} with the same settings`}>Restart</Button>
+              <Button size="sm" icon="refresh" onClick={() => onRestart(run)} disabled={busy} title={t("Restart {name} with the same settings", { name })}>{t("Restart")}</Button>
             )}
-            <Button variant="danger" size="sm" icon="stop" onClick={() => onStop(run)} loading={busy} title={`Stop ${name}`}>Stop</Button>
-            <Button size="sm" variant="ghost" icon="terminal" onClick={() => onLogs(run)} title={`${name} console`}>Logs</Button>
+            <Button variant="danger" size="sm" icon="stop" onClick={() => onStop(run)} loading={busy} title={t("Stop {name}", { name })}>{t("Stop")}</Button>
+            <Button size="sm" variant="ghost" icon="terminal" onClick={() => onLogs(run)} title={t("{name} console", { name })}>{t("Logs")}</Button>
           </>
         ) : canLaunch && !run && !starting && (
-          <Button size="sm" icon="play" onClick={onLaunch} title={`Launch ${ENGINE_NAMES[kind]}`}>
-            Launch {ENGINE_NAMES[kind]}
+          <Button size="sm" icon="play" onClick={onLaunch} title={t("Launch {kind}", { kind: ENGINE_NAMES[kind] })}>
+            {t("Launch {kind}", { kind: ENGINE_NAMES[kind] })}
           </Button>
         )}
         {onModels && (
-          <Button size="sm" icon="models" onClick={onModels} aria-label={`Show ${name} models`} title={`Show ${name} models`}>
-            Models
+          <Button size="sm" icon="models" onClick={onModels} aria-label={t("Show {name} models", { name })} title={t("Show {name} models", { name })}>
+            {t("Models")}
           </Button>
         )}
-        <a className="web" href={info.website} target="_blank" rel="noreferrer" title={`${name} website`}>
+        <a className="web" href={info.website} target="_blank" rel="noreferrer" title={t("{name} website", { name })}>
           <Icon name="globe" size={14} />
-          <span className="web-label">Website</span>
+          <span className="web-label">{t("Website")}</span>
         </a>
-        <Menu label={`More actions for ${name}`} items={menu} />
+        <Menu label={t("More actions for {name}", { name })} items={menu} />
       </div>
     </Card>
   );

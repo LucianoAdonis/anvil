@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type DownloadItem, type HubEntry, type HubQuantFit } from "../../lib/api";
 import { errorText } from "../../lib/format";
@@ -70,7 +71,7 @@ export function useHubDownloads(setError: (value: string | null) => void, setNot
       put(key, { ...group, phase });
       if (phase === "failed" || phase === "review") {
         setNotice(null);
-        setError("Some files could not be confirmed. Check Downloads in Models and rescan the catalog.");
+        setError(t("Some files could not be confirmed. Check Downloads in Models and rescan the catalog."));
       }
     }
   }, [setError, setNotice]);
@@ -82,7 +83,7 @@ export function useHubDownloads(setError: (value: string | null) => void, setNot
       if (disposed) return;
       reconcile(items);
     }).then(fn => { if (disposed) fn(); else unsubscribe = fn; }).catch(() => {
-      if (!disposed) setError("Live download status is unavailable. Follow the queue in Models.");
+      if (!disposed) setError(t("Live download status is unavailable. Follow the queue in Models."));
     });
     return () => { disposed = true; unsubscribe?.(); };
   }, [reconcile, setError]);
@@ -94,7 +95,7 @@ export function useHubDownloads(setError: (value: string | null) => void, setNot
     const { blocked, files } = transferPlan(entry, q, vision);
     if (busy(tracked.current[key]?.phase) || blocked || !files.length) return;
     if (!repoHref(g.repo) || parts.length !== 1 || !parts[0].files.length || parts[0].bytes !== q.bytes) {
-      setError("The package listing is incomplete. Refresh the catalog and review its files.");
+      setError(t("The package listing is incomplete. Refresh the catalog and review its files."));
       return;
     }
     setError(null);
@@ -121,7 +122,7 @@ export function useHubDownloads(setError: (value: string | null) => void, setNot
           if (matches.length !== 1) throw e;
           job = matches[0];
         }
-        if (!job.id || ids.includes(job.id)) throw new Error("Ambiguous queue item");
+        if (!job.id || ids.includes(job.id)) throw new Error(t("Ambiguous queue item"));
         ids.push(job.id);
         observed.push({ id: job.id, state: job.state });
       }
@@ -131,14 +132,14 @@ export function useHubDownloads(setError: (value: string | null) => void, setNot
       const phase = status(group, current, false);
       put(key, { ...group, phase });
       if (phase === "review" || phase === "failed") {
-        setError("Could not confirm every file. Check Downloads in Models and rescan the catalog.");
+        setError(t("Could not confirm every file. Check Downloads in Models and rescan the catalog."));
       } else {
-        setNotice(`${entry.model.name} ${q.label} added to the queue. Manage downloads in Models.`);
+        setNotice(t("{name} {label} added to the queue. Manage downloads in Models.", { name: entry.model.name, label: q.label }));
       }
     } catch {
       put(key, { ids, phase: "failed", rescan: true });
-      setError(ids.length ? "Only some files joined the queue. Check Downloads in Models before retrying." :
-        "Could not confirm the download. Review the queue and disk space in Models before retrying.");
+      setError(ids.length ? t("Only some files joined the queue. Check Downloads in Models before retrying.") :
+        t("Could not confirm the download. Review the queue and disk space in Models before retrying."));
     }
   }
 
@@ -151,7 +152,7 @@ export function useHubDownloads(setError: (value: string | null) => void, setNot
       const pending = tracked.current;
       void api.downloadsList().then(rows => {
         if (seen === latest.current && pending === tracked.current) reconcile(rows);
-      }).catch(() => setError("Could not check the local queue. Review Downloads in Models."));
+      }).catch(() => setError(t("Could not check the local queue. Review Downloads in Models.")));
     }
   }
 

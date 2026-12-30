@@ -1,3 +1,5 @@
+import { msg, rich, t } from "../lib/i18n";
+import { FromData } from "../lib/fromData";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ENGINE_NAMES, modelBytes, runnableFile, storageApi, type EngineKind, type StorageAdviceItem } from "../lib/api";
 import SharedStorage from "../components/SharedStorage";
@@ -34,7 +36,7 @@ function localKey(path: string) {
   return /^[A-Za-z]:/.test(normalized) ? normalized.toLowerCase() : normalized;
 }
 
-const TIER: Record<SuggestedEntry["model"]["tier"], string> = { starter: "Starter", workstation: "Workstation", large: "Large" };
+const TIER: Record<SuggestedEntry["model"]["tier"], string> = { starter: msg("Starter"), workstation: msg("Workstation"), large: msg("Large") };
 const CONTEXT_PRESETS = [8192, 32768, 131072];
 const SEARCH_IDEAS = ["Qwen3.6", "Gemma 3", "Llama 3.1", "Mistral Small"];
 
@@ -106,7 +108,7 @@ export default function Models() {
         setBudget(budgetOf(hw));
         setDisk(diskFor(hw.disks, `${info.home}/models`));
         setDisks(hw.disks);
-        setLibraryDir(`${info.home}${info.home.includes("\\") ? "\\" : "/"}models`);
+        setLibraryDir(t("{home}{includes}models", { home: info.home, includes: info.home.includes("\\") ? "\\" : "/" }));
       })
       .catch(() => { /* Browsing is available without hardware or disk information. */ });
     return () => {
@@ -273,7 +275,7 @@ export default function Models() {
       const models = await api.hfSearch(query);
       if (seq === repoSeq.current) setHfModels(models);
     } catch (e) {
-      if (seq === repoSeq.current) setDownloadError(`Search failed: ${errorText(e)}`);
+      if (seq === repoSeq.current) setDownloadError(t("Search failed: {why}", { why: errorText(e) }));
     } finally {
       if (seq === repoSeq.current) setSearching(false);
     }
@@ -293,7 +295,7 @@ export default function Models() {
       setRepoGated(!!info?.gated);
       setHfFiles(list);
     } catch (e) {
-      if (seq === repoSeq.current) setDownloadError(`Could not read ${repo}. ${errorText(e)}`);
+      if (seq === repoSeq.current) setDownloadError(t("Could not read {repo}. {why}", { repo, why: errorText(e) }));
     } finally {
       if (seq === repoSeq.current) setListing(false);
     }
@@ -318,7 +320,7 @@ export default function Models() {
     } catch (e) {
       // A projector or part already in the library or the queue is fine.
       if (optional && /already in the (library|download queue)/.test(errorText(e))) return true;
-      setDownloadError(`Could not start download of ${path}: ${errorText(e)}`);
+      setDownloadError(t("Could not start download of {path}: {why}", { path, why: errorText(e) }));
       return false;
     }
   };
@@ -385,13 +387,13 @@ export default function Models() {
     setActiveTab("library");
     void handleSelectFile(path);
   };
-  const refreshButton = <Button size="sm" icon="refresh" loading={scanning} onClick={() => void refreshLibrary()}>Refresh library</Button>;
+  const refreshButton = <Button size="sm" icon="refresh" loading={scanning} onClick={() => void refreshLibrary()}>{t("Refresh library")}</Button>;
   const afterMove = (o: MoveOutcome) => {
     setMoving(null);
-    const parts = [`Moved to ${o.new_path}.`];
-    if (o.profiles_updated.length) parts.push(`${o.profiles_updated.length === 1 ? "Profile" : "Profiles"} ${o.profiles_updated.join(", ")} now ${o.profiles_updated.length === 1 ? "uses" : "use"} the new path.`);
-    if (o.folder_added) parts.push("Its folder was added to your model folders.");
-    if (o.left_behind.length) parts.push(`Could not remove the original ${o.left_behind.join(", ")}; delete it yourself to free the space.`);
+    const parts = [t("Moved to {new_path}.", { new_path: o.new_path })];
+    if (o.profiles_updated.length) parts.push(t("Profiles that now use the new path: {profiles_updated}.", { profiles_updated: o.profiles_updated.join(", ") }));
+    if (o.folder_added) parts.push(t("Its folder was added to your model folders."));
+    if (o.left_behind.length) parts.push(t("Could not remove the original {left_behind}; delete it yourself to free the space.", { left_behind: o.left_behind.join(", ") }));
     void refreshLibrary().then((updated) => {
       if (updated && o.new_path) {
         handleSelectFile(o.new_path);
@@ -401,11 +403,11 @@ export default function Models() {
     setMoveNote(parts.join(" "));
   };
   const afterRemove = (o: RemoveOutcome) => {
-    const name = removing?.file_name ?? "The model";
+    const name = removing?.file_name ?? t("The model");
     setRemoving(null);
     setSelectedPath(null);
-    const parts = [`Deleted ${name}: ${bytes(o.freed_bytes)} freed.`];
-    if (o.failed.length) parts.push(`Could not delete ${o.failed.map(([p, why]) => `${p} (${why})`).join(", ")}.`);
+    const parts = [t("Deleted {name}: {freed_bytes} freed.", { name, freed_bytes: bytes(o.freed_bytes) })];
+    if (o.failed.length) parts.push(t("Could not delete {why}.", { why: o.failed.map(([p, why]) => `${p} (${why})`).join(", ") }));
     setRemoveNote(parts.join(" "));
     void refreshLibrary();
   };
@@ -438,12 +440,12 @@ export default function Models() {
         q.complete && q.files[0].path.split("/").pop() === f.file_name);
       if (seq !== selectSeq.current) return;
       if (options.length !== 1) {
-        setPartsNote(`Could not identify one complete set of parts in ${repo}. Check the original source.`);
+        setPartsNote(t("Could not identify one complete set of parts in {repo}. Check the original source.", { repo }));
         return;
       }
       const parts = options[0].files;
       if (onDisk(repo, parts[0])?.path !== f.path) {
-        setPartsNote("This file is outside the download folder. Restore its parts beside it, or download the complete model to the Anvil library.");
+        setPartsNote(t("This file is outside the download folder. Restore its parts beside it, or download the complete model to the Anvil library."));
         return;
       }
       const present = parts.flatMap((part) => {
@@ -454,19 +456,19 @@ export default function Models() {
         const local = onDisk(repo, part);
         return local && part.size > 0 && local.size !== part.size;
       })) {
-        setPartsNote("A local part has a different size. Review the model in Storage before mixing versions.");
+        setPartsNote(t("A local part has a different size. Review the model in Storage before mixing versions."));
         return;
       }
       const missing = missingParts(f.file_name, present.map((x) => x.file_name), parts)
         .filter((part) => !inFlight.has(`${repo}/${part.path}`));
       for (const m of missing) {
         if (!await handleDownload(repo, m, true)) {
-          if (seq === selectSeq.current) setPartsNote("Some parts could not be queued. Check Downloads for details.");
+          if (seq === selectSeq.current) setPartsNote(t("Some parts could not be queued. Check Downloads for details."));
           return;
         }
       }
       if (seq !== selectSeq.current) return;
-      setPartsNote(missing.length ? `Queued ${missing.length} missing ${missing.length === 1 ? "part" : "parts"}. See Downloads.` : "All parts are already on disk or queued. Refresh the library after the downloads finish.");
+      setPartsNote(missing.length ? missing.length === 1 ? t("Queued 1 missing part. See Downloads.") : t("Queued {missing} missing parts. See Downloads.", { missing: missing.length }) : t("All parts are already on disk or queued. Refresh the library after the downloads finish."));
     } catch (e) {
       if (seq === selectSeq.current) setPartsNote(errorText(e));
     } finally {
@@ -477,23 +479,23 @@ export default function Models() {
   return (
     <div className="page">
       <PageHeader
-        title="Models"
-        description={showGuidance ? "Choose a model, run it, then open Chat." : undefined}
+        title={t("Models")}
+        description={showGuidance ? t("Choose a model, run it, then open Chat.") : undefined}
         actions={
           <SegmentedControl<Tab>
-            label="Models view"
+            label={t("Models view")}
             value={activeTab}
             onChange={setActiveTab}
             options={[
-              { id: "library", label: "Library", icon: "models", count: filteredFiles.length },
-              { id: "downloads", label: "Downloads", icon: "download" },
-              { id: "storage", label: "Storage", icon: "disk" },
+              { id: "library", label: t("Library"), icon: "models", count: filteredFiles.length },
+              { id: "downloads", label: t("Downloads"), icon: "download" },
+              { id: "storage", label: t("Storage"), icon: "disk" },
             ]}
           />
         }
       />
 
-      {scanError && <Notice tone="error">Could not scan the library. {scanError}{filesLoaded && " Showing the last successful scan."}</Notice>}
+      {scanError && <Notice tone="error">{t("Could not scan the library. {scanError}", { scanError })}{filesLoaded && t(" Showing the last successful scan.")}</Notice>}
       {activeTab === "storage" && (
         <div className="stack-lg">
           <div className="row">{refreshButton}</div>
@@ -513,28 +515,28 @@ export default function Models() {
           <div className="split library-layout">
             <section>
               <div className="section-head">
-                <h2>Library</h2>
-                {filteredFiles.length > 0 && <span className="hint">{filteredFiles.length} {filteredFiles.length === 1 ? "model" : "models"}, {bytes(totalSize)} in weights</span>}
+                <h2>{t("Library")}</h2>
+                {filteredFiles.length > 0 && <span className="hint">{filteredFiles.length === 1 ? t("1 model") : t("{filteredFiles} models", { filteredFiles: filteredFiles.length })}{t(", {totalSize} in weights", { totalSize: bytes(totalSize) })}</span>}
                 <div className="actions">{refreshButton}</div>
               </div>
               {!filesLoaded && scanError ? null : !filesLoaded ? (
-                <div className="model-list" role="status" aria-label="Scanning the library">
+                <div className="model-list" role="status" aria-label={t("Scanning the library")}>
                   {[0, 1, 2].map((i) => <Skeleton key={i} height={62} />)}
                 </div>
               ) : filteredFiles.length === 0 ? (
                 <EmptyState
                   icon="models"
-                  title="No models in your library"
+                  title={t("No models in your library")}
                   action={
                     <>
-                      <Button variant="primary" icon="sparkles" onClick={() => goTo("discover")}>Find a model</Button>
-                      <Button icon="search" onClick={() => setActiveTab("downloads")}>Search Hugging Face</Button>
+                      <Button variant="primary" icon="sparkles" onClick={() => goTo("discover")}>{t("Find a model")}</Button>
+                      <Button icon="search" onClick={() => setActiveTab("downloads")}>{t("Search Hugging Face")}</Button>
                     </>
                   }
                 >
                   {files.some((f) => f.extra_shard) ? (
-                    <>Found split files without a first part. <Button variant="ghost" size="sm" onClick={() => setActiveTab("storage")}>Review missing parts</Button></>
-                  ) : "Discover estimates which models may fit this PC. Downloads appear here."}
+                    <>{t("Found split files without a first part.")}{" "}<Button variant="ghost" size="sm" onClick={() => setActiveTab("storage")}>{t("Review missing parts")}</Button></>
+                  ) : t("Discover estimates which models may fit this PC. Downloads appear here.")}
                 </EmptyState>
               ) : (
                 <LibraryBrowser models={filteredFiles} disks={disks} budget={budget} selectedPath={selectedPath} onSelect={handleSelectFile} />
@@ -542,26 +544,26 @@ export default function Models() {
               <MlxLibrary />
             </section>
 
-            <aside ref={detailsRef} tabIndex={-1} aria-label="Model details" className="library-details">
+            <aside ref={detailsRef} tabIndex={-1} aria-label={t("Model details")} className="library-details">
               {selectedPath ? (
                 <Card>
                   <div className="card-head" style={{ alignItems: "flex-start" }}>
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div className="cell-main" style={{ overflowWrap: "anywhere" }}>{selectedFile?.file_name ?? selectedPath}</div>
-                      <div className="small muted">{selectedFile ? `${bytes(modelBytes(selectedFile))} on disk${selectedFile.shards && selectedFile.shards > 1 ? ` in ${selectedFile.shards} parts` : ""}` : ""}</div>
+                      <div className="small muted">{selectedFile ? t("{selectedFile} on disk{shards}", { selectedFile: bytes(modelBytes(selectedFile)), shards: selectedFile.shards && selectedFile.shards > 1 ? t(" in {shards} parts", { shards: selectedFile.shards }) : "" }) : ""}</div>
                     </div>
                     {!selectedIncomplete && <RunModelButton key={selectedPath} size="md" variant="primary" target={{ path: selectedPath, file_name: selectedFile?.file_name ?? null, name: null }} label={selectedFile?.file_name ?? selectedPath} />}
                   </div>
                   {selectedFile && selectedIncomplete && (
                     <div className="card-section">
                       <Notice tone="error">
-                        Only {selectedFile.shards ?? 1} of {selectedFile.shards_expected} parts of this model are on disk, so it cannot load.
-                        {selectedFile.repo ? " Download the missing parts to finish it." : " Download the missing parts from where this model came from."}
+                        {t("Only {shards} of {shards_expected} parts of this model are on disk, so it cannot load.", { shards: selectedFile.shards ?? 1, shards_expected: selectedFile.shards_expected! })}
+                        {selectedFile.repo ? t(" Download the missing parts to finish it.") : t(" Download the missing parts from where this model came from.")}
                       </Notice>
                       {selectedFile.repo && (
                         <>
-                          <p className="small muted">This checks {selectedFile.repo} on Hugging Face and queues parts in the Anvil library.</p>
-                          <Button icon="download" loading={repairing} style={{ marginTop: 8 }} onClick={() => void downloadMissingParts(selectedFile)}>Download the missing parts</Button>
+                          <p className="small muted">{t("This checks {repo} on Hugging Face and queues parts in the Anvil library.", { repo: selectedFile.repo })}</p>
+                          <Button icon="download" loading={repairing} style={{ marginTop: 8 }} onClick={() => void downloadMissingParts(selectedFile)}>{t("Download the missing parts")}</Button>
                         </>
                       )}
                       {partsNote && <p className="small muted" style={{ marginTop: 6 }}>{partsNote}</p>}
@@ -572,53 +574,53 @@ export default function Models() {
                     <div className="run-summary" role="status">
                       {fitEstimate ? (
                         <span className={fitEstimate.verdict === "does_not_fit" ? "bad-text" : undefined}>
-                          Estimated at {num(context)} tokens · {bytes(fitEstimate.total_bytes)} ·{" "}
-                          {fitEstimate.verdict === "fits_vram" ? "Likely fits in GPU memory" : fitEstimate.verdict === "partial_offload" ? "May need slower CPU offload" : "Likely too large"}
+                          {t("Estimated at {context} tokens · {total_bytes} ·", { context: num(context), total_bytes: bytes(fitEstimate.total_bytes) })}{" "}
+                          {fitEstimate.verdict === "fits_vram" ? t("Likely fits in GPU memory") : fitEstimate.verdict === "partial_offload" ? t("May need slower CPU offload") : t("Likely too large")}
                         </span>
-                      ) : "Run checks your installed engines before you confirm."}
+                      ) : t("Run checks your installed engines before you confirm.")}
                     </div>
                   )}
                   <div className="card-foot" style={{ flexWrap: "wrap" }}>
-                    <Button icon="link" onClick={handleExpose}>Add to LM Studio</Button>
-                    {selectedFile && <Button icon="folder" onClick={() => setMoving(selectedFile)}>Move to another disk</Button>}
-                    {selectedFile && <Button variant="ghost" icon="trash" onClick={() => setRemoving(selectedFile)}>Delete</Button>}
+                    <Button icon="link" onClick={handleExpose}>{t("Add to LM Studio")}</Button>
+                    {selectedFile && <Button icon="folder" onClick={() => setMoving(selectedFile)}>{t("Move to another disk")}</Button>}
+                    {selectedFile && <Button variant="ghost" icon="trash" onClick={() => setRemoving(selectedFile)}>{t("Delete")}</Button>}
                     {exposeResult && (
                       <span className="small muted">
-                        {exposeResult === "hardlink" && "Added as a hard link (no extra disk space)."}
-                        {exposeResult === "symlink" && "Added as a symbolic link."}
-                        {exposeResult === "copy" && "Copied."}
-                        {exposeResult === "existing" && "Already there."}
+                        {exposeResult === "hardlink" && t("Added as a hard link (no extra disk space).")}
+                        {exposeResult === "symlink" && t("Added as a symbolic link.")}
+                        {exposeResult === "copy" && t("Copied.")}
+                        {exposeResult === "existing" && t("Already there.")}
                         {!["hardlink", "symlink", "copy", "existing"].includes(exposeResult) && <span style={{ color: "var(--bad)" }}>{exposeResult}</span>}
                       </span>
                     )}
                   </div>
                   {moveNote && <div className="card-section"><Notice tone="success">{moveNote}</Notice></div>}
                   <details className="card-section model-technical" open={isExpert}>
-                    <summary>Model details and memory estimate</summary>
-                    <p className="small muted">These settings change the estimate only. Run uses the engine’s launch settings.</p>
+                    <summary>{t("Model details and memory estimate")}</summary>
+                    <p className="small muted">{t("These settings change the estimate only. Run uses the engine’s launch settings.")}</p>
                     {ggufInfo ? (
                       <>
                         <div className="card-section">
-                          <div className="fieldset-title">Header</div>
+                          <div className="fieldset-title">{t("Header")}</div>
                           <div className="kv-grid">
-                            <div className="kv"><div className="k">Architecture</div><div className="v">{ggufInfo.architecture ?? "unknown"}</div></div>
-                            <div className="kv"><div className="k">Layers</div><div className="v">{ggufInfo.block_count ?? "n/a"}</div></div>
-                            <div className="kv"><div className="k">Trained context</div><div className="v">{ggufInfo.context_length != null ? `${num(ggufInfo.context_length)} tokens` : "n/a"}</div></div>
-                            <div className="kv"><div className="k">KV heads</div><div className="v">{ggufInfo.head_count_kv ?? "n/a"}</div></div>
-                            <div className="kv"><div className="k">Experts</div><div className="v">{ggufInfo.expert_count ?? "none"}</div></div>
-                            <div className="kv"><div className="k">Name</div><div className="v" title={ggufInfo.name ?? undefined}>{ggufInfo.name ?? "n/a"}</div></div>
+                            <div className="kv"><div className="k">{t("Architecture")}</div><div className="v">{ggufInfo.architecture ?? "unknown"}</div></div>
+                            <div className="kv"><div className="k">{t("Layers")}</div><div className="v">{ggufInfo.block_count ?? "n/a"}</div></div>
+                            <div className="kv"><div className="k">{t("Trained context")}</div><div className="v">{ggufInfo.context_length != null ? t("{context_length} tokens", { context_length: num(ggufInfo.context_length) }) : "n/a"}</div></div>
+                            <div className="kv"><div className="k">{t("KV heads")}</div><div className="v">{ggufInfo.head_count_kv ?? "n/a"}</div></div>
+                            <div className="kv"><div className="k">{t("Experts")}</div><div className="v">{ggufInfo.expert_count ?? "none"}</div></div>
+                            <div className="kv"><div className="k">{t("Name")}</div><div className="v" title={ggufInfo.name ?? undefined}>{ggufInfo.name ?? "n/a"}</div></div>
                           </div>
                         </div>
 
                         <div className="card-section">
-                          <div className="fieldset-title">VRAM fit <HelpTip term="fit" /></div>
+                          <div className="fieldset-title">{rich("VRAM fit {help}", { help: <HelpTip term="fit" /> })}</div>
                           <div className="form-2">
                             <label>
-                              <span>Context <HelpTip term="context" /></span>
+                              <span>{rich("Context {help}", { help: <HelpTip term="context" /> })}</span>
                               <input type="number" min={1} step={1} aria-invalid={!validContext} value={context || ""} onChange={(e) => setContext(Number(e.target.value))} />
                             </label>
                             <label>
-                              <span>KV cache <HelpTip term="kv-cache-quant" /></span>
+                              <span>{rich("KV cache {help}", { help: <HelpTip term="kv-cache-quant" /> })}</span>
                               <select value={kvCache} onChange={(e) => setKvCache(e.target.value)}>
                                 <option value="f16">f16</option>
                                 <option value="q8_0">q8_0</option>
@@ -626,7 +628,7 @@ export default function Models() {
                               </select>
                             </label>
                           </div>
-                          <div className="chips" style={{ marginTop: 8 }} role="group" aria-label="Context presets">
+                          <div className="chips" style={{ marginTop: 8 }} role="group" aria-label={t("Context presets")}>
                             {CONTEXT_PRESETS.map((c) => (
                               <Button key={c} size="sm" variant={context === c ? "primary" : "secondary"} aria-pressed={context === c} onClick={() => setContext(c)}>
                                 {c / 1024}K
@@ -634,28 +636,28 @@ export default function Models() {
                             ))}
                           </div>
 
-                          {!validContext && <p className="small bad-text" role="alert">Enter a positive whole number of tokens.</p>}
+                          {!validContext && <p className="small bad-text" role="alert">{t("Enter a positive whole number of tokens.")}</p>}
                           {!!ggufInfo.context_length && context > ggufInfo.context_length && (
-                            <p className="small bad-text">Above the trained context of {num(ggufInfo.context_length)} tokens. Check the model’s long-context support before running it.</p>
+                            <p className="small bad-text">{t("Above the trained context of {context_length} tokens. Check the model’s long-context support before running it.", { context_length: num(ggufInfo.context_length) })}</p>
                           )}
                           {!selectedIncomplete && (
                             <Button size="sm" style={{ marginTop: 8 }} disabled={!validContext} onClick={() => setPlanning(true)}>
-                              Compare contexts and caches
+                              {t("Compare contexts and caches")}
                             </Button>
                           )}
 
                           {fitEstimate && !selectedIncomplete && (
                             <div className="verdict" style={{ marginTop: 12 }}>
                               <div className="row" style={{ justifyContent: "space-between" }}>
-                                {fitEstimate.verdict === "fits_vram" && <Badge tone="ok" dot>Fits in VRAM</Badge>}
+                                {fitEstimate.verdict === "fits_vram" && <Badge tone="ok" dot>{t("Fits in VRAM")}</Badge>}
                                 {fitEstimate.verdict === "partial_offload" && (
-                                  <Badge tone="warn" dot>Needs partial offload ({pct(fitEstimate.gpu_fraction)} on GPU)</Badge>
+                                  <Badge tone="warn" dot>{t("Needs partial offload ({gpu_fraction} on GPU)", { gpu_fraction: pct(fitEstimate.gpu_fraction) })}</Badge>
                                 )}
-                                {fitEstimate.verdict === "does_not_fit" && <Badge tone="bad" dot>Does not fit</Badge>}
-                                <span className="small muted num" title="An estimate from the GGUF header and this PC's memory">Total: about {bytes(fitEstimate.total_bytes)} (estimate)</span>
+                                {fitEstimate.verdict === "does_not_fit" && <Badge tone="bad" dot>{t("Does not fit")}</Badge>}
+                                <span className="small muted num" title={t("An estimate from the GGUF header and this PC's memory")}>{t("Total: about {total_bytes} (estimate)", { total_bytes: bytes(fitEstimate.total_bytes) })}</span>
                               </div>
                               <ProgressBar
-                                label="Share of the model on the GPU"
+                                label={t("Share of the model on the GPU")}
                                 value={fitEstimate.gpu_fraction}
                                 tone={fitEstimate.verdict === "fits_vram" ? "ok" : fitEstimate.verdict === "partial_offload" ? "warn" : "bad"}
                               />
@@ -665,10 +667,10 @@ export default function Models() {
                         </div>
                       </>
                     ) : ggufInfo === null ? (
-                      <p className="small muted">Could not read the model header. Check the file or select it again.</p>
+                      <p className="small muted">{t("Could not read the model header. Check the file or select it again.")}</p>
                     ) : (
-                      <div className="card-section stack" role="status" aria-label="Loading model info">
-                        <span className="sr-only">Loading model info...</span>
+                      <div className="card-section stack" role="status" aria-label={t("Loading model info")}>
+                        <span className="sr-only">{t("Loading model info...")}</span>
                         <Skeleton height={48} />
                         <Skeleton width="70%" />
                         <Skeleton width="50%" />
@@ -676,27 +678,27 @@ export default function Models() {
                     )}
                     {selectedFile?.also_at && selectedFile.also_at.length > 0 && (
                       <div className="small muted" style={{ overflowWrap: "anywhere" }} title={selectedFile.also_at.join("\n")}>
-                        Also at {selectedFile.also_at.join(", ")} (the same file, linked; it takes no extra space)
+                        {t("Also at {also_at} (the same file, linked; it takes no extra space)", { also_at: selectedFile.also_at.join(", ") })}
                       </div>
                     )}
                     {selectedFile?.repo && !hfInfo && (
                       <div className="card-section stack small">
-                        <p className="muted">Send {selectedFile.repo} to Hugging Face to check the license and base model. This ID comes from the folder names.</p>
-                        <Button size="sm" loading={lookup === "loading"} onClick={() => void lookupRepo(selectedFile.repo!)}>Look up on Hugging Face</Button>
-                        {lookup === "error" && <Notice tone="warn">No repository details available. Check the ID or try again.</Notice>}
+                        <p className="muted">{t("Send {repo} to Hugging Face to check the license and base model. This ID comes from the folder names.", { repo: selectedFile.repo })}</p>
+                        <Button size="sm" loading={lookup === "loading"} onClick={() => void lookupRepo(selectedFile.repo!)}>{t("Look up on Hugging Face")}</Button>
+                        {lookup === "error" && <Notice tone="warn">{t("No repository details available. Check the ID or try again.")}</Notice>}
                       </div>
                     )}
                     {hfInfo && (
                       <div className="card-section small">
-                        <div className="fieldset-title">Hugging Face</div>
+                        <div className="fieldset-title">{t("Hugging Face")}</div>
                         <p>
                           <a href={`https://huggingface.co/${hfInfo.id}`} target="_blank" rel="noreferrer">{hfInfo.id}</a>
-                          {hfInfo.gated && <> <Badge tone="warn">Gated</Badge></>}
+                          {hfInfo.gated && <> <Badge tone="warn">{t("Gated")}</Badge></>}
                         </p>
                         <p className="muted" style={{ marginTop: 4 }}>
-                          License {hfInfo.license ?? "not stated"} · {num(hfInfo.downloads)} downloads · {hfInfo.likes} likes
+                          {t("License {license} · {downloads} downloads · {likes} likes", { license: hfInfo.license ?? t("not stated"), downloads: num(hfInfo.downloads), likes: hfInfo.likes })}
                         </p>
-                        {hfInfo.base_model && <p className="muted" style={{ marginTop: 2 }}>Base model: {hfInfo.base_model}</p>}
+                        {hfInfo.base_model && <p className="muted" style={{ marginTop: 2 }}>{t("Base model: {base_model}", { base_model: hfInfo.base_model })}</p>}
                       </div>
                     )}
                   </details>
@@ -704,8 +706,8 @@ export default function Models() {
               ) : (
                 <>
                   {removeNote && <Notice tone="success">{removeNote}</Notice>}
-                  <EmptyState icon="file" title="Select a model">
-                    Choose a file from the library. Run checks for a compatible engine before you confirm.
+                  <EmptyState icon="file" title={t("Select a model")}>
+                    {t("Choose a file from the library. Run checks for a compatible engine before you confirm.")}
                   </EmptyState>
                 </>
               )}
@@ -714,14 +716,14 @@ export default function Models() {
 
           <section className="section">
             <div className="section-head">
-              <h2>Suggested models</h2>
-              <span className="hint">Picked for this PC's GPU</span>
-              <div className="actions"><Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => goTo("discover")}>More on Discover</Button></div>
+              <h2>{t("Suggested models")}</h2>
+              <span className="hint">{t("Picked for this PC's GPU")}</span>
+              <div className="actions"><Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => goTo("discover")}>{t("More on Discover")}</Button></div>
             </div>
             {suggestedError && <Notice tone="error">{suggestedError}</Notice>}
             {!suggestedError && suggestedModels.length === 0 && (
-              <EmptyState icon="sparkles" title="No suggestions for this PC">
-                Suggestions appear once hardware info is available and the catalog has entries.
+              <EmptyState icon="sparkles" title={t("No suggestions for this PC")}>
+                {t("Suggestions appear once hardware info is available and the catalog has entries.")}
               </EmptyState>
             )}
             {!suggestedError && suggestedModels.length > 0 && (
@@ -734,19 +736,19 @@ export default function Models() {
                     <Card key={entry.model.id} className="model-card">
                       <div className="model-card-name">
                         <h3>{entry.model.name}</h3>
-                        <div className="small muted">{entry.model.params} · {TIER[entry.model.tier]}</div>
+                        <div className="small muted">{entry.model.params} · {t(TIER[entry.model.tier])}</div>
                       </div>
-                      <p className="summary">{entry.model.summary}</p>
+                      <p className="summary"><FromData text={entry.model.summary} /></p>
                       <div className="model-card-specs">
                         <Chip accent>{entry.model.quant}</Chip>
                         <span className="fig">{bytes(entry.model.bytes)}</span>
                         <span className="small subtle">{entry.model.engines.map((k) => ENGINE_NAMES[k as EngineKind] ?? k).join(", ")}</span>
                       </div>
-                      <div className="model-card-fit"><Badge tone={fit.tone} dot>{fit.text}</Badge></div>
+                      <div className="model-card-fit"><Badge tone={fit.tone} dot>{t(fit.text)}</Badge></div>
                       <div className="model-card-actions">
                         {entry.downloaded ? (
                           <>
-                            <Badge tone="ok">Downloaded</Badge>
+                            <Badge tone="ok">{t("Downloaded")}</Badge>
                             <RunModelButton target={{ path: null, file_name: entry.model.file, name: null }} label={entry.model.name} />
                           </>
                         ) : (
@@ -754,7 +756,7 @@ export default function Models() {
                             size="sm"
                             icon="download"
                             loading={downloading}
-                            aria-label={`Download ${entry.model.name}`}
+                            aria-label={t("Download {name}", { name: entry.model.name })}
                             onClick={() =>
                               askDownload({
                                 repo: entry.model.repo,
@@ -765,7 +767,7 @@ export default function Models() {
                               })
                             }
                           >
-                            Download
+                            {t("Download")}
                           </Button>
                         )}
                       </div>
@@ -801,13 +803,13 @@ export default function Models() {
               <Icon name="search" size={16} />
               <input
                 type="search"
-                aria-label="Search Hugging Face"
-                placeholder="Search Hugging Face for GGUF models"
+                aria-label={t("Search Hugging Face")}
+                placeholder={t("Search Hugging Face for GGUF models")}
                 value={hfQuery}
                 onChange={(e) => setHfQuery(e.target.value)}
               />
             </div>
-            <Button type="submit" variant="primary" loading={searching}>Search</Button>
+            <Button type="submit" variant="primary" loading={searching}>{t("Search")}</Button>
           </form>
 
           <DownloadsPanel onDone={() => void refreshLibrary()} />
@@ -815,8 +817,8 @@ export default function Models() {
           {hfModels.length > 0 && (
             <section>
               <div className="section-head">
-                <h2>Repositories</h2>
-                <span className="hint">{hfModels.length} found</span>
+                <h2>{t("Repositories")}</h2>
+                <span className="hint">{t("{hfModels} found", { hfModels: hfModels.length })}</span>
               </div>
               <div className="grid-cards">
                 {hfModels.map((m) => (
@@ -839,24 +841,24 @@ export default function Models() {
             </section>
           )}
 
-          {listing && <p role="status">Reading repository files…</p>}
-          {selectedRepo && !listing && !downloadError && hfFiles.length === 0 && <p className="muted">No files listed for {selectedRepo}.</p>}
+          {listing && <p role="status">{t("Reading repository files…")}</p>}
+          {selectedRepo && !listing && !downloadError && hfFiles.length === 0 && <p className="muted">{t("No files listed for {selectedRepo}.", { selectedRepo })}</p>}
           {selectedRepo && hfFiles.length > 0 && (
             <section>
               <div className="section-head">
-                <h2>Models in {selectedRepo}</h2>
+                <h2>{t("Models in {selectedRepo}", { selectedRepo })}</h2>
                 <div className="actions">
-                  {projectorPresent && <Chip>Vision projector on disk</Chip>}
+                  {projectorPresent && <Chip>{t("Vision projector on disk")}</Chip>}
                   {repoProjector && !projectorPresent && (
                     <label className="row small" style={{ gap: 6 }}>
                       <input type="checkbox" checked={includeVision} onChange={(e) => setIncludeVision(e.target.checked)} />
-                      Include vision (+{bytes(repoProjector.size)})
+                      {t("Include vision (+{size})", { size: bytes(repoProjector.size) })}
                     </label>
                   )}
                   <input
                     type="text"
-                    aria-label="Quant filter"
-                    placeholder="Filter by quant, such as Q4"
+                    aria-label={t("Quant filter")}
+                    placeholder={t("Filter by quant, such as Q4")}
                     value={downloadFilterQuant}
                     onChange={(e) => setDownloadFilterQuant(e.target.value)}
                     style={{ width: 220 }}
@@ -865,19 +867,19 @@ export default function Models() {
               </div>
               {repoGated && (
                 <Notice tone={hf.token ? "info" : "warn"}>
-                  This repository is gated. Accept its license on <a href={`https://huggingface.co/${selectedRepo}`} target="_blank" rel="noreferrer">huggingface.co</a>
-                  {hf.token ? " with the account you signed in with, if you have not yet." : <>, then sign in with that account to download here. <Button size="sm" onClick={() => setHfOpen(true)}>Sign in</Button></>}
+                  {t("This repository is gated. Accept its license on")}{" "}<a href={`https://huggingface.co/${selectedRepo}`} target="_blank" rel="noreferrer">{t("huggingface.co")}</a>
+                  {hf.token ? t(" with the account you signed in with, if you have not yet.") : <>{t(", then sign in with that account to download here.")}{" "}<Button size="sm" onClick={() => setHfOpen(true)}>{t("Sign in")}</Button></>}
                 </Notice>
               )}
               <TableWrap>
                 <table>
                   <thead>
                     <tr>
-                      <th>File</th>
-                      <th>Quant</th>
-                      <th className="num">Size</th>
-                      <th>On this PC</th>
-                      <th><span className="sr-only">Action</span></th>
+                      <th>{t("File")}</th>
+                      <th>{t("Quant")}</th>
+                      <th className="num">{t("Size")}</th>
+                      <th>{t("On this PC")}</th>
+                      <th><span className="sr-only">{t("Action")}</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -892,43 +894,43 @@ export default function Models() {
                           <div className="cell-flex">
                             <Icon name="file" size={15} />
                             <span className="truncate">{first.path}</span>
-                            {q.complete && q.files.length > 1 && <Chip>{q.files.length} parts</Chip>}
-                            {!q.complete && <Badge tone="bad">{q.files.length} of {q.expected} parts listed</Badge>}
+                            {q.complete && q.files.length > 1 && <Chip>{t("{files} parts", { files: q.files.length })}</Chip>}
+                            {!q.complete && <Badge tone="bad">{t("{files} of {expected} parts listed", { files: q.files.length, expected: q.expected })}</Badge>}
                           </div>
                         </td>
-                        <td>{first.quant ? <Chip accent>{first.quant}</Chip> : <span className="muted">unknown</span>}</td>
+                        <td>{first.quant ? <Chip accent>{first.quant}</Chip> : <span className="muted">{t("unknown")}</span>}</td>
                         <td className="num">
                           {bytes(q.bytes)}
                           {q.complete && !q.conflict && q.missing.length > 0 && q.transferBytes !== q.bytes && (
-                            <div className="small muted">{bytes(q.transferBytes)} to download</div>
+                            <div className="small muted">{t("{transferBytes} to download", { transferBytes: bytes(q.transferBytes) })}</div>
                           )}
                         </td>
                         <td>
-                          {fit ? <Badge tone={fit.tone} dot>{fit.text}</Badge> : <span className="muted">unknown</span>}
+                          {fit ? <Badge tone={fit.tone} dot>{t(fit.text)}</Badge> : <span className="muted">{t("unknown")}</span>}
                         </td>
                         <td className="actions">
                           {!q.complete ? (
-                            <span className="small muted">Incomplete listing</span>
+                            <span className="small muted">{t("Incomplete listing")}</span>
                           ) : downloading ? (
-                            <Badge tone="accent" dot>Downloading</Badge>
+                            <Badge tone="accent" dot>{t("Downloading")}</Badge>
                           ) : q.conflict ? (
                             <>
-                              <span className="small bad-text">Different size on disk</span>
-                              <Button size="sm" variant="ghost" onClick={() => setActiveTab("storage")}>Review storage</Button>
+                              <span className="small bad-text">{t("Different size on disk")}</span>
+                              <Button size="sm" variant="ghost" onClick={() => setActiveTab("storage")}>{t("Review storage")}</Button>
                             </>
                           ) : !q.missing.length && q.local ? (
-                            <Button size="sm" aria-label={`Open ${first.path} in Library`} title="Destination already present. Contents have not been verified."
-                              onClick={() => openInLibrary(q.local!.path)}>Open in Library</Button>
+                            <Button size="sm" aria-label={t("Open {path} in Library", { path: first.path })} title={t("Destination already present. Contents have not been verified.")}
+                              onClick={() => openInLibrary(q.local!.path)}>{t("Open in Library")}</Button>
                           ) : repoGated && !hf.token ? (
-                            <span className="small muted">Gated</span>
+                            <span className="small muted">{t("Gated")}</span>
                           ) : (
                             <Button
                               size="sm"
                               icon="download"
-                              aria-label={partial ? `Download missing parts for ${first.path}` : `Download ${first.path}`}
+                              aria-label={partial ? t("Download missing parts for {path}", { path: first.path }) : t("Download {path}", { path: first.path })}
                               onClick={() => askDownload({ repo: selectedRepo, files: q.missing, name: first.path.split("/").pop() ?? first.path, bytes: q.bytes, transferBytes: q.transferBytes, fit: budget ? q.fit : null, quants: repoQuants, repoFiles: hfFiles })}
                             >
-                              {partial ? "Download missing parts" : "Download"}
+                              {partial ? t("Download missing parts") : t("Download")}
                             </Button>
                           )}
                         </td>
@@ -939,7 +941,7 @@ export default function Models() {
                 </table>
               </TableWrap>
               {shownQuants.length === 0 && (
-                <p className="muted" style={{ marginTop: 10 }}>No GGUF files match. Clear the filter or try another repository.</p>
+                <p className="muted" style={{ marginTop: 10 }}>{t("No GGUF files match. Clear the filter or try another repository.")}</p>
               )}
             </section>
           )}
@@ -947,7 +949,7 @@ export default function Models() {
           {hfModels.length === 0 && selectedRepo === null && (
             <EmptyState
               icon="search"
-              title="Search for a model"
+              title={t("Search for a model")}
               action={
                 <div className="chips" style={{ justifyContent: "center" }}>
                   {SEARCH_IDEAS.map((q) => (
@@ -956,7 +958,7 @@ export default function Models() {
                 </div>
               }
             >
-              Anvil lists GGUF repositories on Hugging Face and checks each file's SHA-256 after download when Hugging Face lists one (it does for model files).
+              {t("Anvil lists GGUF repositories on Hugging Face and checks each file's SHA-256 after download when Hugging Face lists one (it does for model files).")}
             </EmptyState>
           )}
         </div>

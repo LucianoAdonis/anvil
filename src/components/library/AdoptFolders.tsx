@@ -1,14 +1,15 @@
+import { msg, t } from "../../lib/i18n";
 import { useEffect, useState } from "react";
 import { api, type AdoptCandidate, type AdoptMode, type AdoptStatus } from "../../lib/api";
 import { bytes, errorText } from "../../lib/format";
 import { Badge, Button, Card, EmptyState, Icon, Notice, Skeleton, TableWrap, type Tone } from "../ui";
 
 const STATUS: Record<AdoptStatus, [Tone, string]> = {
-  ready: ["ok", "ready"],
-  in_library: ["neutral", "in the library"],
-  conflict: ["bad", "different file in the library"],
-  duplicate: ["warn", "second copy"],
-  other_drive: ["neutral", "other drive"],
+  ready: ["ok", msg("ready")],
+  in_library: ["neutral", msg("in the library")],
+  conflict: ["bad", msg("different file in the library")],
+  duplicate: ["warn", msg("second copy")],
+  other_drive: ["neutral", msg("other drive")],
 };
 
 // Adopt the folders engines already use (LM Studio, C:\ai\models, extra folders) into the
@@ -37,7 +38,7 @@ export default function AdoptFolders({ onAdopted }: { onAdopted?: () => void }) 
   async function adoptOne(c: AdoptCandidate, mode: AdoptMode, confirmed: boolean): Promise<boolean> {
     try {
       const o = await api.libraryAdopt(c.path, mode, confirmed);
-      setResults((r) => ({ ...r, [c.path]: o.verified ? (mode === "link" ? "linked into the library (verified)" : "moved and linked back (verified)") : "done, not verified" }));
+      setResults((r) => ({ ...r, [c.path]: o.verified ? (mode === "link" ? t("linked into the library (verified)") : t("moved and linked back (verified)")) : t("done, not verified") }));
       return true;
     } catch (e) {
       setResults((r) => ({ ...r, [c.path]: errorText(e) }));
@@ -49,8 +50,8 @@ export default function AdoptFolders({ onAdopted }: { onAdopted?: () => void }) 
     let confirmed = false;
     if (mode === "move_and_link_back") {
       confirmed = window.confirm(
-        `Move ${c.file_name} into the Anvil library and put a hard link back in ${c.root}?\n\n` +
-          "The move is a rename on the same drive (no copy). The engine keeps finding the file at its old path. If the link back fails, the move is undone.",
+        t("Move {file_name} into the Anvil library and put a hard link back in {root}?\n\n", { file_name: c.file_name, root: c.root }) +
+          t("The move is a rename on the same drive (no copy). The engine keeps finding the file at its old path. If the link back fails, the move is undone."),
       );
       if (!confirmed) return;
     }
@@ -63,7 +64,7 @@ export default function AdoptFolders({ onAdopted }: { onAdopted?: () => void }) 
 
   async function adoptAll() {
     const ready = (plan ?? []).filter((c) => c.status === "ready");
-    if (!window.confirm(`Add ${ready.length} files to the library with hard links? Nothing in the engine folders changes.`)) return;
+    if (!window.confirm(t("Add {ready} files to the library with hard links? Nothing in the engine folders changes.", { ready: ready.length }))) return;
     setBusy("all");
     for (const c of ready) await adoptOne(c, "link", false);
     setBusy(null);
@@ -89,30 +90,29 @@ export default function AdoptFolders({ onAdopted }: { onAdopted?: () => void }) 
     <section className="adopt stack-lg">
       <div>
         <div className="section-head">
-          <h2>Engine folders</h2>
+          <h2>{t("Engine folders")}</h2>
           <div className="actions">
-            <Button icon="refresh" onClick={() => void load()}>Rescan folders</Button>
+            <Button icon="refresh" onClick={() => void load()}>{t("Rescan folders")}</Button>
             <Button variant="primary" icon="link" onClick={() => void adoptAll()} disabled={busy !== null || ready.length === 0} loading={busy === "all"}>
-              {busy === "all" ? "Linking..." : `Add ${ready.length} to the library`}
+              {busy === "all" ? t("Linking...") : t("Add {ready} to the library", { ready: ready.length })}
             </Button>
           </div>
         </div>
         <p className="muted" style={{ maxWidth: "80ch" }}>
-          Bring the models engines already keep into the Anvil library without a second copy. A hard link makes the same file
-          appear in both places; nothing is copied and nothing is deleted.
+          {t("Bring the models engines already keep into the Anvil library without a second copy. A hard link makes the same file appear in both places; nothing is copied and nothing is deleted.")}
         </p>
       </div>
       {error && <Notice tone="error">{error}</Notice>}
       {plan === null ? (
-        <div className="stack" role="status" aria-label="Scanning engine folders...">
+        <div className="stack" role="status" aria-label={t("Scanning engine folders...")}>
           <Skeleton height={44} />
           <Skeleton height={120} />
         </div>
       ) : plan.length === 0 ? (
-        <EmptyState icon="check" title="Nothing to adopt" compact>Every model is already in the library.</EmptyState>
+        <EmptyState icon="check" title={t("Nothing to adopt")} compact>{t("Every model is already in the library.")}</EmptyState>
       ) : (
         <>
-          <Notice tone={ready.length ? "info" : "success"}>{`${ready.length} files (${bytes(readyBytes)}) can join the library without copying.`}</Notice>
+          <Notice tone={ready.length ? "info" : "success"}>{ready.length === 1 ? t("1 file ({size}) can join the library without copying.", { size: bytes(readyBytes) }) : t("{ready} files ({readyBytes}) can join the library without copying.", { ready: ready.length, readyBytes: bytes(readyBytes) })}</Notice>
           {roots.map((root) => (
             <Card key={root} flush>
               <div className="cell-flex" style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
@@ -123,10 +123,10 @@ export default function AdoptFolders({ onAdopted }: { onAdopted?: () => void }) 
                 <table>
                   <thead>
                     <tr>
-                      <th>File</th>
-                      <th className="num">Size</th>
-                      <th>Status</th>
-                      <th><span className="sr-only">Actions</span></th>
+                      <th>{t("File")}</th>
+                      <th className="num">{t("Size")}</th>
+                      <th>{t("Status")}</th>
+                      <th><span className="sr-only">{t("Actions")}</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -137,27 +137,27 @@ export default function AdoptFolders({ onAdopted }: { onAdopted?: () => void }) 
                           <td>
                             <div className="cell-main">{c.file_name}</div>
                             <div className="cell-sub mono">{c.repo ?? c.path}</div>
-                            {hashes[c.path] && <div className="cell-sub mono">sha256 {hashes[c.path]}</div>}
+                            {hashes[c.path] && <div className="cell-sub mono">{t("sha256 {path}", { path: hashes[c.path] })}</div>}
                             {results[c.path] && <div className="small muted">{results[c.path]}</div>}
                           </td>
                           <td className="num">{bytes(c.size)}</td>
                           <td>
-                            <Badge tone={STATUS[c.status][0]}>{STATUS[c.status][1]}</Badge>
+                            <Badge tone={STATUS[c.status][0]}>{t(STATUS[c.status][1])}</Badge>
                           </td>
                           <td className="actions">
                             <div className="row">
                               {c.status === "ready" && (
                                 <>
-                                  <Button size="sm" icon="link" aria-label={`Link ${c.file_name}`} onClick={() => void adopt(c, "link")} disabled={busy !== null}>
-                                    Link
+                                  <Button size="sm" icon="link" aria-label={t("Link {file_name}", { file_name: c.file_name })} onClick={() => void adopt(c, "link")} disabled={busy !== null}>
+                                    {t("Link")}
                                   </Button>
-                                  <Button size="sm" aria-label={`Move ${c.file_name}`} onClick={() => void adopt(c, "move_and_link_back")} disabled={busy !== null}>
-                                    Move
+                                  <Button size="sm" aria-label={t("Move {file_name}", { file_name: c.file_name })} onClick={() => void adopt(c, "move_and_link_back")} disabled={busy !== null}>
+                                    {t("Move")}
                                   </Button>
                                 </>
                               )}
-                              <Button size="sm" variant="ghost" aria-label={`Hash ${c.file_name}`} onClick={() => void hash(c)}>
-                                Hash
+                              <Button size="sm" variant="ghost" aria-label={t("Hash {file_name}", { file_name: c.file_name })} onClick={() => void hash(c)}>
+                                {t("Hash")}
                               </Button>
                             </div>
                           </td>
@@ -169,8 +169,7 @@ export default function AdoptFolders({ onAdopted }: { onAdopted?: () => void }) 
             </Card>
           ))}
           <p className="small subtle">
-            Second copies and files on another drive stay where they are; the Duplicates list below can link identical copies
-            after checking them byte for byte.
+            {t("Second copies and files on another drive stay where they are; the Duplicates list below can link identical copies after checking them byte for byte.")}
           </p>
         </>
       )}

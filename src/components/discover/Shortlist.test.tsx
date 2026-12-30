@@ -39,7 +39,7 @@ describe("Discover evidence and shortlist", () => {
     click("Remove Qwen3.8 27B Q8_0");
     expect(screen.getByText(/Shortlist · 1 of 4/)).toBeVisible();
     click("Clear shortlist");
-    expect(screen.queryByLabelText("Shortlist")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Shortlisted model variants" })).toBeNull();
     expect(api.downloadEnqueue).not.toHaveBeenCalled();
   });
 

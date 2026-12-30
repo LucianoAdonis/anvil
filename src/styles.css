@@ -519,6 +519,7 @@ select {
 input[type="checkbox"] { accent-color: var(--text); width: 15px; height: 15px; cursor: pointer; }
 
 label, .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text-2); min-width: 0; }
+label.check { flex-direction: row; align-items: center; gap: 8px; }
 .field-hint { font-size: 12px; font-weight: 400; color: var(--text-3); }
 .field-label-row { display: inline-flex; align-items: center; gap: 4px; }
 .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; align-items: end; }
@@ -805,7 +806,7 @@ pre.markdown {
 .model-row[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 9%, transparent); }
 .model-row .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .model-row .name { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-row .repo { font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-row .repo { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-row .size { font-family: var(--din); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-2); font-size: 13px; }
 
 /* Suggested models: a list of rows (see Lists). Name | why | quant, size, engines | fit | action. */
@@ -1088,7 +1089,6 @@ table.bars .bar { height: 8px; }
 /* How to run: ruled steps inside the row, not a box in a box. */
 .spec-run { display: grid; gap: 8px; padding: 12px 0 0; border-top: 1px solid var(--line); }
 .spec-run details summary { cursor: pointer; font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 6px; }
-.spec-run details summary a { margin-left: auto; font-weight: 500; }
 .spec-run ol { margin: 6px 0 2px; padding-left: 20px; display: grid; gap: 4px; }
 .spec-run ol .mono { overflow-wrap: anywhere; }
 

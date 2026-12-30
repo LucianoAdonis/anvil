@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { api, type LlamaCppBuild } from "../../lib/api";
 import { errorText } from "../../lib/format";
@@ -30,10 +31,10 @@ export default function LlamaCppBuilds({ refreshKey = 0 }: { refreshKey?: number
         const b = movingRef.current;
         setMoving(null);
         if (e.ok) {
-          setMessage(`Moved llama.cpp ${b?.tag ?? ""} to ${e.value ?? dest}. Its folder was added to your llama.cpp build folders${b?.active ? "; it is still the build Anvil launches" : ""}.`);
+          setMessage(t("Moved llama.cpp {tag} to {dest}. Its folder was added to your llama.cpp build folders{active}.", { tag: b?.tag ?? "", dest: e.value ?? dest, active: b?.active ? t("; it is still the build Anvil launches") : "" }));
           void load();
         } else {
-          setError(e.message === "stopped" ? "Stopped. The build is still where it was." : e.message);
+          setError(e.message === "stopped" ? t("Stopped. The build is still where it was.") : e.message);
         }
       })
       .then((f) => (gone ? f() : (off = f)))
@@ -59,7 +60,7 @@ export default function LlamaCppBuilds({ refreshKey = 0 }: { refreshKey?: number
         if (!best) return;
         const sep = best.mount.includes("\\") || /^[A-Za-z]:/.test(best.mount) ? "\\" : "/";
         const base = best.mount.endsWith(sep) ? best.mount : `${best.mount}${sep}`;
-        setDest((cur) => cur || `${base}Anvil${sep}engines${sep}llamacpp`);
+        setDest((cur) => cur || t("{base}Anvil{sep}engines{sep}llamacpp", { base, sep }));
       })
       .catch(() => {});
   }
@@ -93,7 +94,7 @@ export default function LlamaCppBuilds({ refreshKey = 0 }: { refreshKey?: number
     setError(null);
     try {
       await api.llamacppSetActive(b.id);
-      setMessage(`llama.cpp ${b.tag} is now the build Anvil launches. Restart running engines to use it.`);
+      setMessage(t("llama.cpp {tag} is now the build Anvil launches. Restart running engines to use it.", { tag: b.tag }));
       await load();
     } catch (e) {
       setError(errorText(e));
@@ -101,11 +102,11 @@ export default function LlamaCppBuilds({ refreshKey = 0 }: { refreshKey?: number
   }
 
   async function remove(b: LlamaCppBuild) {
-    if (!window.confirm(`Delete llama.cpp ${b.tag} from ${b.dir}? It was installed by Anvil; the other builds stay.`)) return;
+    if (!window.confirm(t("Delete llama.cpp {tag} from {dir}? It was installed by Anvil; the other builds stay.", { tag: b.tag, dir: b.dir }))) return;
     setError(null);
     try {
       await api.llamacppRemoveBuild(b.id);
-      setMessage(`Removed llama.cpp ${b.tag}.`);
+      setMessage(t("Removed llama.cpp {tag}.", { tag: b.tag }));
       await load();
     } catch (e) {
       setError(errorText(e));
@@ -115,7 +116,7 @@ export default function LlamaCppBuilds({ refreshKey = 0 }: { refreshKey?: number
   if (builds !== null && builds.length === 0) return null;
 
   return (
-    <Section title="llama.cpp builds" hint="Updates install next to the current build, so you can switch back with one click. Builds you compile or unpack yourself: add their folder in Settings.">
+    <Section title={t("llama.cpp builds")} hint={t("Updates install next to the current build, so you can switch back with one click. Builds you compile or unpack yourself: add their folder in Settings.")}>
       <div className="llamacpp-builds">
         {error && <Notice tone="error">{error}</Notice>}
         {message && <Notice tone="success">{message}</Notice>}
@@ -124,10 +125,10 @@ export default function LlamaCppBuilds({ refreshKey = 0 }: { refreshKey?: number
             <table>
               <thead>
                 <tr>
-                  <th>Build</th>
-                  <th>Folder</th>
-                  <th>Status</th>
-                  <th><span className="sr-only">Actions</span></th>
+                  <th>{t("Build")}</th>
+                  <th>{t("Folder")}</th>
+                  <th>{t("Status")}</th>
+                  <th><span className="sr-only">{t("Actions")}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -137,17 +138,17 @@ export default function LlamaCppBuilds({ refreshKey = 0 }: { refreshKey?: number
                     <td className="mono small muted">{b.dir}</td>
                     <td>
                       <div className="row" style={{ gap: 6 }}>
-                        {b.active && <Badge tone="ok" dot>active</Badge>}
-                        {!b.managed && <Badge>external</Badge>}
+                        {b.active && <Badge tone="ok" dot>{t("active")}</Badge>}
+                        {!b.managed && <Badge>{t("external")}</Badge>}
                       </div>
                     </td>
                     <td className="actions">
                       <div className="row">
-                        {!b.active && <Button size="sm" icon="check" onClick={() => void use(b)}>Use {b.tag}</Button>}
-                        {b.managed && <Button size="sm" icon="folder" onClick={() => openMove(b)}>Move {b.tag}</Button>}
+                        {!b.active && <Button size="sm" icon="check" onClick={() => void use(b)}>{t("Use {tag}", { tag: b.tag })}</Button>}
+                        {b.managed && <Button size="sm" icon="folder" onClick={() => openMove(b)}>{t("Move {tag}", { tag: b.tag })}</Button>}
                         {!b.active && b.managed && (
                           <Button size="sm" variant="danger" icon="trash" onClick={() => void remove(b)}>
-                            Remove {b.tag}
+                            {t("Remove {tag}", { tag: b.tag })}
                           </Button>
                         )}
                       </div>
@@ -161,28 +162,28 @@ export default function LlamaCppBuilds({ refreshKey = 0 }: { refreshKey?: number
       </div>
       {moving && (
         <Modal
-          title={`Move llama.cpp ${moving.tag}`}
+          title={t("Move llama.cpp {tag}", { tag: moving.tag })}
           onClose={moveJob !== null ? () => {} : () => setMoving(null)}
           width={540}
           footer={
             moveJob !== null ? (
-              <Button variant="secondary" icon="stop" onClick={() => void api.jobCancel(moveJob)}>Stop</Button>
+              <Button variant="secondary" icon="stop" onClick={() => void api.jobCancel(moveJob)}>{t("Stop")}</Button>
             ) : (
               <>
-                <Button variant="ghost" onClick={() => setMoving(null)}>Cancel</Button>
-                <Button variant="primary" icon="folder" disabled={!dest.trim()} onClick={() => void startMove()}>Move</Button>
+                <Button variant="ghost" onClick={() => setMoving(null)}>{t("Cancel")}</Button>
+                <Button variant="primary" icon="folder" disabled={!dest.trim()} onClick={() => void startMove()}>{t("Move")}</Button>
               </>
             )
           }
         >
           <div className="stack small">
-            <p style={{ margin: 0, overflowWrap: "anywhere" }}>Now at {moving.dir}. It moves into a folder named {moving.id} inside the folder below, and stays listed here{moving.active ? " and active" : ""}.</p>
+            <p style={{ margin: 0, overflowWrap: "anywhere" }}>{moving.active ? t("Now at {dir}. It moves into a folder named {id} inside the folder below, and stays listed here and active.", { dir: moving.dir, id: moving.id }) : t("Now at {dir}. It moves into a folder named {id} inside the folder below, and stays listed here.", { dir: moving.dir, id: moving.id })}</p>
             <label className="field">
-              <span>Folder</span>
+              <span>{t("Folder")}</span>
               <input className="mono" value={dest} disabled={moveJob !== null} onChange={(e) => setDest(e.target.value)} spellCheck={false} placeholder={"D:\\Anvil\\engines\\llamacpp"} />
             </label>
-            <p className="muted" style={{ margin: 0 }}>Stop engines that use this build first. Once moved, Anvil lists it as an external build, so remove it from that folder yourself when you no longer need it.</p>
-            {moveJob !== null && <p className="muted" style={{ margin: 0 }}>Moving…</p>}
+            <p className="muted" style={{ margin: 0 }}>{t("Stop engines that use this build first. Once moved, Anvil lists it as an external build, so remove it from that folder yourself when you no longer need it.")}</p>
+            {moveJob !== null && <p className="muted" style={{ margin: 0 }}>{t("Moving…")}</p>}
           </div>
         </Modal>
       )}
