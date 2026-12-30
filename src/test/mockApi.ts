@@ -50,6 +50,7 @@ export function mockApi() {
     hfTokenSet: vi.fn().mockResolvedValue({ endpoint: "https://huggingface.co", backend: "keychain", hint: "...a1b2" }),
     hfTokenClear: vi.fn().mockResolvedValue(undefined),
     jobCancel: vi.fn().mockResolvedValue(true),
+    jobRunning: vi.fn().mockResolvedValue(true),
     profilesList: vi.fn().mockResolvedValue(f.profiles),
     profileSave: vi.fn().mockResolvedValue(undefined),
     profileDelete: vi.fn().mockResolvedValue(undefined),

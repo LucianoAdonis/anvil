@@ -1935,6 +1935,27 @@ a.sim-tag:hover { text-decoration: underline; }
   .nav-item { height: 32px; }
 }
 
+/* Very short windows, which is also what large text leaves (150% in a 600 px window): one row of
+   buttons, no hints, and the page scrolls before the conversation gets too low to read. */
+@media (max-height: 560px) {
+  .content > .page-fill.chat-page { min-height: 360px; }
+  .chat-page .page-header { position: static; align-items: center; flex-wrap: nowrap; gap: 12px; padding: 8px 0; margin-bottom: 8px; }
+  .chat-page .page-header .titles { flex: 0 1 auto; }
+  .chat-page .page-header .actions { margin-left: auto; flex-wrap: nowrap; }
+  .chat-page .chat-layout { padding-bottom: 8px; }
+  .chat-page .chat-thread { padding-top: 12px; }
+  .chat-page .chat-empty, .chat-page .chat-start { margin: 0 auto; }
+  .chat-page .composer { padding: 8px; }
+  .chat-page .composer-hint { display: none; }
+  .chat-page .chat-titlebar { padding: 6px 14px; row-gap: 4px; }
+  .chat-page .reply-suggestions { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; }
+  .chat-page .reply-suggestions > * { flex: none; }
+}
+/* The same, narrow: icons only; the names stay in the tooltip and for screen readers. */
+@media (max-height: 560px) and (max-width: 760px) {
+  .chat-page .page-header .actions .btn { font-size: 0; gap: 0; padding: 0 8px; }
+}
+
 /* Four summary tiles (Home, Hardware) split 4, then 2 + 2, never 3 + 1. */
 .grid-tiles:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 1180px) {

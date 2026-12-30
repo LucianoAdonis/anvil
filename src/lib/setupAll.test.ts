@@ -8,13 +8,14 @@ vi.mock("./api", async (orig) => {
 import { api, engineOpsApi, type DownloadItem, type JobDoneEvent } from "./api";
 import { parseModelIntent } from "./nav";
 import * as f from "../test/fixtures";
-import { clearSetup, getSetup, startSetup, stopSetup, type SetupPlan } from "./setupAll";
+import { clearSetup, engineDownload, getSetup, resumeSetup, startSetup, stopSetup, type SetupPlan } from "./setupAll";
 
 const first = f.suggested[0];
 const everything: SetupPlan = { install: "llamacpp", download: first, file: null };
 let jobDone: (e: JobDoneEvent) => void;
 let queue: (l: DownloadItem[]) => void;
 const item = (over: Partial<DownloadItem>): DownloadItem => ({ ...f.downloadItems[0], id: "new", repo: first.model.repo, path: first.model.file, dest: `C:/ai/models/${first.model.file}`, ...over });
+const kept = () => JSON.parse(sessionStorage.getItem("anvil.setup") ?? "null");
 const installed = (ok = true, message = "") => jobDone({ job: 7, kind: "install", ok, message, value: null } as JobDoneEvent);
 
 describe("one-button setup", () => {
@@ -22,6 +23,7 @@ describe("one-button setup", () => {
     await stopSetup();
     clearSetup();
     vi.clearAllMocks();
+    sessionStorage.clear();
     vi.mocked(api.downloadsList).mockResolvedValue([]);
     vi.mocked(api.onJobDone).mockImplementation(async (cb) => { jobDone = cb; return () => {}; });
     vi.mocked(api.onDownloads).mockImplementation(async (cb) => { queue = cb; return () => {}; });
@@ -91,5 +93,78 @@ describe("one-button setup", () => {
     await run;
     await vi.waitFor(() => expect(api.jobCancel).toHaveBeenCalledWith(9));
     expect(getSetup().phase).toBe("idle");
+  });
+
+  it("shows how much of the engine is downloaded", async () => {
+    let progress: (e: { job: number; kind: "install"; data: unknown }) => void = () => {};
+    vi.mocked(api.onJobProgress).mockImplementationOnce(async (cb) => { progress = cb as typeof progress; return () => {}; });
+    const run = startSetup(everything);
+    await vi.waitFor(() => expect(kept()?.job).toEqual(expect.any(Number)));
+    progress({ job: 99, kind: "install", data: "Downloading other.zip: 90% of 10 MB" });
+    expect(getSetup().engine).toBeNull();
+    progress({ job: kept().job, kind: "install", data: "Downloading llama.zip: 40% of 212 MB" });
+    expect(getSetup().engine).toEqual({ file: "llama.zip", percent: 40, mb: 212 });
+    await stopSetup();
+    await run;
+    expect(getSetup().engine).toBeNull();
+    expect(engineDownload("Downloading llama.zip (212 MB)")).toEqual({ file: "llama.zip", percent: 0, mb: 212 });
+    expect(engineDownload("Checking the files")).toBeNull();
+  });
+
+  describe("after the window reloads", () => {
+    const before = (over: object) => sessionStorage.setItem("anvil.setup", JSON.stringify({ plan: everything, phase: "engine", job: 7, started: null, ...over }));
+
+    it("does nothing when no setup was under way", async () => {
+      await resumeSetup();
+      expect(getSetup().phase).toBe("idle");
+      expect(api.engineInstall).not.toHaveBeenCalled();
+    });
+
+    it("keeps what is under way, and forgets it on Stop", async () => {
+      const run = startSetup({ ...everything, install: null });
+      await vi.waitFor(() => expect(api.onDownloads).toHaveBeenCalled());
+      expect(kept()).toMatchObject({ phase: "model", plan: { install: null } });
+      await stopSetup();
+      await run;
+      expect(kept()).toBeNull();
+    });
+
+    it("waits for the same installation, then goes on", async () => {
+      before({});
+      const run = resumeSetup();
+      await vi.waitFor(() => expect(api.jobRunning).toHaveBeenCalledWith(7));
+      expect(getSetup().phase).toBe("engine");
+      installed();
+      await vi.waitFor(() => expect(api.onDownloads).toHaveBeenCalled());
+      expect(api.engineInstall).not.toHaveBeenCalled();
+      queue([item({ state: "done" })]);
+      await run;
+      expect(getSetup().phase).toBe("ready");
+      expect(kept()).toBeNull();
+    });
+
+    it("goes on when the installation ended meanwhile, and says so when it failed", async () => {
+      vi.mocked(api.jobRunning).mockResolvedValue(false);
+      vi.mocked(api.enginesInstalled).mockResolvedValueOnce([{ installation: { kind: "llamacpp", installed: true } }] as Awaited<ReturnType<typeof api.enginesInstalled>>);
+      before({});
+      const run = resumeSetup();
+      await vi.waitFor(() => expect(getSetup().phase).toBe("model"));
+      await stopSetup();
+      await run;
+      vi.mocked(api.enginesInstalled).mockResolvedValueOnce([]);
+      before({});
+      await resumeSetup();
+      expect(getSetup()).toMatchObject({ phase: "failed", error: "The installation of llama.cpp did not finish. Try again." });
+      vi.mocked(api.jobRunning).mockResolvedValue(true);
+    });
+
+    it("does not download the model again when it arrived meanwhile", async () => {
+      vi.mocked(api.downloadsList).mockResolvedValue([item({ state: "done" })]);
+      before({ phase: "model" });
+      await resumeSetup();
+      expect(api.downloadEnqueue).not.toHaveBeenCalled();
+      expect(engineOpsApi.run).toHaveBeenCalledTimes(1);
+      expect(getSetup().phase).toBe("ready");
+    });
   });
 });

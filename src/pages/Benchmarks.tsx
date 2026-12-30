@@ -17,7 +17,7 @@ import LiveProgress, { EMPTY_LIVE, type LiveState } from "../components/bench/Li
 import CardDialog from "../components/bench/CardDialog";
 import { canMakeCard, joinProblem } from "../components/bench/cardFromResult";
 import ResultDetail from "../components/bench/ResultDetail";
-import { DEFAULT_RUN_OPTIONS, hostedSpend, hostedTarget, paidRunQuestion, parseLevels, RunTypeOptions, RunTypeSelect, type RunOptionsValue } from "../components/bench/RunOptions";
+import { DEFAULT_RUN_OPTIONS, hostedAddressProblem, hostedSpend, hostedTarget, paidRunQuestion, parseLevels, RunTypeOptions, RunTypeSelect, type RunOptionsValue } from "../components/bench/RunOptions";
 import { ThinkingCell } from "../components/bench/Thinking";
 import { outputText, pct, progressFraction, progressLine, repeatUnavailable, resultMarks, spreadTitle, TOOL_VERDICT } from "../components/bench/logic";
 import EngineIcon from "../components/EngineIcon";
@@ -320,7 +320,9 @@ export default function Benchmarks() {
 
   const hosted = hostedTarget(runOpts);
   // A code check on a hosted model costs the user money: prices, a limit and a question first.
-  const paid = hosted && runOpts.runType === "code-check" ? hostedSpend(runOpts) : null;
+  const spending = hosted && runOpts.runType === "code-check" ? hostedSpend(runOpts) : null;
+  const paid = hosted && spending ? { ...spending, problem: hostedAddressProblem(hosted.base_url) ?? spending.problem } : null;
+  const noKey = !!paid && !paid.problem && !runOpts.apiKey.trim();
 
   // The queue runs outside this page; while it runs, show its current job in the live view.
   const queue = useBenchQueue();
@@ -669,6 +671,7 @@ export default function Benchmarks() {
               <RunTypeOptions value={runOpts} onChange={setRunOpts} disabled={running} />
             </div>
             {selectedProfileName && runOpts.runType !== "thinking-pair" && <p className="small muted">Thinking comes from the profile.</p>}
+            {noKey && <Notice tone="warn">No API key. Most providers refuse a run without one.</Notice>}
             {paid && (paid.problem ? <Notice tone="warn">{paid.problem}</Notice> : (
               <p className="small muted">
                 The hosted model gets the same ten projects as a local one. Its provider charges your account and decides how much it thinks, so the profile and thinking above are not used.

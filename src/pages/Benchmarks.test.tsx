@@ -612,6 +612,18 @@ describe("Benchmarks", () => {
     const run = screen.getByRole("button", { name: /^run$/i });
     expect(run).toBeDisabled();
     await userEvent.type(screen.getByLabelText(/^output price/i), "25");
+    // An address the run would refuse is said here, before the question about money.
+    const address = screen.getByLabelText(/^hosted endpoint/i);
+    fireEvent.change(address, { target: { value: "http://api.example.com" } });
+    expect(screen.getByText(/needs an https:\/\/ address/)).toBeVisible();
+    expect(run).toBeDisabled();
+    fireEvent.change(address, { target: { value: "https://api.example.com" } });
+    expect(run).toBeEnabled();
+    const key = screen.getByLabelText(/^api key/i);
+    fireEvent.change(key, { target: { value: "" } });
+    expect(screen.getByText(/^No API key/)).toBeVisible();
+    fireEvent.change(key, { target: { value: "sk-test" } });
+    expect(screen.queryByText(/^No API key/)).toBeNull();
     vi.mocked(benchApi.runTyped).mockClear();
     const ask = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     await userEvent.click(run);

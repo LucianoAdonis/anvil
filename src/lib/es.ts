@@ -871,4 +871,7 @@ export const ES: Record<string, string> = {
   ", done": ", hecho",
   ", next": ", sigue este",
   "Copy code": "Copiar código",
+  "Downloading {file}, {percent}% of {size}.": "Descargando {file}, {percent}% de {size}.",
+  "Engine download": "Descarga del motor",
+  "The installation of {kind} did not finish. Try again.": "La instalación de {kind} no terminó. Inténtalo de nuevo.",
 };

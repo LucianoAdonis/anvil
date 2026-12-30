@@ -50,6 +50,16 @@ export function hostedSpend(v: RunOptionsValue): { spend: Spend; problem: string
   return { spend: { price: { input_per_m: input, cached_per_m: cached, output_per_m: output }, limit_usd: limit }, problem: null };
 }
 
+/** Why a code check cannot go to this address, as the run itself would refuse it (anvil-core
+ *  `bench::modes::base_config`): a key must not travel unencrypted. Null when it can. Pure. */
+export function hostedAddressProblem(url: string): string | null {
+  if (/^https:\/\/[^/\s]+/i.test(url)) return null;
+  if (!/^http:\/\//i.test(url)) return "Write the whole address of the hosted endpoint, starting with https://.";
+  const host = url.replace(/^http:\/\//i, "").split("/")[0].replace(/:\d+$/, "").toLowerCase();
+  const near = ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"].includes(host) || /^(192\.168|10)\.|\.(local|lan)$/.test(host);
+  return near ? null : "A hosted model needs an https:// address, or its API key would travel unencrypted.";
+}
+
 /** Asked before a paid run: where the projects go, who pays and what stops it. */
 export function paidRunQuestion(url: string, model: string, passes: number, spend: Spend): string {
   let host = url;

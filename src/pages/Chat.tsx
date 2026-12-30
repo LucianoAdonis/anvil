@@ -1160,8 +1160,8 @@ export default function Chat({ onNavigate, active = true }: {
           title={t("Chat")}
           actions={
             <>
-              <Button icon="sidebar" className="show-narrow" aria-expanded={showList} onClick={() => setShowList((v) => !v)}>{t("Chats")}</Button>
-              {header.library && <Button icon="layers" onClick={() => setLibraryOpen({ tab: "folders", folder: null })}>{t("Folders and memories")}</Button>}
+              <Button icon="sidebar" className="show-narrow" title={t("Chats")} aria-expanded={showList} onClick={() => setShowList((v) => !v)}>{t("Chats")}</Button>
+              {header.library && <Button icon="layers" title={t("Folders and memories")} onClick={() => setLibraryOpen({ tab: "folders", folder: null })}>{t("Folders and memories")}</Button>}
               {header.settings && <Button icon="settings" aria-pressed={showSide} onClick={toggleSide} title={t("Show or hide chat settings (Ctrl+Shift+S)")}>{t("Chat settings")}</Button>}
               <Button icon="monitor" aria-pressed={false} onClick={toggleFocus} title={t("Focus mode: only the conversation (Ctrl+Shift+M)")}>{t("Focus")}</Button>
               <Menu label={t("Customize the chat header")} icon="more" items={headerMenu} />

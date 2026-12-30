@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { DEFAULT_RUN_OPTIONS, hostedSpend, hostedTarget, paidRunQuestion } from "./RunOptions";
+import { hostedAddressProblem, DEFAULT_RUN_OPTIONS, hostedSpend, hostedTarget, paidRunQuestion } from "./RunOptions";
 
 const v = { ...DEFAULT_RUN_OPTIONS, runType: "code-check" as const, hostedUrl: "https://api.example.com/v1/", hostedModel: "frontier-1" };
 
@@ -21,4 +21,10 @@ it("asks with the provider, the charge and the limit", () => {
   const { spend } = hostedSpend({ ...v, priceIn: "5", priceOut: "25", limitUsd: "1.5" });
   expect(paidRunQuestion("https://api.example.com", "frontier-1", 3, spend)).toMatch(/frontier-1 at api\.example\.com\?.*3 times each.*charges your account.*\$1\.50/);
   expect(paidRunQuestion("https://api.example.com", "frontier-1", 1, { price: null, limit_usd: null })).toContain("There is no spending limit");
+});
+
+it("refuses the addresses a code check refuses", () => {
+  for (const ok of ["https://api.example.com", "http://localhost:8000", "http://192.168.1.20:8080", "http://box.local"]) expect(hostedAddressProblem(ok)).toBeNull();
+  expect(hostedAddressProblem("http://api.example.com:443")).toMatch(/https/);
+  expect(hostedAddressProblem("api.example.com")).toMatch(/whole address/);
 });
