@@ -501,6 +501,15 @@ name = "${profiles[0]?.name ?? "x"}"
       const hit = (c: SavedChat) => !q || c.title.toLowerCase().includes(q) || c.messages.some((m) => m.content.toLowerCase().includes(q));
       return previewChats.filter(hit).map(f.chatSummary).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at.localeCompare(a.updated_at));
     }
+    case "source_pick": return "C:/Users/you/projects/tea-shop";
+    case "source_open": return { path: String(args?.path), name: String(args?.path).split("/").pop(), files: 128, pending: [], unreadable: 0, private: 1, limited: false };
+    case "source_document": return new ArrayBuffer(0);
+    case "source_document_text": return null;
+    case "source_search": return {
+      text: "Parts of files from the folder \"tea-shop\" on the user's computer, picked for this message.\n\n--- src/payments.ts, lines 12-40 ---\nexport function charge(card: Card, amount: number) {\n  return bank.charge(card, amount);\n}\n\n--- docs/refunds.pdf, page 3 ---\nRefunds are paid within ten days.\n\n--- README.md, lines 1-18 ---\n# Tea shop",
+      sources: [{ path: "src/payments.ts", places: ["lines 12-40"] }, { path: "docs/refunds.pdf", places: ["page 3"] }, { path: "README.md", places: ["lines 1-18"] }],
+      files: 128, matched: true,
+    };
     case "chat_get": return structuredClone(previewChats.find((c) => c.id === args?.id));
     case "chat_save": {
       const c = { ...(args?.chat as SavedChat) };

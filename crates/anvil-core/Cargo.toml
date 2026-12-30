@@ -26,6 +26,8 @@ flate2 = "1"
 hmac.workspace = true
 uuid.workspace = true
 same-file = "1"
+# Walks a folder a chat asks about, with its .gitignore (`source_folder.rs`).
+ignore = "0.4"
 # The Code check runs model-written JavaScript in this engine, with no host functions.
 rquickjs = { version = "0.15", default-features = false }
 rmcp = { version = "3.12", default-features = false, features = ["client", "server", "transport-child-process", "transport-async-rw"] }

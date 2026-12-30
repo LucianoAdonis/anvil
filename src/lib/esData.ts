@@ -564,4 +564,7 @@ export const ES_DATA: Record<string, string> = {
   "{a}: prompts were sized differently ({b} vs {c})": "{a}: los prompts se midieron de forma distinta ({b} y {c})",
   "{a}: the prompts differ in length ({b} vs {c} tokens as each server counted them), so time to first token is not comparable": "{a}: los prompts difieren en largo ({b} y {c} tokens según cada servidor), así que el tiempo hasta el primer token no se puede comparar",
   "{a}: the answers differ in length ({b} vs {c} tokens), so decode speeds are over different runs": "{a}: las respuestas difieren en largo ({b} y {c} tokens), así que las velocidades de escritura son de ejecuciones distintas",
+  "this folder is not there any more, or cannot be opened": "esta carpeta ya no está, o no se puede abrir",
+  "this is a whole disk or your whole user folder. Choose one project or one folder of documents in it": "este es un disco entero o toda tu carpeta de usuario. Elige un proyecto o una carpeta de documentos dentro de ella",
+  "this is Anvil's own data folder. Choose another one": "esta es la carpeta de datos de Anvil. Elige otra",
 };

@@ -12,6 +12,7 @@ mod engine_settings;
 mod llama_help;
 mod mlx_run;
 mod router_run;
+mod source_run;
 mod updates;
 mod versions_run;
 mod tools_run;
@@ -91,6 +92,8 @@ pub fn run() {
         .plugin(desktop::window_state())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        // Used from Rust only (`source_run`); the window has no permission for it.
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(move |app| {
@@ -127,6 +130,7 @@ pub fn run() {
             }
             Ok(())
         })
+        .manage(source_run::SourceFolders::default())
         .manage(updates::PendingUpdate::default())
         .manage(AppState {
             store,
@@ -311,6 +315,11 @@ pub fn run() {
             engine_extras::model_run_plan,
             engine_extras::model_run,
             // Chat page: saved chats, folders, memories, images
+            source_run::source_pick,
+            source_run::source_open,
+            source_run::source_document,
+            source_run::source_document_text,
+            source_run::source_search,
             commands::chats_list,
             commands::chat_get,
             commands::chat_save,

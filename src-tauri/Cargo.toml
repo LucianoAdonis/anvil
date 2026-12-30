@@ -18,6 +18,8 @@ tauri-build = { version = "2", features = [] }
 anvil-core.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
+# The system's folder picker, for a folder a chat asks about.
+tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-log = "2"

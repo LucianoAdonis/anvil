@@ -64,7 +64,8 @@ export function estimateTokens(text: string): number {
 export function messageText(m: Pick<StoredMessage, "content" | "attachments">): string {
   const files = m.attachments.filter((a) => a.kind === "text");
   if (files.length === 0) return m.content;
-  const blocks = files.map((a) => `Attached file ${a.name}:\n\`\`\`\n${a.data.replace(/\n$/, "")}\n\`\`\``);
+  // The parts of a folder come with their own headings, and often hold fences themselves.
+  const blocks = files.map((a) => a.from_folder ? `${a.data}\n\n--- end of the files ---` : `Attached file ${a.name}:\n\`\`\`\n${a.data.replace(/\n$/, "")}\n\`\`\``);
   return [...blocks, m.content].filter((s) => s.trim() !== "").join("\n\n");
 }
 
@@ -213,7 +214,7 @@ export function planRequest(conversation: StoredMessage[], s: EffectiveSettings,
     promptTokens: systemTokens + used,
     conversationTokens,
     dropped: start,
-    droppedFiles: usable.slice(0, start).flatMap((m) => m.attachments.map((a) => a.name)),
+    droppedFiles: usable.slice(0, start).flatMap((m) => m.attachments.filter((a) => !a.from_folder).map((a) => a.name)),
     overflow: used > budget,
   };
 }

@@ -790,6 +790,8 @@ DEALINGS IN THE SOFTWARE.
 
 cargo:aho-corasick@1.1.5 / COPYING
 cargo:byteorder@1.5.0 / COPYING
+cargo:globset@0.4.22 / COPYING
+cargo:ignore@0.4.35 / COPYING
 cargo:jiff-core@1.0.2 / COPYING
 cargo:jiff@1.0.3 / COPYING
 cargo:memchr@2.8.3 / COPYING
@@ -805,6 +807,8 @@ You may use this code under the terms of either license.
 
 cargo:aho-corasick@1.1.5 / LICENSE-MIT
 cargo:byteorder@1.5.0 / LICENSE-MIT
+cargo:globset@0.4.22 / LICENSE-MIT
+cargo:ignore@0.4.35 / LICENSE-MIT
 cargo:jiff-core@1.0.2 / LICENSE-MIT
 cargo:jiff@1.0.3 / LICENSE-MIT
 cargo:memchr@2.8.3 / LICENSE-MIT
@@ -836,6 +840,8 @@ THE SOFTWARE.
 
 cargo:aho-corasick@1.1.5 / UNLICENSE
 cargo:byteorder@1.5.0 / UNLICENSE
+cargo:globset@0.4.22 / UNLICENSE
+cargo:ignore@0.4.35 / UNLICENSE
 cargo:jiff-core@1.0.2 / UNLICENSE
 cargo:jiff@1.0.3 / UNLICENSE
 cargo:memchr@2.8.3 / UNLICENSE
@@ -1096,6 +1102,7 @@ cargo:atomic-waker@1.1.2 / LICENSE-APACHE
 cargo:base64@0.22.1 / LICENSE-APACHE
 cargo:base64@0.23.1 / LICENSE-APACHE
 cargo:bitflags@2.13.2 / LICENSE-APACHE
+cargo:bstr@1.14.0 / LICENSE-APACHE
 cargo:bumpalo@3.20.4 / LICENSE-APACHE
 cargo:cfg-if@1.0.5 / LICENSE-APACHE
 cargo:core-foundation-sys@0.8.7 / LICENSE-APACHE
@@ -1104,6 +1111,8 @@ cargo:core-foundation@0.9.4 / LICENSE-APACHE
 cargo:core-graphics-types@0.2.0 / LICENSE-APACHE
 cargo:core-graphics@0.25.0 / LICENSE-APACHE
 cargo:crossbeam-channel@0.5.17 / LICENSE-APACHE
+cargo:crossbeam-deque@0.8.8 / LICENSE-APACHE
+cargo:crossbeam-epoch@0.9.21 / LICENSE-APACHE
 cargo:crossbeam-utils@0.8.23 / LICENSE-APACHE
 cargo:equivalent@1.0.3 / LICENSE-APACHE
 cargo:errno@0.3.15 / LICENSE-APACHE
@@ -1753,6 +1762,7 @@ cargo:objc2-foundation@0.3.2 / upstream/objc2.txt
 cargo:objc2-io-kit@0.3.2 / upstream/objc2.txt
 cargo:objc2-osa-kit@0.3.2 / upstream/objc2.txt
 cargo:objc2-quartz-core@0.3.2 / upstream/objc2.txt
+cargo:objc2-uniform-type-identifiers@0.3.2 / upstream/objc2.txt
 cargo:objc2-web-kit@0.3.2 / upstream/objc2.txt
 cargo:objc2@0.6.5 / upstream/objc2.txt
 
@@ -1803,6 +1813,7 @@ cargo:objc2-foundation@0.3.2 / MIT terms
 cargo:objc2-io-kit@0.3.2 / MIT terms
 cargo:objc2-osa-kit@0.3.2 / MIT terms
 cargo:objc2-quartz-core@0.3.2 / MIT terms
+cargo:objc2-uniform-type-identifiers@0.3.2 / MIT terms
 cargo:objc2-web-kit@0.3.2 / MIT terms
 cargo:objc2@0.6.5 / MIT terms
 
@@ -1845,6 +1856,45 @@ all copies or substantial portions of the Software.
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+======================================================================
+
+cargo:bstr@1.14.0 / COPYING
+
+This project is licensed under either of
+
+ * Apache License, Version 2.0, ([LICENSE-APACHE](LICENSE-APACHE) or
+   https://www.apache.org/licenses/LICENSE-2.0)
+ * MIT license ([LICENSE-MIT](LICENSE-MIT) or
+   https://opensource.org/licenses/MIT)
+
+at your option.
+
+======================================================================
+
+cargo:bstr@1.14.0 / LICENSE-MIT
+
+The MIT License (MIT)
+
+Copyright (c) 2018-2019 Andrew Gallant
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
@@ -3188,6 +3238,8 @@ SOFTWARE.
 ======================================================================
 
 cargo:crossbeam-channel@0.5.17 / LICENSE-MIT
+cargo:crossbeam-deque@0.8.8 / LICENSE-MIT
+cargo:crossbeam-epoch@0.9.21 / LICENSE-MIT
 cargo:crossbeam-utils@0.8.23 / LICENSE-MIT
 
 The MIT License (MIT)
@@ -4713,6 +4765,8 @@ cargo:num-conv@0.2.2 / LICENSE-Apache
 cargo:pin-project-lite@0.2.19 / LICENSE-APACHE
 cargo:raw-window-handle@0.6.2 / LICENSE-APACHE.md
 cargo:sync_wrapper@1.0.2 / LICENSE
+cargo:tauri-plugin-dialog@2.9.0 / LICENSE_APACHE-2.0
+cargo:tauri-plugin-fs@2.8.0 / LICENSE_APACHE-2.0
 cargo:tauri-plugin-log@2.10.2 / LICENSE_APACHE-2.0
 cargo:tauri-plugin-notification@2.8.1 / LICENSE_APACHE-2.0
 cargo:tauri-plugin-opener@2.7.3 / LICENSE_APACHE-2.0
@@ -10071,6 +10125,58 @@ THE SOFTWARE.
 
 ======================================================================
 
+cargo:rfd@0.18.0 / LICENSE
+
+MIT License
+
+Copyright (c) 2022 Bartłomiej Maryńczak
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+======================================================================
+
+cargo:rfd@0.18.0 / src/backend/xdg_desktop_portal/window_identifier/LICENSE
+
+MIT License
+
+Copyright (c) 2020 Bilal Elmoussaoui
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+======================================================================
+
 cargo:ring@0.17.14 / LICENSE
 
 *ring* uses an "ISC" license, like BoringSSL used to use, for new code
@@ -12081,6 +12187,8 @@ DEALINGS IN THE SOFTWARE.
 
 ======================================================================
 
+cargo:tauri-plugin-dialog@2.9.0 / LICENSE.spdx
+cargo:tauri-plugin-fs@2.8.0 / LICENSE.spdx
 cargo:tauri-plugin-log@2.10.2 / LICENSE.spdx
 cargo:tauri-plugin-notification@2.8.1 / LICENSE.spdx
 cargo:tauri-plugin-opener@2.7.3 / LICENSE.spdx
@@ -12114,6 +12222,8 @@ Creator: Person: Daniel Thompson-Yvetot
 
 ======================================================================
 
+cargo:tauri-plugin-dialog@2.9.0 / LICENSE_MIT
+cargo:tauri-plugin-fs@2.8.0 / LICENSE_MIT
 cargo:tauri-plugin-log@2.10.2 / LICENSE_MIT
 cargo:tauri-plugin-notification@2.8.1 / LICENSE_MIT
 cargo:tauri-plugin-opener@2.7.3 / LICENSE_MIT

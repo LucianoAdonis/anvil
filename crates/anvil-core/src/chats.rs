@@ -71,6 +71,11 @@ pub struct ChatSettings {
     /// The chat preset this chat was set up from (`chat_presets`), for display only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preset: Option<String>,
+    /// A folder on this PC the chat asks about (`source_folder`). Belongs to this machine: left
+    /// out of exports, and never taken from an import, so a file from someone else cannot choose
+    /// what is read here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_folder: Option<String>,
 }
 
 /// Highest reading pace the app offers, in tokens per second.
@@ -313,6 +318,9 @@ pub struct Attachment {
     #[serde(default)]
     pub mime: String,
     pub data: String,
+    /// True for text Anvil picked from the chat's folder for this message, not a file the user chose.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_folder: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -906,8 +914,16 @@ pub fn memories_markdown(lib: &Library) -> String {
     s
 }
 
-pub fn bundle(chats: Vec<Chat>, lib: &Library, now: &str) -> Bundle {
-    Bundle { schema: SCHEMA.into(), exported_at: now.into(), chats, folders: lib.folders.clone(), memories: lib.memories.clone() }
+/// A folder on this PC means nothing on another one, and its path can name the user.
+fn forget_source_folders(chats: &mut [Chat], folders: &mut [Folder]) {
+    chats.iter_mut().for_each(|c| c.settings.source_folder = None);
+    folders.iter_mut().for_each(|f| f.settings.source_folder = None);
+}
+
+pub fn bundle(mut chats: Vec<Chat>, lib: &Library, now: &str) -> Bundle {
+    let mut folders = lib.folders.clone();
+    forget_source_folders(&mut chats, &mut folders);
+    Bundle { schema: SCHEMA.into(), exported_at: now.into(), chats, folders, memories: lib.memories.clone() }
 }
 
 /// An `anvil-chats/1` bundle, or a single chat as exported on its own.
@@ -929,7 +945,8 @@ pub fn parse_import(text: &str) -> Result<Bundle> {
 /// Merge a bundle into the library and the chats folder. Never overwrites: a chat whose id is
 /// taken gets a new id, and folders and memories that already exist (same id) are kept as they
 /// are. Chats pointing at a folder that does not exist land in no folder.
-pub fn import(dir: &Path, lib: &mut Library, b: Bundle, now: &str) -> Result<ImportOutcome> {
+pub fn import(dir: &Path, lib: &mut Library, mut b: Bundle, now: &str) -> Result<ImportOutcome> {
+    forget_source_folders(&mut b.chats, &mut b.folders);
     let mut out = ImportOutcome::default();
     for f in b.folders {
         if !valid_id(&f.id) || lib.folders.iter().any(|x| x.id == f.id) {
@@ -1148,7 +1165,7 @@ mod tests {
         let mut c = chat("v", "x", vec![msg("system", "no")]);
         assert!(validate(&c).is_err());
         c.messages = vec![msg("user", "look")];
-        c.messages[0].attachments.push(Attachment { kind: "image".into(), name: "a.png".into(), mime: "image/png".into(), data: "https://example.com/a.png".into() });
+        c.messages[0].attachments.push(Attachment { kind: "image".into(), name: "a.png".into(), mime: "image/png".into(), data: "https://example.com/a.png".into(), from_folder: false });
         assert!(validate(&c).is_err(), "images must be embedded, never fetched");
         c.messages[0].attachments[0].data = "data:image/png;base64,iVBORw0KGgo=".into();
         assert!(validate(&c).is_ok());
@@ -1203,10 +1220,23 @@ mod tests {
     fn markdown_export() {
         let mut c = chat("m", "KV cache", vec![msg("user", "What is it?"), msg("assistant", "Keys and values.\n")]);
         c.messages[1].model = Some("qwen3.6".into());
-        c.messages[0].attachments.push(Attachment { kind: "text".into(), name: "notes.txt".into(), mime: "text/plain".into(), data: "x".into() });
+        c.messages[0].attachments.push(Attachment { kind: "text".into(), name: "notes.txt".into(), mime: "text/plain".into(), data: "x".into(), from_folder: false });
         c.settings.system_prompt = Some("Be brief.".into());
         let md = to_markdown(&c, Some("Work"));
         assert!(md.starts_with("# KV cache\n\nFolder: Work · Model: qwen3.6\n\n## System prompt\n\nBe brief.\n\n## You\n\n_Attached text: notes.txt_\n\nWhat is it?\n\n## qwen3.6\n\nKeys and values.\n"), "{md}");
+    }
+
+    #[test]
+    fn a_folder_on_this_pc_is_not_exported_or_imported() {
+        let t = tempfile::tempdir().unwrap();
+        let mut c = chat("a1", "Shop", vec![msg("user", "hi")]);
+        c.settings.source_folder = Some("/home/ana/shop".into());
+        assert_eq!(save(t.path(), c.clone(), NOW).unwrap().settings.source_folder.as_deref(), Some("/home/ana/shop"));
+        let text = serde_json::to_string(&bundle(vec![c.clone()], &Library::default(), NOW)).unwrap();
+        assert!(!text.contains("/home/ana"));
+        let other = tempfile::tempdir().unwrap();
+        import(other.path(), &mut Library::default(), parse_import(&serde_json::to_string(&c).unwrap()).unwrap(), NOW).unwrap();
+        assert_eq!(load(other.path(), "a1").unwrap().settings.source_folder, None);
     }
 
     #[test]

@@ -2,7 +2,7 @@ import { msg, rich, t, useLang } from "../lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api, chatApi, ENGINE_NAMES, toolsApi,
-  type ChatDelta, type ChatFolder, type ChatLibrary, type ChatSettings, type ChatStats, type ChatSummary,
+  type ChatAttachment, type ChatDelta, type ChatFolder, type ChatLibrary, type ChatSettings, type ChatStats, type ChatSummary,
   type EngineStatus, type JobDoneEvent, type ModelCaps, type SavedChat, type StoredMessage,
   type ChatTools, type LoopEvent, type RichMessage, type Skill, type ToolSupport, type ToolsDone, type ToolsEvent,
   type ChatPreset, type ChatPresetView, type Delivery, type ContextBreakdown,
@@ -14,6 +14,9 @@ import { currentPreset, PresetPicker, PresetsModal, ReadingCard, SetupCard } fro
 import { activeMemories, effectiveSettings, estimateTokens, newId, planRequest, roomForAttachment, titleFrom } from "../lib/chatPrompt";
 import { displayTitle, focusMode, headerControls, lastChat, looksLikePath, modelLabel, resolveAvatars, type HeaderControls } from "../lib/chatView";
 import { readAttachment } from "../lib/attachments";
+import { fromData } from "../lib/fromData";
+import { partsFor, sentTo } from "../lib/sourceFolder";
+import { SourceFolderBar } from "../components/chat/SourceFolder";
 import { documentKind, keepRelevant, keepStart, pageCount, pagesLabel } from "../lib/documents";
 import { errorText, num } from "../lib/format";
 import { ForNewcomers, useExperience } from "../lib/experience";
@@ -703,13 +706,31 @@ export default function Chat({ onNavigate, active = true }: {
 
   const send = () => {
     if (!canSend) return;
-    sendText(input.trim());
+    void sendText(input.trim());
   };
 
   /** Send a message: what is typed, or a suggested reply that was clicked. */
-  const sendText = (text: string) => {
-    if (!engineUrl || !model || busy || visionBlocked || (!text && attachments.length === 0)) return;
-    const userMsg: StoredMessage = { id: newId(), role: "user", content: text, reasoning: "", attachments, model: null, stats: null, error: null, created_at: nowIso() };
+  const sendText = async (text: string) => {
+    if (!engineUrl || !model || busy || reading || visionBlocked || (!text && attachments.length === 0)) return;
+    const source = chat.settings.source_folder;
+    let parts: ChatAttachment[] = [];
+    if (source && text) {
+      const origin = chatRef.current.id;
+      const generation = composition.current;
+      const room = roomForAttachment({ content: text, attachments: [...attachments, { kind: "text", name: "", mime: "", data: "" }] }, attachments.length, eff, memories, context);
+      setAttachError(null);
+      try {
+        parts = [await partsFor(source, text, chatRef.current.messages.slice(0, editingId ? Math.max(0, chatRef.current.messages.findIndex((m) => m.id === editingId)) : undefined), room, setReading)];
+      } catch (e) {
+        if (origin === chatRef.current.id) setAttachError(fromData(errorText(e)));
+        return;
+      } finally {
+        setReading(null);
+      }
+      // Another chat or draft was opened meanwhile, or the folder was taken off: nothing is sent.
+      if (origin !== chatRef.current.id || generation !== composition.current || chatRef.current.settings.source_folder !== source) return;
+    }
+    const userMsg: StoredMessage = { id: newId(), role: "user", content: text, reasoning: "", attachments: [...attachments, ...parts], model: null, stats: null, error: null, created_at: nowIso() };
     let base = chatRef.current;
     if (editingId) {
       const idx = base.messages.findIndex((m) => m.id === editingId);
@@ -735,7 +756,8 @@ export default function Chat({ onNavigate, active = true }: {
   const edit = useCallback((m: StoredMessage) => {
     if (jobRef.current) return;
     ++composition.current;
-    editDraft(m);
+    // Its parts of the folder were for the old words; sending picks new ones.
+    editDraft({ ...m, attachments: m.attachments.filter((a) => !a.from_folder) });
     inputRef.current?.focus();
   }, [editDraft]);
 
@@ -1335,7 +1357,7 @@ export default function Chat({ onNavigate, active = true }: {
               suggestions={suggestionsFor.suggestions ?? []}
               loading={suggesting?.msgId === suggestionsFor.id}
               sends={sendSuggestion}
-              onPick={sendSuggestion ? sendText : addSuggestion}
+              onPick={sendSuggestion ? (text) => void sendText(text) : addSuggestion}
               onCancel={cancelSuggestions}
               onRefresh={() => requestSuggestionsRef.current(chatRef.current, suggestionsFor.id, true)}
               onMore={() => requestSuggestionsRef.current(chatRef.current, suggestionsFor.id, true, true)}
@@ -1358,6 +1380,14 @@ export default function Chat({ onNavigate, active = true }: {
             busy={streamingHere}
             placeholder={model ? t("Message {model}", { model: modelLabel(model) }) : engines.length === 0 ? t("Start an engine to chat") : t("Load a model to chat")}
             notice={<>{imageNotice}{documentNotice}</>}
+            locked={!!reading && !!chat.settings.source_folder}
+            source={(
+              <SourceFolderBar
+                path={chat.settings.source_folder ?? null}
+                away={engineUrl ? sentTo(engineUrl, currentEngine?.models.some((m) => m.id === model && m.remote) ?? false) : null}
+                onChange={(path) => changeSettings({ source_folder: path })}
+              />
+            )}
             editing={editingId !== null}
             onCancelEdit={clearDraft}
             onArrowUp={() => {

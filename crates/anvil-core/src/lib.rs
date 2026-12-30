@@ -35,6 +35,7 @@ pub mod prompt_eval;
 pub mod prompts;
 pub mod secrets;
 pub mod share;
+pub mod source_folder;
 pub mod storage;
 pub mod store;
 pub mod swap_import;

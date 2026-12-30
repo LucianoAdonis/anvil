@@ -13,7 +13,7 @@ function pageLabel(a: ChatAttachment): string | null {
   return a.kind === "text" && pageCount(a.data) > 0 ? pagesLabel(a.data) : null;
 }
 
-export function Composer({ value, onChange, attachments, onRemoveAttachment, onFiles, onSend, onStop, canSend, busy, placeholder, notice, editing, onCancelEdit, onArrowUp, inputRef }: {
+export function Composer({ value, onChange, attachments, onRemoveAttachment, onFiles, onSend, onStop, canSend, busy, placeholder, notice, source, locked, editing, onCancelEdit, onArrowUp, inputRef }: {
   value: string;
   onChange: (v: string) => void;
   attachments: ChatAttachment[];
@@ -25,6 +25,10 @@ export function Composer({ value, onChange, attachments, onRemoveAttachment, onF
   busy: boolean;
   placeholder: string;
   notice?: ReactNode;
+  /** The folder this chat asks about (SourceFolder.tsx). */
+  source?: ReactNode;
+  /** The message is being prepared: its text must not change. */
+  locked?: boolean;
   editing: boolean;
   onCancelEdit: () => void;
   onArrowUp: () => void;
@@ -48,6 +52,7 @@ export function Composer({ value, onChange, attachments, onRemoveAttachment, onF
           <button type="button" className="link-button" onClick={onCancelEdit}>{t("Cancel")}</button>
         </div>
       )}
+      {source}
       {notice}
       {attachments.length > 0 && (
         <ul className="attachments" aria-label={t("Attachments")}>
@@ -80,6 +85,7 @@ export function Composer({ value, onChange, attachments, onRemoveAttachment, onF
           ref={inputRef}
           aria-label={t("Message")}
           rows={1}
+          readOnly={locked}
           value={value}
           placeholder={placeholder}
           onChange={(e) => onChange(e.target.value)}
