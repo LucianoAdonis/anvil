@@ -284,6 +284,28 @@ describe("Chat", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
   });
 
+  it("keeps the parts of a long file that the question is about", async () => {
+    vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: false, context_length: 8192, source: "engine" });
+    render(<Chat />);
+    const box = await screen.findByLabelText("Message");
+    const text = Array.from({ length: 40 }, (_, i) => `[Page ${i + 1}]\n${"word ".repeat(200)}${i === 32 ? "The warranty lasts three years." : ""}`).join("\n\n");
+    const file = Object.assign(new File([text], "manual.txt", { type: "text/plain" }), { text: async () => text });
+    fireEvent.change(screen.getByTestId("attach-input"), { target: { files: [file] } });
+    expect(await screen.findByText(/Write your question first/)).toBeInTheDocument();
+    await userEvent.type(box, "zebras");
+    await userEvent.click(screen.getByRole("button", { name: "Keep the parts about my question" }));
+    expect(screen.getByText(/has the words of your question/)).toBeInTheDocument();
+    await userEvent.clear(box);
+    await userEvent.type(box, "How long is the warranty?");
+    await userEvent.click(screen.getByRole("button", { name: "Keep the parts about my question" }));
+    expect(screen.queryByText(/is too long for this model|has the words of your question/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    const sent = JSON.stringify(lastStream().messages);
+    expect(sent).toContain("three years");
+    expect(sent).toContain("[Page 33]");
+    expect(sent).not.toContain("[Page 39]");
+  });
+
   it("attaches images and text files, and warns when the model cannot read images", async () => {
     render(<Chat />);
     await ready();

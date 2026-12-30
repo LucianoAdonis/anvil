@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { documentKind, joinPages, keepStart, pageCount, pagesLabel, pageText, readDocument, xmlText } from "./documents";
+import { documentKind, joinPages, keepRelevant, keepStart, pageCount, pagesLabel, pageText, readDocument, xmlText } from "./documents";
 
 /** A zip with stored (not compressed) files: enough to read an Office document's parts. */
 function zip(files: Record<string, string>): File {
@@ -64,6 +64,27 @@ describe("documents", () => {
     expect(keepStart(pages, 40).length).toBeGreaterThan(0);
   });
 
+  it("keeps the pages about a question, in order, and marks what it left out", () => {
+    const filler = (i: number) => `Clause ${i}. The parties agree on general terms and nothing else. `.repeat(4);
+    const text = joinPages(Array.from({ length: 30 }, (_, i) => i === 11 ? `${filler(i)}Late payments accrue interest of 2% a month.` : i === 20 ? `${filler(i)}El depósito de garantía se devuelve.` : filler(i)));
+    const part = keepRelevant(text, "What is the interest on a late payment?", 1200) ?? "";
+    expect(part).toContain("[Page 12]");
+    expect(part).toContain("interest of 2%");
+    expect(part.length).toBeLessThanOrEqual(1200);
+    expect(part).toContain("[...]");
+    const numbers = [...part.matchAll(/Page (\d+)/g)].map((m) => Number(m[1]));
+    expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
+    expect(keepRelevant(text, "¿Cuándo se devuelven los depositos?", 1200)).toContain("[Page 21]");
+    expect(keepRelevant(text, "zebra", 1200)).toBeNull();
+    expect(keepRelevant(text, "  ?", 1200)).toBeNull();
+    expect(keepRelevant(text, "interest", 100)).toBeNull();
+  });
+  it("finds the paragraphs of a text without pages", () => {
+    const text = Array.from({ length: 60 }, (_, i) => i === 40 ? "The warranty lasts three years." : `Paragraph ${i} about shipping and handling. `.repeat(8)).join("\n\n");
+    const part = keepRelevant(text, "how long is the warranty", 4000) ?? "";
+    expect(part).toContain("three years");
+    expect(part.length).toBeLessThanOrEqual(4000);
+  });
   it("puts an empty line where the gap between lines is a paragraph's", () => {
     const item = (str: string, y: number) => ({ str, hasEOL: true, height: 10, transform: [1, 0, 0, 1, 0, y] });
     expect(pageText([item("one", 100), item("two", 88), item("three", 60)])).toBe("one\ntwo\n\nthree\n");

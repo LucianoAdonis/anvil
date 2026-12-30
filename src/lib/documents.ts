@@ -48,6 +48,64 @@ export function keepStart(text: string, chars: number): string {
   return (at > 0 ? head.slice(0, at) : head).trimEnd();
 }
 
+/** Words to match on: no case or accents, and only the start of longer ones, so "payments" finds
+ *  "payment" and "contratos" finds "contrato". */
+const wordsOf = (s: string) => (s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => w.length > 1 || /\d/.test(w)).map((w) => w.slice(0, 6));
+
+/** A text in parts: its pages, else paragraphs put together to about `size` characters. */
+function partsOf(text: string, size = 1500): string[] {
+  if (pageCount(text) > 1) return text.split(/^(?=\[(?:Page|Slide) \d+\]$)/m).map((p) => p.trim()).filter(Boolean);
+  const parts: string[] = [];
+  for (const p of text.split(/\n{2,}/).flatMap((x) => x.length > size ? x.split("\n") : [x])) {
+    const last = parts.length - 1;
+    if (last >= 0 && parts[last].length + p.length < size) parts[last] += `\n\n${p}`;
+    else parts.push(p);
+  }
+  return parts;
+}
+
+const GAP = "[...]";
+
+/** The parts of `text` whose words match the question best (BM25), at most `chars` long, in the
+ *  document's order and with [...] where something is left out. Room left over goes to the start,
+ *  where documents say what they are. Null when no part that fits has a word of the question. */
+export function keepRelevant(text: string, question: string, chars: number): string | null {
+  const wanted = [...new Set(wordsOf(question))];
+  if (!wanted.length) return null;
+  const parts = partsOf(text);
+  const counts = parts.map((p) => {
+    const words = wordsOf(p);
+    const n = new Map<string, number>();
+    for (const w of words) if (wanted.includes(w)) n.set(w, (n.get(w) ?? 0) + 1);
+    return { n, length: words.length };
+  });
+  const average = counts.reduce((sum, c) => sum + c.length, 0) / parts.length || 1;
+  const rarity = new Map(wanted.map((w) => {
+    const having = counts.filter((c) => c.n.has(w)).length;
+    return [w, Math.log(1 + (parts.length - having + 0.5) / (having + 0.5))];
+  }));
+  const score = (c: (typeof counts)[number]) => [...c.n].reduce((sum, [w, n]) => sum + (rarity.get(w) ?? 0) * (n * 2.2) / (n + 1.2 * (0.25 + 0.75 * c.length / average)), 0);
+  const ranked = counts.map((c, i) => ({ i, score: score(c) })).sort((a, b) => b.score - a.score || a.i - b.i);
+  const kept = new Set<number>();
+  let used = 0;
+  // Each part may need a gap line before and after it.
+  const room = chars - 2 * (GAP.length + 2);
+  for (const { i, score: s } of ranked) {
+    if (s === 0 && kept.size === 0) return null;
+    const cost = parts[i].length + GAP.length + 4;
+    if (used + cost > room) continue;
+    kept.add(i);
+    used += cost;
+  }
+  if (!ranked.some((r) => r.score > 0 && kept.has(r.i))) return null;
+  const out: string[] = [];
+  parts.forEach((p, i) => {
+    if (kept.has(i)) out.push(p);
+    else if (out[out.length - 1] !== GAP) out.push(GAP);
+  });
+  return out.join("\n\n");
+}
+
 interface TextItem { str: string; hasEOL: boolean; height: number; transform: number[] }
 
 /** One page's text: lines as the file has them, with an empty line where the gap is a paragraph's. */
