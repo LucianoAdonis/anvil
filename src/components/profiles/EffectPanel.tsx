@@ -1,8 +1,10 @@
+import { FromData } from "../../lib/fromData";
 import { useEffect, useState } from "react";
 import { autoValue, defaultsApi, type Profile, type ProfileEffect } from "../../lib/api";
 import { useExperience } from "../../lib/experience";
 import { bytes, errorText } from "../../lib/format";
 import { Badge, Button, Icon, Notice } from "../ui";
+import { msg, t } from "../../lib/i18n";
 
 function CopyLine({ text, label, disabled }: { text: string; label: string; disabled?: boolean }) {
   const [done, setDone] = useState(false);
@@ -12,7 +14,7 @@ function CopyLine({ text, label, disabled }: { text: string; label: string; disa
       variant="ghost"
       icon={done ? "check" : "copy"}
       disabled={disabled}
-      aria-label={`Copy ${label}`}
+      aria-label={t("Copy {label}", { label })}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);
@@ -23,15 +25,15 @@ function CopyLine({ text, label, disabled }: { text: string; label: string; disa
         }
       }}
     >
-      {done ? "Copied" : "Copy"}
+      {done ? t("Copied") : t("Copy")}
     </Button>
   );
 }
 
 const VERDICT: Record<string, { text: string; tone: "ok" | "warn" | "bad" }> = {
-  fits_vram: { text: "fits in VRAM", tone: "ok" },
-  partial_offload: { text: "spills to RAM", tone: "warn" },
-  does_not_fit: { text: "does not fit", tone: "bad" },
+  fits_vram: { text: msg("fits in VRAM"), tone: "ok" },
+  partial_offload: { text: msg("spills to RAM"), tone: "warn" },
+  does_not_fit: { text: msg("does not fit"), tone: "bad" },
 };
 
 /**
@@ -46,19 +48,19 @@ export function EffectPanel({ profile, modelPath, showCommand = true }: { profil
 
   useEffect(() => {
     let alive = true;
-    const t = window.setTimeout(() => {
+    const item = window.setTimeout(() => {
       defaultsApi
         .effect(profile, modelPath)
         .then((e) => { if (alive) { setResult({ key, effect: e }); } })
         .catch((e) => { if (alive) setResult({ key, error: errorText(e) }); });
     }, 150);
-    return () => { alive = false; window.clearTimeout(t); };
+    return () => { alive = false; window.clearTimeout(item); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   const { error, effect } = result?.key === key ? result : {};
   if (error) return <Notice tone="error">{error}</Notice>;
-  if (!effect) return <div className="effect-panel small muted">Working out what this profile changes...</div>;
+  if (!effect) return <div className="effect-panel small muted">{t("Working out what this profile changes...")}</div>;
 
   const envLines = effect.command.env.map(([k, v]) => `${k}=${v}`);
   const commandText = [...envLines, effect.command.line].filter(Boolean).join("\n");
@@ -67,68 +69,67 @@ export function EffectPanel({ profile, modelPath, showCommand = true }: { profil
   // Auto slots: the estimate counts the 4 llama.cpp runs (one for other engines).
   const slots = autoValue(profile.parallel);
   const counted = slots ?? (profile.engine === "llamacpp" ? 4 : 1);
-  const slotText = `${counted} ${counted === 1 ? "slot" : "slots"}${slots == null ? " (Auto)" : ""}`;
+  const slotText = counted === 1 ? slots == null ? t("{counted} slot (Auto)", { counted }) : t("{counted} slot", { counted }) : slots == null ? t("{counted} slots (Auto)", { counted }) : t("{counted} slots", { counted });
 
   return (
-    <section className="effect-panel" aria-label="What it changes">
+    <section className="effect-panel" aria-label={t("What it changes")}>
       <div className="effect-tradeoff">
         <Icon name="info" size={15} />
-        <span><strong>Trade-off.</strong> {effect.tradeoff}</span>
+        <span><strong>{t("Trade-off.")}</strong> <FromData text={effect.tradeoff} /></span>
       </div>
       <div className="effect-grid">
         <div className="effect-block">
-          <span className="fieldset-title">Expected VRAM</span>
+          <span className="fieldset-title">{t("Expected VRAM")}</span>
           {effect.fit && verdict ? (
             <>
               <div className="effect-vram">
                 <strong className="num">{bytes(effect.fit.total_bytes)}</strong>
-                <Badge tone={verdict.tone} dot>{verdict.text}</Badge>
+                <Badge tone={verdict.tone} dot>{t(verdict.text)}</Badge>
                 <span className="small muted">
-                  {bytes(effect.fit.kv_cache_bytes)} of cache for {slotText}
-                  {effect.model_file ? `, ${effect.model_file}` : ""} (estimate)
+                  {effect.model_file ? t("{kv_cache_bytes} of cache for {slotText}, {model_file} (estimate)", { kv_cache_bytes: bytes(effect.fit.kv_cache_bytes), slotText, model_file: effect.model_file }) : t("{kv_cache_bytes} of cache for {slotText} (estimate)", { kv_cache_bytes: bytes(effect.fit.kv_cache_bytes), slotText })}
                 </span>
               </div>
               {!!effect.fit.notes?.length && (
                 <details>
-                  <summary>Memory breakdown</summary>
+                  <summary>{t("Memory breakdown")}</summary>
                   {effect.fit.notes.map((note) => <p key={note} className="small muted">{note}</p>)}
-                  <p className="small muted">These estimates assume the requested cache and approximate runtime overhead. The engine may apply different settings.</p>
+                  <p className="small muted">{t("These estimates assume the requested cache and approximate runtime overhead. The engine may apply different settings.")}</p>
                 </details>
               )}
             </>
           ) : effect.fit_note ? (
             <span className="small muted">{effect.fit_note}</span>
           ) : (
-            <span className="small muted">Pick a model that matches a GGUF file in the library to estimate memory.</span>
+            <span className="small muted">{t("Pick a model that matches a GGUF file in the library to estimate memory.")}</span>
           )}
         </div>
         <details open={isExpert}>
-          <summary>{showCommand ? "Launch command and request settings" : "Request settings"}</summary>
+          <summary>{showCommand ? t("Launch command and request settings") : t("Request settings")}</summary>
           <div className="stack">
             {showCommand && (
               <div className="effect-block">
                 <div className="effect-head">
-                  <span className="fieldset-title">Launch command</span>
-                  {effect.command.vision && <Badge tone="accent" title={`Vision projector: ${effect.command.vision}`}>vision on</Badge>}
+                  <span className="fieldset-title">{t("Launch command")}</span>
+                  {effect.command.vision && <Badge tone="accent" title={t("Vision projector: {vision}", { vision: effect.command.vision })}>{t("vision on")}</Badge>}
                   <span className="spacer" />
-                  <CopyLine key={commandText} text={commandText} label="launch command" disabled={!!effect.command.errors.length || !effect.command.line} />
+                  <CopyLine key={commandText} text={commandText} label={t("launch command")} disabled={!!effect.command.errors.length || !effect.command.line} />
                 </div>
-                <pre className="cmd-preview" aria-label="Launch command">
+                <pre className="cmd-preview" aria-label={t("Launch command")}>
                   {envLines.map((e) => <span className="env" key={e}>{e}{"\n"}</span>)}
-                  {effect.command.line || "(this engine is not started by Anvil)"}
+                  {effect.command.line || t("(this engine is not started by Anvil)")}
                 </pre>
                 {effect.command.load_note && <span className="field-hint">{effect.command.load_note}</span>}
-                {effect.command.checked_against && <span className="field-hint">Flags checked against {effect.command.checked_against}.</span>}
+                {effect.command.checked_against && <span className="field-hint">{t("Flags checked against {checked_against}.", { checked_against: effect.command.checked_against })}</span>}
               </div>
             )}
             <div className="effect-block">
               <div className="effect-head">
-                <span className="fieldset-title">Request settings</span>
+                <span className="fieldset-title">{t("Request settings")}</span>
                 <span className="spacer" />
-                <CopyLine key={request} text={request} label="request settings" />
+                <CopyLine key={request} text={request} label={t("request settings")} />
               </div>
-              <pre className="cmd-preview" aria-label="Request settings">{request === "{}" ? "{} (nothing added; the engine decides)" : request}</pre>
-              <span className="field-hint">Merged into every chat request Anvil sends with this profile.</span>
+              <pre className="cmd-preview" aria-label={t("Request settings")}>{request === "{}" ? t("{} (nothing added; the engine decides)") : request}</pre>
+              <span className="field-hint">{t("Merged into every chat request Anvil sends with this profile.")}</span>
             </div>
           </div>
         </details>

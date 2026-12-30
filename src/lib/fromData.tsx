@@ -3,7 +3,7 @@
 // recognised by the templates below. What has no translation (people's own reports, model notes
 // from the online catalog) stays in English, and <FromData> says so to screen readers.
 import type { ReactNode } from "react";
-import { getLang, hasText, msg, t } from "./i18n";
+import { dataSentences, getLang, hasText, msg, t } from "./i18n";
 
 /** The sentences the Rust side builds, as it writes them (presence.rs, builds.rs, catalog.rs). */
 const TEMPLATES = [
@@ -51,7 +51,7 @@ const TEMPLATES = [
   msg("chat"), msg("coding"), msg("reasoning"), msg("tools"), msg("vision"), msg("text"), msg("image"), msg("audio"),
 ];
 
-const patterns = TEMPLATES.filter((x) => x.includes("{")).map((text) => {
+const compile = (texts: string[]) => texts.filter((x) => x.includes("{")).map((text) => {
   const names: string[] = [];
   const source = text.split(/(\{\w+\})/).map((part) => {
     if (!/^\{\w+\}$/.test(part)) return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -61,10 +61,18 @@ const patterns = TEMPLATES.filter((x) => x.includes("{")).map((text) => {
   return { text, names, re: new RegExp(`^${source}$`) };
 });
 
+let compiled: { from: string[]; patterns: ReturnType<typeof compile>; seen: Map<string, string | null> } | null = null;
+/** Built on first use and again after a language change; each text is worked out once. */
+function current() {
+  const from = dataSentences();
+  if (compiled?.from !== from) compiled = { from, patterns: compile([...TEMPLATES, ...from]), seen: new Map() };
+  return compiled!;
+}
+
 /** One sentence in the current language, or null when it has none. */
 function sentence(text: string): string | null {
   if (hasText(text)) return t(text);
-  for (const p of patterns) {
+  for (const p of current().patterns) {
     const m = p.re.exec(text);
     // A value can be a text of its own, such as the name of a tier.
     if (m) return t(p.text, Object.fromEntries(p.names.map((n, i) => [n, t(m[i + 1])])));
@@ -72,12 +80,28 @@ function sentence(text: string): string | null {
   return null;
 }
 
-function translated(text: string): string | null {
-  if (getLang() === "en") return text;
+/** A profile's trade-offs come as one sentence: "4 slots: ...; no GPU layers: ...". */
+function clauses(text: string): string | null {
+  const parts = text.replace(/\.$/, "").split(/; (?=(?:thinking|no GPU|expert|a draft|\d+|\S+ (?:context|cache))\b)/);
+  const shown = parts.map((p) => sentence(p) ?? sentence(p[0].toLowerCase() + p.slice(1)));
+  if (shown.some((p) => p == null)) return null;
+  const line = shown.join("; ");
+  return line[0].toUpperCase() + line.slice(1) + (text.endsWith(".") ? "." : "");
+}
+
+function work(text: string): string | null {
   const whole = sentence(text);
   if (whole != null) return whole;
   const parts = text.split(/(?<=\.) (?=\S)/).map(sentence);
-  return parts.length > 1 && parts.every((p) => p != null) ? parts.join(" ") : null;
+  if (parts.length > 1 && parts.every((p) => p != null)) return parts.join(" ");
+  return text ? clauses(text) : null;
+}
+
+function translated(text: string): string | null {
+  if (getLang() === "en") return text;
+  const { seen } = current();
+  if (!seen.has(text)) seen.set(text, work(text));
+  return seen.get(text) ?? null;
 }
 
 /** A text from the Rust side or the bundled data, in English when it has no translation. */

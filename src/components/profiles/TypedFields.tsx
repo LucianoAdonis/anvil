@@ -7,6 +7,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { autoValue, type AutoNumber, type EngineKind, type GpuLayers, type Profile } from "../../lib/api";
 import { Badge, Field, Toggle } from "../ui";
+import { t } from "../../lib/i18n";
 
 export type TypedField =
   | "cpu_moe" | "mlock" | "no_mmap" | "fit_target" | "mmproj"
@@ -36,9 +37,9 @@ export function engineTakes(engine: EngineKind, field: TypedField): boolean {
 
 /** A number from a text box: a whole number at or above `min`, or null when empty or not one. */
 function num(text: string, min = 0): number | null {
-  const t = text.trim();
-  if (t === "") return null;
-  const n = Number(t);
+  const item = text.trim();
+  if (item === "") return null;
+  const n = Number(item);
   return Number.isFinite(n) && n >= min ? Math.floor(n) : null;
 }
 
@@ -52,12 +53,12 @@ export function AutoNumberField({ label, help, value, onChange, autoHint }: {
 }) {
   const n = autoValue(value);
   return (
-    <Field label={label} help={help} hint={n == null ? autoHint : "Empty is Auto"}>
+    <Field label={label} help={help} hint={n == null ? autoHint : t("Empty is Auto")}>
       <input
         type="text"
         inputMode="numeric"
         value={n == null ? "" : String(n)}
-        placeholder="Auto"
+        placeholder={t("Auto")}
         onChange={(ev) => onChange(num(ev.target.value, 1) ?? "auto")}
       />
     </Field>
@@ -70,7 +71,7 @@ export function GpuLayersField({ value, onChange, help }: { value: GpuLayers | n
   const mode = typeof v === "number" ? "count" : v;
   return (
     <label>
-      <span>GPU layers {help}</span>
+      <span>{t("GPU layers")} {help}</span>
       <select
         value={mode}
         onChange={(ev) => {
@@ -78,25 +79,25 @@ export function GpuLayersField({ value, onChange, help }: { value: GpuLayers | n
           onChange(m === "count" ? (typeof v === "number" ? v : 32) : (m as GpuLayers));
         }}
       >
-        <option value="auto">Auto</option>
-        <option value="max">Max (every layer)</option>
-        <option value="off">Off (CPU only)</option>
-        <option value="count">A number of layers</option>
+        <option value="auto">{t("Auto")}</option>
+        <option value="max">{t("Max (every layer)")}</option>
+        <option value="off">{t("Off (CPU only)")}</option>
+        <option value="count">{t("A number of layers")}</option>
       </select>
       {typeof v === "number" ? (
-        <input type="number" min={0} aria-label="GPU layer count" value={v} onChange={(ev) => onChange(num(ev.target.value) ?? 0)} />
+        <input type="number" min={0} aria-label={t("GPU layer count")} value={v} onChange={(ev) => onChange(num(ev.target.value) ?? 0)} />
       ) : (
-        <span className="field-hint">{v === "auto" ? "Auto: the engine fits them to free memory" : v === "max" ? "Every layer on the GPU" : "Everything on the CPU"}</span>
+        <span className="field-hint">{v === "auto" ? t("Auto: the engine fits them to free memory") : v === "max" ? t("Every layer on the GPU") : t("Everything on the CPU")}</span>
       )}
     </label>
   );
 }
 
 function NotApplied({ engine, field }: { engine: EngineKind; field: TypedField }) {
-  return engineTakes(engine, field) ? null : <Badge title="This engine has no way to take it from Anvil; the preview says where to set it">not applied</Badge>;
+  return engineTakes(engine, field) ? null : <Badge title={t("This engine has no way to take it from Anvil; the preview says where to set it")}>{t("not applied")}</Badge>;
 }
 
-function NumberField({ label, field, profile, onChange, placeholder = "engine default", min = 0 }: {
+function NumberField({ label, field, profile, onChange, placeholder = t("engine default"), min = 0 }: {
   label: string;
   field: "fit_target" | "batch" | "ubatch" | "threads" | "threads_batch" | "main_gpu" | "draft_max" | "draft_min" | "moe_cache_mib" | "cache_ram_mib";
   profile: Profile;
@@ -144,7 +145,7 @@ function Group({ title, fields, profile, isExpert, children }: { title: string; 
     <details className="typed-group" open={open} onToggle={(ev) => setOpen((ev.currentTarget as HTMLDetailsElement).open)}>
       <summary>
         {title}
-        {set > 0 && <> <Badge tone="accent">{set} set</Badge></>}
+        {set > 0 && <> <Badge tone="accent">{t("{set} set", { set })}</Badge></>}
       </summary>
       <div className="form-3">{children}</div>
     </details>
@@ -156,9 +157,9 @@ export function PerformanceFields({ profile, onChange, isExpert }: { profile: Pr
   const moe = profile.cpu_moe;
   return (
     <div className="stack" style={{ gap: 10 }}>
-      <Group title="Memory" fields={["cpu_moe", "mlock", "no_mmap", "fit_target", "mmproj", "moe_cache_mib", "cache_ram_mib"]} profile={profile} isExpert={isExpert}>
+      <Group title={t("Memory")} fields={["cpu_moe", "mlock", "no_mmap", "fit_target", "mmproj", "moe_cache_mib", "cache_ram_mib"]} profile={profile} isExpert={isExpert}>
         <label>
-          <span>MoE experts on CPU <NotApplied engine={profile.engine} field="cpu_moe" /></span>
+          <span>{t("MoE experts on CPU")}{" "}<NotApplied engine={profile.engine} field="cpu_moe" /></span>
           <select
             value={moe == null ? "off" : moe === "all" ? "all" : "layers"}
             onChange={(ev) => {
@@ -166,42 +167,42 @@ export function PerformanceFields({ profile, onChange, isExpert }: { profile: Pr
               onChange("cpu_moe", m === "off" ? null : m === "all" ? "all" : typeof moe === "number" ? moe : 10);
             }}
           >
-            <option value="off">Off</option>
-            <option value="all">All</option>
-            <option value="layers">Those of the first N layers</option>
+            <option value="off">{t("Off")}</option>
+            <option value="all">{t("All")}</option>
+            <option value="layers">{t("Those of the first N layers")}</option>
           </select>
           {typeof moe === "number" ? (
-            <input type="number" min={1} aria-label="MoE layers on CPU" value={moe} onChange={(ev) => onChange("cpu_moe", num(ev.target.value, 1) ?? 1)} />
+            <input type="number" min={1} aria-label={t("MoE layers on CPU")} value={moe} onChange={(ev) => onChange("cpu_moe", num(ev.target.value, 1) ?? 1)} />
           ) : (
-            <span className="field-hint">Expert weights in RAM, so a big MoE model fits the GPU</span>
+            <span className="field-hint">{t("Expert weights in RAM, so a big MoE model fits the GPU")}</span>
           )}
         </label>
-        <NumberField label="Fit target (MiB free per GPU)" field="fit_target" profile={profile} onChange={onChange} placeholder="llama.cpp default" />
-        <NumberField label="MoE expert cache (MiB of GPU)" field="moe_cache_mib" profile={profile} onChange={onChange} placeholder="off" />
-        <NumberField label="Prompt cache RAM (MiB)" field="cache_ram_mib" profile={profile} onChange={onChange} placeholder="llama.cpp default (8192)" />
-        <TextField label="Vision projector" field="mmproj" profile={profile} onChange={onChange} placeholder="Auto" hint="Auto uses a matching mmproj file beside the model; off turns vision off" />
+        <NumberField label={t("Fit target (MiB free per GPU)")} field="fit_target" profile={profile} onChange={onChange} placeholder={t("llama.cpp default")} />
+        <NumberField label={t("MoE expert cache (MiB of GPU)")} field="moe_cache_mib" profile={profile} onChange={onChange} placeholder={t("off")} />
+        <NumberField label={t("Prompt cache RAM (MiB)")} field="cache_ram_mib" profile={profile} onChange={onChange} placeholder={t("llama.cpp default (8192)")} />
+        <TextField label={t("Vision projector")} field="mmproj" profile={profile} onChange={onChange} placeholder={t("Auto")} hint={t("Auto uses a matching mmproj file beside the model; off turns vision off")} />
         <div className="field">
-          <Toggle label={<>Lock the model in RAM <NotApplied engine={profile.engine} field="mlock" /></>} checked={!!profile.mlock} onChange={(ev) => onChange("mlock", ev.target.checked)} />
+          <Toggle label={<>{t("Lock the model in RAM")}{" "}<NotApplied engine={profile.engine} field="mlock" /></>} checked={!!profile.mlock} onChange={(ev) => onChange("mlock", ev.target.checked)} />
         </div>
         <div className="field">
-          <Toggle label={<>Read the model into memory (no mmap) <NotApplied engine={profile.engine} field="no_mmap" /></>} checked={!!profile.no_mmap} onChange={(ev) => onChange("no_mmap", ev.target.checked)} />
+          <Toggle label={<>{t("Read the model into memory (no mmap)")}{" "}<NotApplied engine={profile.engine} field="no_mmap" /></>} checked={!!profile.no_mmap} onChange={(ev) => onChange("no_mmap", ev.target.checked)} />
         </div>
       </Group>
-      <Group title="Speed" fields={["batch", "ubatch", "threads", "threads_batch"]} profile={profile} isExpert={isExpert}>
-        <NumberField label="Batch" field="batch" profile={profile} onChange={onChange} min={1} />
-        <NumberField label="Physical batch (ubatch)" field="ubatch" profile={profile} onChange={onChange} min={1} />
-        <NumberField label="Threads" field="threads" profile={profile} onChange={onChange} min={1} />
-        <NumberField label="Batch threads" field="threads_batch" profile={profile} onChange={onChange} min={1} />
+      <Group title={t("Speed")} fields={["batch", "ubatch", "threads", "threads_batch"]} profile={profile} isExpert={isExpert}>
+        <NumberField label={t("Batch")} field="batch" profile={profile} onChange={onChange} min={1} />
+        <NumberField label={t("Physical batch (ubatch)")} field="ubatch" profile={profile} onChange={onChange} min={1} />
+        <NumberField label={t("Threads")} field="threads" profile={profile} onChange={onChange} min={1} />
+        <NumberField label={t("Batch threads")} field="threads_batch" profile={profile} onChange={onChange} min={1} />
       </Group>
-      <Group title="Multi-GPU" fields={["tensor_split", "main_gpu"]} profile={profile} isExpert={isExpert}>
-        <TextField label="Tensor split" field="tensor_split" profile={profile} onChange={onChange} placeholder="3,1" hint="Share of the model per GPU" />
-        <NumberField label="Main GPU" field="main_gpu" profile={profile} onChange={onChange} placeholder="0" />
+      <Group title={t("Multi-GPU")} fields={["tensor_split", "main_gpu"]} profile={profile} isExpert={isExpert}>
+        <TextField label={t("Tensor split")} field="tensor_split" profile={profile} onChange={onChange} placeholder="3,1" hint={t("Share of the model per GPU")} />
+        <NumberField label={t("Main GPU")} field="main_gpu" profile={profile} onChange={onChange} placeholder="0" />
       </Group>
-      <Group title="Speculative" fields={["draft_model", "draft_max", "draft_min", "spec_type"]} profile={profile} isExpert={isExpert}>
-        <TextField label="Speculative type" field="spec_type" profile={profile} onChange={onChange} placeholder="from the draft model" hint="ngram-mod needs no draft model; draft-mtp uses the model's own MTP head" />
-        <TextField label="Draft model" field="draft_model" profile={profile} onChange={onChange} placeholder="a small GGUF of the same family" />
-        <NumberField label="Draft max" field="draft_max" profile={profile} onChange={onChange} min={1} />
-        <NumberField label="Draft min" field="draft_min" profile={profile} onChange={onChange} />
+      <Group title={t("Speculative")} fields={["draft_model", "draft_max", "draft_min", "spec_type"]} profile={profile} isExpert={isExpert}>
+        <TextField label={t("Speculative type")} field="spec_type" profile={profile} onChange={onChange} placeholder={t("from the draft model")} hint={t("ngram-mod needs no draft model; draft-mtp uses the model's own MTP head")} />
+        <TextField label={t("Draft model")} field="draft_model" profile={profile} onChange={onChange} placeholder={t("a small GGUF of the same family")} />
+        <NumberField label={t("Draft max")} field="draft_max" profile={profile} onChange={onChange} min={1} />
+        <NumberField label={t("Draft min")} field="draft_min" profile={profile} onChange={onChange} />
       </Group>
     </div>
   );

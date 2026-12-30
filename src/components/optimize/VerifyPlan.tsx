@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { api, benchApi, GOAL_LABELS, type EngineStatus, type OptimizeRequest, type Recommendation } from "../../lib/api";
 import { benchable } from "../bench/startLogic";
 import { Button, Notice, useToast } from "../ui";
+import { t } from "../../lib/i18n";
 
 interface Props {
   rec: Recommendation;
@@ -13,12 +14,12 @@ interface Props {
 
 function target(engine: EngineStatus | null, id: string) {
   const matches = engine?.models.filter((m) => m.id === id) ?? [];
-  if (!engine) return { problem: "The selected engine is unavailable." };
-  if (matches.length !== 1) return { problem: "Choose a model listed once by this engine." };
+  if (!engine) return { problem: t("The selected engine is unavailable.") };
+  if (matches.length !== 1) return { problem: t("Choose a model listed once by this engine.") };
   const model = matches[0];
-  if (model.embedding) return { problem: "Choose a chat model for this benchmark." };
-  if (!benchable(model)) return { problem: "This model runs on a hosted service. Choose a local model." };
-  if (!model.loaded) return { problem: "The model is not loaded. Load the intended profile first." };
+  if (model.embedding) return { problem: t("Choose a chat model for this benchmark.") };
+  if (!benchable(model)) return { problem: t("This model runs on a hosted service. Choose a local model.") };
+  if (!model.loaded) return { problem: t("The model is not loaded. Load the intended profile first.") };
   return { model };
 }
 
@@ -60,7 +61,7 @@ export function VerifyPlan({ rec, request, running, profileName, refresh }: Prop
       if (!server || !latest.model || latest.model.quantization !== check.model?.quantization ||
         latest.model.context_length !== check.model?.context_length || server.version !== running?.version) {
         setChanged(true);
-        setError("The verification target changed. Refresh loaded models and review the recommendation again.");
+        setError(t("The verification target changed. Refresh loaded models and review the recommendation again."));
         return;
       }
       submitted = true;
@@ -68,31 +69,39 @@ export function VerifyPlan({ rec, request, running, profileName, refresh }: Prop
         run_type: "multi-agent", base_url: server.base_url, model: request.model, api_key: null,
         engine: server.kind, engine_version: server.version, profile: { ...rec.profile, name: profileName.trim() || rec.profile.name },
         thinking: rec.profile.thinking, suite: null, levels: rec.verify_levels, agent_turns: null,
-        label: `Optimize: ${GOAL_LABELS[rec.goal]}, ${rec.slots} slot${rec.slots === 1 ? "" : "s"}`, gpu_sampling: true,
+        label: rec.slots === 1 ? t("Optimize: {goal_labels}, {slots} slot", { goal_labels: t(GOAL_LABELS[rec.goal]), slots: rec.slots }) : t("Optimize: {goal_labels}, {slots} slots", { goal_labels: t(GOAL_LABELS[rec.goal]), slots: rec.slots }), gpu_sampling: true,
       });
-      notify({ title: "Multi-agent run started", text: `Levels ${rec.verify_levels.join(", ")}. Follow it on the Benchmarks page.`, tone: "info" });
+      notify({ title: t("Multi-agent run started"), text: t("Levels {verify_levels}. Follow it on the Benchmarks page.", { verify_levels: rec.verify_levels.join(", ") }), tone: "info" });
     } catch {
-      const message = submitted ? "Could not start verification. Check the running model and try again." :
-        "Could not refresh loaded models. No benchmark started.";
+      const message = submitted ? t("Could not start verification. Check the running model and try again.") :
+        t("Could not refresh loaded models. No benchmark started.");
       if (current()) setError(message);
-      else if (submitted) notify({ title: "Verification failed", text: message, tone: "bad" });
+      else if (submitted) notify({ title: t("Verification failed"), text: message, tone: "bad" });
     } finally { if (current()) setBusy(null); }
   }
 
   return <div className="stack" style={{ marginTop: 12 }}>
-    <h3>Verify this setup</h3>
+    <h3>{t("Verify this setup")}</h3>
     <div className="small muted">
-      Recommended {rec.slots} parallel slots · thinking requested {rec.profile.thinking} · agent levels {rec.verify_levels.join(", ")}.
-      Actual slots and observed thinking depend on the running engine.
+      {t("Recommended {slots} parallel slots", { slots: rec.slots })}
+      {" · "}
+      {t("thinking requested {thinking}", { thinking: t(rec.profile.thinking) })}
+      {" · "}
+      {t("agent levels {verify_levels}. Actual slots and observed thinking depend on the running engine.", { verify_levels: rec.verify_levels.join(", ") })}
     </div>
     {check.problem ? <Notice>{check.problem}</Notice> : !changed && check.model && <p className="small">
-      Detected loaded · {request.model} · quant {check.model.quantization ?? "unknown"} · engine context {check.model.context_length || "unknown"}.
-      Confirm you loaded this profile before testing. A matching model name alone cannot verify its settings.
+      {t("Detected loaded")}
+      {" · "}
+      {request.model}
+      {" · "}
+      {t("quant {quantization}", { quantization: check.model.quantization ?? t("unknown") })}
+      {" · "}
+      {t("engine context {context_length}. Confirm you loaded this profile before testing. A matching model name alone cannot verify its settings.", { context_length: check.model.context_length || t("unknown") })}
     </p>}
     <div className="row">
-      <Button size="sm" icon="refresh" disabled={!!busy} loading={busy === "check"} onClick={() => void run(false)}>Refresh loaded models</Button>
+      <Button size="sm" icon="refresh" disabled={!!busy} loading={busy === "check"} onClick={() => void run(false)}>{t("Refresh loaded models")}</Button>
       <Button icon="benchmarks" disabled={!!busy || !!check.problem || changed}
-        loading={busy === "verify"} onClick={() => void run(true)}>Verify with the multi-agent benchmark</Button>
+        loading={busy === "verify"} onClick={() => void run(true)}>{t("Verify with the multi-agent benchmark")}</Button>
     </div>
     {error && <Notice tone="error">{error}</Notice>}
   </div>;

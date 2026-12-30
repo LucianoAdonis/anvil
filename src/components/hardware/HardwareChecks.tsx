@@ -3,18 +3,19 @@ import { api, type CheckMetric, type HardwareReading, type HardwareReview, type 
 import { Button, Card, CardHeader, Field, Notice } from "../ui";
 import { CheckReport, Programs } from "./CheckReport";
 import "./checks.css";
+import { msg, t } from "../../lib/i18n";
 
 const INPUTS = [
-  ["ram", "Minimum RAM available (GiB)"],
-  ["vram", "Minimum free VRAM (GiB)"],
-  ["load", "Maximum GPU load (%)"],
-  ["temperature", "Maximum GPU temperature (°C)"],
-  ["cpu", "Maximum CPU activity (cores)"],
+  ["ram", msg("Minimum RAM available (GiB)")],
+  ["vram", msg("Minimum free VRAM (GiB)")],
+  ["load", msg("Maximum GPU load (%)")],
+  ["temperature", msg("Maximum GPU temperature (°C)")],
+  ["cpu", msg("Maximum CPU activity (cores)")],
 ] as const;
 const SWITCHES = [
-  ["heavy", "No high-impact programs"],
-  ["battery", "Require AC power"],
-  ["saver", "Require energy saving off"],
+  ["heavy", msg("No high-impact programs")],
+  ["battery", msg("Require AC power")],
+  ["saver", msg("Require energy saving off")],
 ] as const;
 
 type Draft = Partial<Record<CheckMetric, string>>;
@@ -34,17 +35,16 @@ function Limits({ draft, hasGpu, change }: { draft: Draft; hasGpu: boolean; chan
   const bad = fieldError(draft);
   return (
     <details>
-      <summary>Set limits</summary>
+      <summary>{t("Set limits")}</summary>
       <div className="stack">
         <p className="small muted">
-          Choose limits for your own benchmark. Each applies to every reading, using unrounded values.
-          Blank fields are ignored. CPU activity and high-impact checks need the background program scan.
+          {t("Choose limits for your own benchmark. Each applies to every reading, using unrounded values. Blank fields are ignored. CPU activity and high-impact checks need the background program scan.")}
         </p>
         <div className="check-limits">
           {INPUTS.map(([key, label]) => (
             (hasGpu || key === "ram" || key === "cpu") && (
               <Field key={key} label={label}>
-                <input inputMode="decimal" placeholder="No limit" value={draft[key] ?? ""} aria-invalid={bad?.[0] === key}
+                <input inputMode="decimal" placeholder={t("No limit")} value={draft[key] ?? ""} aria-invalid={bad?.[0] === key}
                   onChange={(e) => change({ ...draft, [key]: e.target.value })} />
               </Field>
             )
@@ -57,7 +57,7 @@ function Limits({ draft, hasGpu, change }: { draft: Draft; hasGpu: boolean; chan
               {label}
             </label>
           ))}
-          <Button size="sm" variant="ghost" onClick={() => change({})}>Reset limits</Button>
+          <Button size="sm" variant="ghost" onClick={() => change({})}>{t("Reset limits")}</Button>
         </div>
       </div>
     </details>
@@ -115,7 +115,7 @@ export default function HardwareChecks() {
   }
 
   function clear() {
-    if (pending.current || !window.confirm("Clear these local readings and limits?")) return;
+    if (pending.current || !window.confirm(t("Clear these local readings and limits?"))) return;
     reset();
     setChanged(false);
     setInspect(false);
@@ -143,54 +143,54 @@ export default function HardwareChecks() {
   const report = evaluation?.query === query ? evaluation.report : undefined;
 
   return (
-    <Card as="section" aria-label="Benchmark conditions" className="hardware-checks">
-      <CardHeader level={2} title="Benchmark conditions" actions={
+    <Card as="section" aria-label={t("Benchmark conditions")} className="hardware-checks">
+      <CardHeader level={2} title={t("Benchmark conditions")} actions={
         <div className="row">
-          {reading && <Button variant="ghost" disabled={busy} onClick={clear}>Clear readings</Button>}
-          <Button icon="refresh" loading={busy} disabled={samples.length >= 12} onClick={take}>Take reading</Button>
+          {reading && <Button variant="ghost" disabled={busy} onClick={clear}>{t("Clear readings")}</Button>}
+          <Button icon="refresh" loading={busy} disabled={samples.length >= 12} onClick={take}>{t("Take reading")}</Button>
         </div>
       } />
       <div className="stack">
         <p className="small muted">
-          Take up to 12 readings before and after a test. Anvil checks locally when asked and keeps the series in memory until you leave Hardware.
-          These are snapshots. Memory in use can include your model.
+          {t("Take up to 12 readings before and after a test. Anvil checks locally when asked and keeps the series in memory until you leave Hardware. These are snapshots. Memory in use can include your model.")}
         </p>
         <label className="check">
           <input type="checkbox" checked={inspect} disabled={busy} onChange={(e) => setInspect(e.target.checked)} />
-          Include background programs
+          {t("Include background programs")}
         </label>
-        {inspect && <p className="small muted">Samples running programs for about a second. Names appear here only. Nothing is stopped.</p>}
-        {busy && <p className="small muted" role="status">Checking this machine. Previous readings stay visible until the check finishes.</p>}
+        {inspect && <p className="small muted">{t("Samples running programs for about a second. Names appear here only. Nothing is stopped.")}</p>}
+        {busy && <p className="small muted" role="status">{t("Checking this machine. Previous readings stay visible until the check finishes.")}</p>}
         {failed && <Notice tone="error">
-          The local check failed. {reading ? "The table still shows the last successful reading." : "Try taking a new reading."}
+          {reading ? t("The local check failed. The table still shows the last successful reading.") : t("The local check failed. Try taking a new reading.")}
         </Notice>}
-        {changed && <Notice tone="warn">The memory or GPU configuration changed. This reading was left out. Check again or copy the previous report before clearing this series.</Notice>}
-        {samples.length >= 12 && <Notice>All 12 readings are in use. Review or copy the report before clearing them to start another series.</Notice>}
+        {changed && <Notice tone="warn">{t("The memory or GPU configuration changed. This reading was left out. Check again or copy the previous report before clearing this series.")}</Notice>}
+        {samples.length >= 12 && <Notice>{t("All 12 readings are in use. Review or copy the report before clearing them to start another series.")}</Notice>}
         {reading && (
           <>
             {adapter && (
-              <Field label="Adapter to check" hint="Limits apply to one GPU at a time. Identical cards use the order reported by the system.">
+              <Field label={t("Adapter to check")} hint={t("Limits apply to one GPU at a time. Identical cards use the order reported by the system.")}>
                 <select value={gpu} onChange={(e) => setGpu(Number(e.target.value))}>
                   {reading.cards.map((name, i) => {
                     const details = reading.snapshot.adapters[i];
-                    const capacity = details?.total_mib ? `${(details.total_mib / 1024).toFixed(1)} GiB` : "Unknown capacity";
-                    return <option key={i} value={i}>{i + 1} · {name} · {capacity}{details?.shared ? " shared" : ""}</option>;
+                    const capacity = details?.total_mib ? `${(details.total_mib / 1024).toFixed(1)} GiB` : t("Unknown capacity");
+                    return <option key={i} value={i}>{i + 1}{" · "}{name}{" · "}{details?.shared ? t("{capacity} shared", { capacity }) : capacity}</option>;
                   })}
                 </select>
               </Field>
             )}
-            {adapter?.shared && <Notice>This adapter shares system RAM. Use the available RAM reading. Its GPU allocation cap cannot establish free VRAM.</Notice>}
-            {adapter && !adapter.shared && adapter.free_mib == null && <Notice>The driver did not report usable free memory. Total GPU capacity alone cannot establish free VRAM.</Notice>}
+            {adapter?.shared && <Notice>{t("This adapter shares system RAM. Use the available RAM reading. Its GPU allocation cap cannot establish free VRAM.")}</Notice>}
+            {adapter && !adapter.shared && adapter.free_mib == null && <Notice>{t("The driver did not report usable free memory. Total GPU capacity alone cannot establish free VRAM.")}</Notice>}
             <Limits draft={draft} hasGpu={!!adapter} change={setDraft} />
             {bad ? (
-              <Notice tone="error">{bad[1]} needs {bad[0] === "load" ? "a number from 0 to 100." : "a non-negative number."}</Notice>
+              <Notice tone="error">{bad[0] === "load" ? t("{bad} needs a number from 0 to 100.", { bad: bad[1] }) : t("{bad} needs a non-negative number.", { bad: bad[1] })}</Notice>
             ) : report === null ? (
               <Notice tone="error">
-                Could not analyze these readings. <Button size="sm" onClick={() => { setEvaluation(null); setRetry((n) => n + 1); }}>Retry analysis</Button>
+                {t("Could not analyze these readings.")}{" "}
+                <Button size="sm" onClick={() => { setEvaluation(null); setRetry((n) => n + 1); }}>{t("Retry analysis")}</Button>
               </Notice>
             ) : report && query ? (
               <CheckReport report={report} query={query} times={samples.map((s) => s.time)} pin={pin} historyOpen={historyOpen} showHistory={showHistory} />
-            ) : <p className="small muted" role="status">Reviewing limits...</p>}
+            ) : <p className="small muted" role="status">{t("Reviewing limits...")}</p>}
             {inspect && reading.snapshot.activity && <Programs findings={reading.findings} />}
           </>
         )}

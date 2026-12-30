@@ -1,6 +1,7 @@
 import { ENGINE_NAMES, type BenchResult } from "../../../lib/api";
 import { chatDecode, raceKey, slotsOf, timings } from "../../../lib/timing";
 import { endedEarly, isForced, repeatUnavailable } from "../logic";
+import { msg } from "../../../lib/i18n";
 
 /** A temporary drill-down in saved history. Search and filters can narrow it further. */
 export type HistoryFocus = { kind: "race" | "family"; id: string } | { kind: "selection" };
@@ -12,8 +13,8 @@ export const INITIAL_FILTERS = {
 export type HistoryFilters = typeof INITIAL_FILTERS;
 
 export const ISSUE_LABELS = {
-  any: "Any issue", forced: "Thinking forced", settings: "Settings mismatch",
-  early: "Ended early", errors: "Request errors", orphan: "Missing baseline",
+  any: msg("Any issue"), forced: msg("Thinking forced"), settings: msg("Settings mismatch"),
+  early: msg("Ended early"), errors: msg("Request errors"), orphan: msg("Missing baseline"),
 };
 type Issue = keyof typeof ISSUE_LABELS;
 

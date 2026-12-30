@@ -5,6 +5,7 @@ import { api, type DiagnosticsInfo } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { Button, Notice } from "../ui";
 import { ReportProblemButton } from "./ReportProblem";
+import { rich, t } from "../../lib/i18n";
 
 export function DiagnosticsPanel() {
   const [info, setInfo] = useState<DiagnosticsInfo | null>(null);
@@ -54,18 +55,18 @@ export function DiagnosticsPanel() {
   return (
     <div id="settings-diagnostics" className="stack" style={{ gap: 8 }}>
       <dl className="dl">
-        <dt>Logs</dt>
-        <dd className="mono">Logs and crash notes: {info?.logs_dir ?? ""}</dd>
+        <dt>{t("Logs")}</dt>
+        <dd className="mono">{t("Logs and crash notes: {logs_dir}", { logs_dir: info?.logs_dir ?? "" })}</dd>
       </dl>
       <div className="row">
-        <Button icon="folder" onClick={() => void openLogs()} disabled={!info}>Open logs folder</Button>
-        <Button icon="share" onClick={() => void makeBundle()} loading={busy}>Create diagnostics file</Button>
+        <Button icon="folder" onClick={() => void openLogs()} disabled={!info}>{t("Open logs folder")}</Button>
+        <Button icon="share" onClick={() => void makeBundle()} loading={busy}>{t("Create diagnostics file")}</Button>
         <ReportProblemButton />
       </div>
       {made && (
         <Notice tone="success">
-          Saved <code>{made.path}</code>{made.copied ? " and copied it to the clipboard" : ""}. It lists the version, the machine, the engines, settings and recent logs, without your home folder, install id or remote hosts. Read it before you share it.{" "}
-          <button type="button" className="link-button" onClick={() => void api.revealPath(made.path).catch((e) => setError(errorText(e)))}>Show file</button>
+          {made.copied ? rich("Saved {path} and copied it to the clipboard. It lists the version, the machine, the engines, settings and recent logs, without your home folder, install id or remote hosts. Read it before you share it.", { path: <code>{made.path}</code> }) : rich("Saved {path}. It lists the version, the machine, the engines, settings and recent logs, without your home folder, install id or remote hosts. Read it before you share it.", { path: <code>{made.path}</code> })}{" "}
+          <button type="button" className="link-button" onClick={() => void api.revealPath(made.path).catch((e) => setError(errorText(e)))}>{t("Show file")}</button>
         </Notice>
       )}
       {error && <Notice tone="error">{error}</Notice>}

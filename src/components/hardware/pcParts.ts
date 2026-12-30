@@ -5,6 +5,7 @@
 // +x), y up, z out of the motherboard towards the viewer. The board is an ATX plate (30.5 x 24.4).
 
 import type { AdvicePart, HardwareInfo, MachineDetails, StorageDrive, UpgradeSuggestion } from "../../lib/api";
+import { t } from "../../lib/i18n";
 
 export type PartKind = "case" | "board" | "cpu" | "ram" | "ram_empty" | "gpu" | "m2" | "sata" | "psu" | "soc";
 
@@ -65,11 +66,11 @@ function ramSlots(details: MachineDetails | null): { label: string; detail: stri
   const mods = details?.memory ?? [];
   const slots = Math.max(details?.memory_slots ?? 0, mods.length, 2);
   const out = mods.map((m) => ({
-    label: m.slot || "Memory",
-    detail: [gb(m.size_bytes), m.kind, m.configured_mts ? `${m.configured_mts} MT/s` : null].filter(Boolean).join(", "),
+    label: m.slot || t("Memory"),
+    detail: [gb(m.size_bytes), m.kind, m.configured_mts ? t("{configured_mts} MT/s", { configured_mts: m.configured_mts }) : null].filter(Boolean).join(", "),
     empty: false,
   }));
-  for (let i = out.length; i < slots; i++) out.push({ label: "Empty slot", detail: "Free for another module", empty: true });
+  for (let i = out.length; i < slots; i++) out.push({ label: t("Empty slot"), detail: t("Free for another module"), empty: true });
   return out.slice(0, 8);
 }
 
@@ -80,12 +81,12 @@ export function buildParts(hw: HardwareInfo, details: MachineDetails | null, dri
   if (apple || details?.soldered_memory) {
     const mem = details?.memory.reduce((a, m) => a + m.size_bytes, 0) || hw.ram_total_bytes;
     return [
-      { id: "board", kind: "board", label: "Logic board", detail: hw.cpu_brand, position: [0, 0, 0], size: [26, 18, 0.2], flagged: false },
+      { id: "board", kind: "board", label: t("Logic board"), detail: hw.cpu_brand, position: [0, 0, 0], size: [26, 18, 0.2], flagged: false },
       {
         id: "soc",
         kind: "soc",
-        label: hw.cpu_brand || "Apple silicon",
-        detail: `${hw.cpu_cores} cores, ${gb(mem)} unified memory`,
+        label: hw.cpu_brand || t("Apple silicon"),
+        detail: t("{cpu_cores} cores, {mem} unified memory", { cpu_cores: hw.cpu_cores, mem: gb(mem) }),
         position: [0, 0, 0.5],
         size: [5, 5, 0.8],
         flagged: flagged.has("soc"),
@@ -103,13 +104,13 @@ export function buildParts(hw: HardwareInfo, details: MachineDetails | null, dri
   }
 
   const parts: PcPart[] = [
-    { id: "case", kind: "case", label: "Case", detail: "", position: [0, 0, -0.6], size: [46, 46, 0.4], flagged: false },
-    { id: "board", kind: "board", label: details?.board ?? "Motherboard", detail: "", position: [-2, 6, 0], size: [24.4, 30.5, 0.2], flagged: false },
+    { id: "case", kind: "case", label: t("Case"), detail: "", position: [0, 0, -0.6], size: [46, 46, 0.4], flagged: false },
+    { id: "board", kind: "board", label: details?.board ?? t("Motherboard"), detail: "", position: [-2, 6, 0], size: [24.4, 30.5, 0.2], flagged: false },
     {
       id: "cpu",
       kind: "cpu",
       label: hw.cpu_brand || "CPU",
-      detail: `${hw.cpu_cores} cores, ${hw.cpu_threads} threads`,
+      detail: t("{cpu_cores} cores, {cpu_threads} threads", { cpu_cores: hw.cpu_cores, cpu_threads: hw.cpu_threads }),
       position: [-4, 13, 3.5],
       size: [12, 12, 7],
       flagged: false,
@@ -133,7 +134,7 @@ export function buildParts(hw: HardwareInfo, details: MachineDetails | null, dri
   hw.gpus.forEach((g, i) => {
     const s = gpuShape(g.name);
     const thick = s.slots * 2.03;
-    const live = [g.vram_total_mb ? `${(g.vram_total_mb / 1024).toFixed(0)} GB VRAM` : null, g.vram_used_mb != null ? `${(g.vram_used_mb / 1024).toFixed(1)} GB in use` : null, g.temperature_c != null ? `${g.temperature_c} °C` : null];
+    const live = [g.vram_total_mb ? `${(g.vram_total_mb / 1024).toFixed(0)} GB VRAM` : null, g.vram_used_mb != null ? t("{vram_used_mb} GB in use", { vram_used_mb: (g.vram_used_mb / 1024).toFixed(1) }) : null, g.temperature_c != null ? `${g.temperature_c} °C` : null];
     parts.push({
       id: `gpu-${i}`,
       kind: "gpu",
@@ -152,7 +153,7 @@ export function buildParts(hw: HardwareInfo, details: MachineDetails | null, dri
       id: `m2-${i}`,
       kind: "m2",
       label: d.model,
-      detail: [gb(d.size_bytes), d.link?.current_gen ? `PCIe Gen${d.link.current_gen}` : null, d.attachment !== "unknown" ? `${d.attachment === "cpu" ? "CPU" : "chipset"} lanes` : null].filter(Boolean).join(", "),
+      detail: [gb(d.size_bytes), d.link?.current_gen ? t("PCIe Gen{current_gen}", { current_gen: d.link.current_gen }) : null, d.attachment !== "unknown" ? d.attachment === "cpu" ? t("CPU lanes") : t("chipset lanes") : null].filter(Boolean).join(", "),
       position: [-6 + (i % 2) * 9, 6.5 - Math.floor(i / 2) * 11, 0.4],
       size: [8, 2.2, 0.35],
       flagged: false,
@@ -163,14 +164,14 @@ export function buildParts(hw: HardwareInfo, details: MachineDetails | null, dri
       id: `sata-${i}`,
       kind: "sata",
       label: d.model,
-      detail: [gb(d.size_bytes), d.media === "hdd" ? "hard drive" : d.media === "ssd" ? "SSD" : null, d.bus.toUpperCase()].filter(Boolean).join(", "),
+      detail: [gb(d.size_bytes), d.media === "hdd" ? t("hard drive") : d.media === "ssd" ? "SSD" : null, d.bus.toUpperCase()].filter(Boolean).join(", "),
       position: [17, -10 + i * 3, 5],
       size: [7, 1, 10],
       flagged: false,
     });
   });
 
-  parts.push({ id: "psu", kind: "psu", label: "Power supply", detail: details?.power.plan_name ? `Power plan: ${details.power.plan_name}` : "", position: [-10, -17, 4.3], size: [15, 8.6, 14], flagged: flagged.has("psu") });
+  parts.push({ id: "psu", kind: "psu", label: t("Power supply"), detail: details?.power.plan_name ? t("Power plan: {plan_name}", { plan_name: details.power.plan_name }) : "", position: [-10, -17, 4.3], size: [15, 8.6, 14], flagged: flagged.has("psu") });
   return parts;
 }
 

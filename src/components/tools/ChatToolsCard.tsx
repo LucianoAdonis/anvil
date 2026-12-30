@@ -3,6 +3,7 @@
 import type { ChatTools, Skill, SkillOffer, ToolNetwork, ToolSupport } from "../../lib/api";
 import { Card, CardHeader, Icon, Toggle } from "../ui";
 import { missingTools, skillServers } from "./Skills";
+import { t } from "../../lib/i18n";
 
 export interface EnabledServer {
   id: string;
@@ -37,69 +38,70 @@ export function ChatToolsCard({ tools, enabled, skills, support, onChange, onOpe
   enabled: EnabledServer[];
   skills: Skill[];
   support: ToolSupport | null;
-  onChange: (t: ChatTools) => void;
+  onChange: (item: ChatTools) => void;
   onOpenTools?: () => void;
 }) {
-  const t: ChatTools = tools ?? { enabled: false, servers: [], skill: null };
-  const skill = skills.find((s) => s.id === t.skill) ?? null;
+  const item: ChatTools = tools ?? { enabled: false, servers: [], skill: null };
+  const skill = skills.find((s) => s.id === item.skill) ?? null;
   const missing = skill ? missingTools(skill, enabled.map((e) => e.id)) : [];
-  const using = chatToolServers(t, enabled, skills);
+  const using = chatToolServers(item, enabled, skills);
   return (
     <Card>
-      <CardHeader title="Tools" />
+      <CardHeader title={t("Tools")} />
       <div className="stack">
         <Toggle
-          label="Use tools in this chat"
-          hint="Local models can use read-only tools and your named exceptions automatically. Off-device models ask before every MCP call."
-          checked={t.enabled}
-          onChange={(e) => onChange({ ...t, enabled: e.target.checked })}
+          label={t("Use tools in this chat")}
+          hint={t("Local models can use read-only tools and your named exceptions automatically. Off-device models ask before every MCP call.")}
+          checked={item.enabled}
+          onChange={(e) => onChange({ ...item, enabled: e.target.checked })}
         />
-        {t.enabled && (
+        {item.enabled && (
           <>
             {enabled.length === 0 ? (
               <p className="small muted">
-                No servers are enabled yet.{" "}
-                {onOpenTools && <button type="button" className="link-button" onClick={onOpenTools}>Open Tools</button>}
+                {t("No servers are enabled yet.")}{" "}
+                {onOpenTools && <button type="button" className="link-button" onClick={onOpenTools}>{t("Open Tools")}</button>}
               </p>
             ) : (
-              <div className="chat-tools-pick" role="group" aria-label="Servers this chat may use">
+              <div className="chat-tools-pick" role="group" aria-label={t("Servers this chat may use")}>
                 {enabled.map((s) => (
                   <label key={s.id}>
                     <input
                       type="checkbox"
-                      checked={t.servers.includes(s.id)}
-                      onChange={(e) => onChange({ ...t, servers: e.target.checked ? [...t.servers, s.id] : t.servers.filter((x) => x !== s.id) })}
+                      checked={item.servers.includes(s.id)}
+                      onChange={(e) => onChange({ ...item, servers: e.target.checked ? [...item.servers, s.id] : item.servers.filter((x) => x !== s.id) })}
                     />
                     {s.name}
-                    {s.network !== "local" && <span className="muted small"> ({s.network})</span>}
+                    {s.network !== "local" && <span className="muted small"> ({t(s.network)})</span>}
                   </label>
                 ))}
               </div>
             )}
             {enabled.filter(s => using.includes(s.id) && s.exceptions?.length).map(s => (
-              <p className="small warn-text" key={s.id}>{s.name} can skip prompts for local models · {s.exceptions?.join(", ")}</p>
+              <p className="small warn-text" key={s.id}>{t("{name} can skip prompts for local models", { name: s.name })}{" · "}{s.exceptions?.join(", ")}</p>
             ))}
-            <label>Skill
-              <select value={t.skill ?? ""} onChange={(e) => onChange({ ...t, skill: e.target.value || null })}>
-                <option value="">None</option>
+            <label>
+              {t("Skill")}
+              <select value={item.skill ?? ""} onChange={(e) => onChange({ ...item, skill: e.target.value || null })}>
+                <option value="">{t("None")}</option>
                 {skills.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
-              <span className="field-hint">{skill ? skill.description : "Adds a ready-made procedure to the system prompt."}</span>
+              <span className="field-hint">{skill ? skill.description : t("Adds a ready-made procedure to the system prompt.")}</span>
             </label>
             <Toggle
-              label="Send only the tools each step needs"
-              hint="When many tool descriptions would fill over a quarter of the context, the model gets the few that match your message in full and loads others by name."
-              checked={t.loadout !== false}
-              onChange={(e) => onChange({ ...t, loadout: e.target.checked })}
+              label={t("Send only the tools each step needs")}
+              hint={t("When many tool descriptions would fill over a quarter of the context, the model gets the few that match your message in full and loads others by name.")}
+              checked={item.loadout !== false}
+              onChange={(e) => onChange({ ...item, loadout: e.target.checked })}
             />
             <Toggle
-              label="Load other skills when needed"
-              hint="The model sees each skill's name and one line, and reads its steps only when it picks one."
-              checked={t.skills_on_demand !== false}
-              onChange={(e) => onChange({ ...t, skills_on_demand: e.target.checked })}
+              label={t("Load other skills when needed")}
+              hint={t("The model sees each skill's name and one line, and reads its steps only when it picks one.")}
+              checked={item.skills_on_demand !== false}
+              onChange={(e) => onChange({ ...item, skills_on_demand: e.target.checked })}
             />
-            {missing.length > 0 && <p className="small warn-text"><Icon name="alert" size={12} /> {skill?.name} needs {missing.map((m) => m.split("|").join(" or ")).join(", ")}; enable it on the Tools page.</p>}
-            <p className="small muted" style={{ margin: 0 }}>{using.length > 0 ? `This chat will start: ${using.join(", ")}.` : "No server picked: replies come without tools."}</p>
+            {missing.length > 0 && <p className="small warn-text"><Icon name="alert" size={12} />{" "}{t("{name} needs {missing}; enable it on the Tools page.", { name: skill?.name ?? "", missing: missing.map((m) => m.split("|").join(" or ")).join(", ") })}</p>}
+            <p className="small muted" style={{ margin: 0 }}>{using.length > 0 ? t("This chat will start: {using}.", { using: using.join(", ") }) : t("No server picked: replies come without tools.")}</p>
             {support && support.supported !== true && (
               <p className="small warn-text" role="status"><Icon name="alert" size={12} /> {support.note}</p>
             )}

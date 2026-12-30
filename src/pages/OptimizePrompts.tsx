@@ -15,8 +15,9 @@ import {
   type LiveData,
 } from "../lib/prompts";
 import { Badge, Button, Card, CardHeader, Icon, Modal, Notice, Section, TextArea, TextInput, Toggle, useToast } from "../components/ui";
+import { msg, t } from "../lib/i18n";
 
-export function CopyButton({ text, label = "Copy", disabled }: { text: string; label?: string; disabled?: boolean }) {
+export function CopyButton({ text, label = t("Copy"), disabled }: { text: string; label?: string; disabled?: boolean }) {
   const [copied, setCopied] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const done = copied === text;
@@ -39,16 +40,16 @@ export function CopyButton({ text, label = "Copy", disabled }: { text: string; l
         setTimeout(() => setCopied(null), 1500);
       }}
     >
-      {done ? "Copied" : label}
+      {done ? t("Copied") : label}
     </Button>
-    {failed && <span role="alert">Clipboard unavailable. Copy the visible text manually.</span>}
+    {failed && <span role="alert">{t("Clipboard unavailable. Copy the visible text manually.")}</span>}
     </>
   );
 }
 
 const ADD = "__add__";
 
-const GROUP_LABEL: Record<string, string> = { detected: "From this machine", library: "Library files", custom: "Yours", "built-in": "Suggestions" };
+const GROUP_LABEL: Record<string, string> = { detected: msg("From this machine"), library: msg("Library files"), custom: msg("Yours"), "built-in": msg("Suggestions") };
 
 function grouped(options: FieldOption[]): [string, FieldOption[]][] {
   const out = new Map<string, FieldOption[]>();
@@ -86,13 +87,13 @@ function SelectField({
             else onChange(e.target.value);
           }}
         >
-          <option value="">Leave out</option>
+          <option value="">{t("Leave out")}</option>
           {grouped(options).map(([g, list]) => (
-            <optgroup key={g} label={GROUP_LABEL[g] ?? g}>
+            <optgroup key={g} label={t(GROUP_LABEL[g] ?? g)}>
               {list.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
             </optgroup>
           ))}
-          {def.custom && <option value={ADD}>Add your own...</option>}
+          {def.custom && <option value={ADD}>{t("Add your own...")}</option>}
         </select>
         {def.hint && <span className="field-hint">{def.hint}</span>}
       </label>
@@ -107,14 +108,14 @@ function SelectField({
             setAdding(false);
           }}
         >
-          <input aria-label={`New ${def.label.toLowerCase()}`} value={text} autoFocus placeholder={`Your own ${def.label.toLowerCase()}`} onChange={(e) => setText(e.target.value)} style={{ flex: 1 }} />
-          <Button size="sm" variant="primary" type="submit" disabled={!text.trim()}>Add</Button>
-          <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
+          <input aria-label={t("New {label}", { label: def.label.toLowerCase() })} value={text} autoFocus placeholder={t("Your own {label}", { label: def.label.toLowerCase() })} onChange={(e) => setText(e.target.value)} style={{ flex: 1 }} />
+          <Button size="sm" variant="primary" type="submit" disabled={!text.trim()}>{t("Add")}</Button>
+          <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>{t("Cancel")}</Button>
         </form>
       )}
       {chosen?.group === "custom" && (
         <div>
-          <Button size="sm" variant="ghost" icon="trash" onClick={() => void onRemove(chosen.text)}>Remove this option</Button>
+          <Button size="sm" variant="ghost" icon="trash" onClick={() => void onRemove(chosen.text)}>{t("Remove this option")}</Button>
         </div>
       )}
     </div>
@@ -141,22 +142,22 @@ function PromptRevision({ prompt, secrets, full, onClose, onSaved }: {
       onSaved(saved);
       onClose();
     } catch {
-      setError("Could not save this revision. The original is unchanged.");
+      setError(t("Could not save this revision. The original is unchanged."));
       setBusy(false);
     }
   };
-  return <Modal title="Review saved prompt" width={740} onClose={() => { if (!busy) onClose(); }} footer={<>
-    <Button disabled={busy} onClick={onClose}>Cancel</Button>
-    <CopyButton text={safe} label="Copy reviewed prompt" disabled={!safe.trim()} />
-    <Button variant="primary" loading={busy} disabled={full || !name.trim() || !safe.trim()} onClick={() => void save()}>Save as new prompt</Button>
+  return <Modal title={t("Review saved prompt")} width={740} onClose={() => { if (!busy) onClose(); }} footer={<>
+    <Button disabled={busy} onClick={onClose}>{t("Cancel")}</Button>
+    <CopyButton text={safe} label={t("Copy reviewed prompt")} disabled={!safe.trim()} />
+    <Button variant="primary" loading={busy} disabled={full || !name.trim() || !safe.trim()} onClick={() => void save()}>{t("Save as new prompt")}</Button>
   </>}>
     <div className="stack">
-      <p>Edit a copy. The filtered preview below is what will be copied or saved. Review any personal details before sharing.</p>
-      {full && <Notice tone="warn">All 100 saved slots are in use. Make room first to keep the original when saving a revision.</Notice>}
-      <TextInput label="Revision name" maxLength={120} value={name} disabled={busy} onChange={(e) => setName(e.target.value)} />
-      <TextArea label="Edit saved prompt" rows={7} value={draft} disabled={busy} spellCheck={false}
+      <p>{t("Edit a copy. The filtered preview below is what will be copied or saved. Review any personal details before sharing.")}</p>
+      {full && <Notice tone="warn">{t("All 100 saved slots are in use. Make room first to keep the original when saving a revision.")}</Notice>}
+      <TextInput label={t("Revision name")} maxLength={120} value={name} disabled={busy} onChange={(e) => setName(e.target.value)} />
+      <TextArea label={t("Edit saved prompt")} rows={7} value={draft} disabled={busy} spellCheck={false}
         onChange={(e) => setDraft(e.target.value)} />
-      <pre className="console prompt-preview" aria-label="Reviewed prompt">{safe}</pre>
+      <pre className="console prompt-preview" aria-label={t("Reviewed prompt")}>{safe}</pre>
       {error && <Notice tone="error">{error}</Notice>}
     </div>
   </Modal>;
@@ -201,7 +202,7 @@ export default function PromptBuilder() {
     });
   }, []);
 
-  const template = TEMPLATES.find((t) => t.id === templateId) ?? TEMPLATES[0];
+  const template = TEMPLATES.find((item) => item.id === templateId) ?? TEMPLATES[0];
   const options = useMemo(() => fieldOptions({ ...data, custom: lib.options }), [data, lib.options]);
 
   // Fresh defaults for each template until the user edits a field.
@@ -224,14 +225,14 @@ export default function PromptBuilder() {
   );
 
   function chooseTemplate(id: string) {
-    const t = TEMPLATES.find((x) => x.id === id) ?? TEMPLATES[0];
-    setTemplateId(t.id);
-    setFindings(t.findings);
+    const item = TEMPLATES.find((x) => x.id === id) ?? TEMPLATES[0];
+    setTemplateId(item.id);
+    setFindings(item.findings);
     // Keep what the user chose for fields the new template shares; fill the rest.
-    const fresh = defaultValues(t, options);
+    const fresh = defaultValues(item, options);
     setValues((v) => {
       const next: FieldValues = { ...fresh };
-      for (const f of t.fields) if (touched && v[f]) next[f] = v[f];
+      for (const f of item.fields) if (touched && v[f]) next[f] = v[f];
       return next;
     });
   }
@@ -244,7 +245,7 @@ export default function PromptBuilder() {
   async function addOption(f: FieldId, text: string) {
     try {
       if (text !== sanitizePrompt(text, secrets)) {
-        setError("Remove private paths, addresses or credentials before saving a new option.");
+        setError(t("Remove private paths, addresses or credentials before saving a new option."));
         return;
       }
       const next = await optimizeApi.promptOptionAdd(f, text);
@@ -266,7 +267,7 @@ export default function PromptBuilder() {
 
   function remember(saved: SavedPrompt) {
     setLib((l) => ({ ...l, saved: [saved, ...l.saved.filter((s) => s.id !== saved.id)].slice(0, 100) }));
-    notify({ title: "Prompt saved", text: "Kept in prompts.json in the Anvil folder.", tone: "ok" });
+    notify({ title: t("Prompt saved"), text: t("Kept in prompts.json in the Anvil folder."), tone: "ok" });
   }
 
   async function save() {
@@ -289,19 +290,19 @@ export default function PromptBuilder() {
 
   return (
     <div className="stack-lg">
-      <Section title="Ask a bigger model" hint="Pick what you need help with; the prompt fills itself from this machine">
-        <div className="grid-tiles" role="radiogroup" aria-label="Prompt templates">
-          {TEMPLATES.map((t) => (
+      <Section title={t("Ask a bigger model")} hint={t("Pick what you need help with; the prompt fills itself from this machine")}>
+        <div className="grid-tiles" role="radiogroup" aria-label={t("Prompt templates")}>
+          {TEMPLATES.map((item) => (
             <button
-              key={t.id}
+              key={item.id}
               type="button"
-              className={`card interactive tile-button${t.id === templateId ? " selected" : ""}`}
+              className={`card interactive tile-button${item.id === templateId ? " selected" : ""}`}
               role="radio"
-              aria-checked={t.id === templateId}
-              onClick={() => chooseTemplate(t.id)}
+              aria-checked={item.id === templateId}
+              onClick={() => chooseTemplate(item.id)}
             >
-              <strong>{t.title}</strong>
-              <span className="small muted">{t.summary}</span>
+              <strong>{item.title}</strong>
+              <span className="small muted">{item.summary}</span>
             </button>
           ))}
         </div>
@@ -310,29 +311,29 @@ export default function PromptBuilder() {
       {error && <Notice tone="error">{error}</Notice>}
 
       <div className="split">
-        <Card aria-label="Prompt preview">
+        <Card aria-label={t("Prompt preview")}>
           <CardHeader
-            title="Prompt"
+            title={t("Prompt")}
             actions={
               <>
-                <CopyButton text={markdown} label="Copy prompt" disabled={!loaded} />
+                <CopyButton text={markdown} label={t("Copy prompt")} disabled={!loaded} />
               </>
             }
           />
-          <Toggle label="Omit setup details" checked={limitSetup} onChange={(e) => setLimitSetup(e.target.checked)}
-            hint="Hides engine, model, profile, hardware, drives and configuration. Keeps your task, notes and selected benchmark summary." />
-          <p className="small muted">Review before sharing. Known credentials, URLs and home directory names are filtered. Free text may still identify you.</p>
-          {settingsMissing && <Notice tone="warn">Settings unavailable. Check the preview for your install ID.</Notice>}
-          <pre className="console prompt-preview" aria-label="Prompt text">{markdown}</pre>
+          <Toggle label={t("Omit setup details")} checked={limitSetup} onChange={(e) => setLimitSetup(e.target.checked)}
+            hint={t("Hides engine, model, profile, hardware, drives and configuration. Keeps your task, notes and selected benchmark summary.")} />
+          <p className="small muted">{t("Review before sharing. Known credentials, URLs and home directory names are filtered. Free text may still identify you.")}</p>
+          {settingsMissing && <Notice tone="warn">{t("Settings unavailable. Check the preview for your install ID.")}</Notice>}
+          <pre className="console prompt-preview" aria-label={t("Prompt text")}>{markdown}</pre>
           <div className="card-foot">
-            <TextInput label="Name" placeholder={template.title} value={name} onChange={(e) => setName(e.target.value)} />
+            <TextInput label={t("Name")} placeholder={template.title} value={name} onChange={(e) => setName(e.target.value)} />
             <span className="spacer" />
-            <Button variant="primary" icon="download" disabled={!loaded} onClick={() => void save()}>Save prompt</Button>
+            <Button variant="primary" icon="download" disabled={!loaded} onClick={() => void save()}>{t("Save prompt")}</Button>
           </div>
         </Card>
 
-        <Card aria-label="Prompt fields">
-          <CardHeader title="Fields" />
+        <Card aria-label={t("Prompt fields")}>
+          <CardHeader title={t("Fields")} />
           <div className="stack">
             {template.fields.map((f) =>
               FIELDS[f].kind === "select" ? (
@@ -359,8 +360,8 @@ export default function PromptBuilder() {
               ),
             )}
             <Toggle
-              label="Add Anvil's measured findings"
-              hint="Six results from the Anvil author's RTX 5090 PC, each with its date and run count"
+              label={t("Add Anvil's measured findings")}
+              hint={t("Six results from the Anvil author's RTX 5090 PC, each with its date and run count")}
               checked={findings}
               onChange={(e) => setFindings(e.target.checked)}
             />
@@ -368,9 +369,9 @@ export default function PromptBuilder() {
         </Card>
       </div>
 
-      <Section title="Saved prompts" hint={lib.saved.length ? `${lib.saved.length} kept` : undefined}>
-        {libraryMissing ? <Notice tone="warn">Could not load the saved prompt library.</Notice> : lib.saved.length === 0 ? (
-          <div className="small muted">Saved prompts appear here, sanitized, in prompts.json in the Anvil folder.</div>
+      <Section title={t("Saved prompts")} hint={lib.saved.length ? t("{n} kept", { n: lib.saved.length }) : undefined}>
+        {libraryMissing ? <Notice tone="warn">{t("Could not load the saved prompt library.")}</Notice> : lib.saved.length === 0 ? (
+          <div className="small muted">{t("Saved prompts appear here, sanitized, in prompts.json in the Anvil folder.")}</div>
         ) : (
           <div className="stack">
             {lib.saved.map((s) => (
@@ -378,11 +379,11 @@ export default function PromptBuilder() {
                 <div className="row">
                   <Icon name="file" size={15} />
                   <strong>{sanitizePrompt(s.name, secrets)}</strong>
-                  <Badge>{TEMPLATES.find((t) => t.id === s.template)?.title ?? s.template}</Badge>
+                  <Badge>{TEMPLATES.find((item) => item.id === s.template)?.title ?? s.template}</Badge>
                   <span className="small subtle">{date(s.created_at)}</span>
                   <span className="spacer" />
-                  <Button size="sm" onClick={() => setReview(s)}>Review and revise</Button>
-                  <Button size="sm" variant="ghost" icon="trash" aria-label={`Delete ${s.name}`} onClick={() => void remove(s.id)} />
+                  <Button size="sm" onClick={() => setReview(s)}>{t("Review and revise")}</Button>
+                  <Button size="sm" variant="ghost" icon="trash" aria-label={t("Delete {name}", { name: s.name })} onClick={() => void remove(s.id)} />
                 </div>
               </Card>
             ))}

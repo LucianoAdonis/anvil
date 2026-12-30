@@ -4,6 +4,7 @@
 // a messaging app. Display only: the reply is requested at full speed and saved as it streams.
 // Pure functions, tested in chatDelivery.test.ts; the hook is useDelivery.ts.
 import type { Delivery } from "./api";
+import { msg, t } from "./i18n";
 
 /** What a chat that turns whole-message delivery on starts with. */
 export const WHOLE_DEFAULTS: Delivery = {
@@ -21,9 +22,9 @@ export const MAX_TYPING_CPS = 1000;
 
 /** Typing speeds offered as presets, in characters a second. */
 export const TYPING_CHOICES: { cps: number; label: string }[] = [
-  { cps: 12, label: "Slow typist" },
-  { cps: 30, label: "Typist" },
-  { cps: 80, label: "Fast" },
+  { cps: 12, label: msg("Slow typist") },
+  { cps: 30, label: msg("Typist") },
+  { cps: 80, label: msg("Fast") },
 ];
 
 function num(v: unknown, lo: number, hi: number, fallback: number): number {
@@ -67,8 +68,8 @@ export function splitParagraphs(text: string): string[] {
     cur = [];
   };
   for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
-    const t = line.trim();
-    const marker = t.startsWith("```") ? "```" : t.startsWith("~~~") ? "~~~" : null;
+    const item = line.trim();
+    const marker = item.startsWith("```") ? "```" : item.startsWith("~~~") ? "~~~" : null;
     if (fence) {
       cur.push(line);
       if (marker === fence) fence = null;
@@ -79,7 +80,7 @@ export function splitParagraphs(text: string): string[] {
       cur.push(line);
       continue;
     }
-    if (t === "") flush();
+    if (item === "") flush();
     else cur.push(line);
   }
   flush();
@@ -93,8 +94,8 @@ export function splitParagraphs(text: string): string[] {
  */
 export function deliveryParts(text: string, finished: boolean, split: boolean): { parts: string[]; ready: number } {
   if (!split) {
-    const t = text.trim() ? text : "";
-    return { parts: t ? [t] : [], ready: finished && t ? 1 : 0 };
+    const item = text.trim() ? text : "";
+    return { parts: item ? [item] : [], ready: finished && item ? 1 : 0 };
   }
   const parts = splitParagraphs(text);
   return { parts, ready: finished ? parts.length : Math.max(0, parts.length - 1) };
@@ -126,6 +127,6 @@ export function advanceDelivery(p: DeliveryProgress, now: number, parts: string[
 /** "3 s" or "typing at 30 chars/s, 1 to 12 s", for hints and preset summaries. */
 export function deliveryLabel(d: Delivery | null): string {
   if (!d) return "streamed";
-  const how = d.delay === "fixed" ? `after ${d.seconds} s` : `typing at ${d.chars_per_second} chars/s (${d.min_seconds} to ${d.max_seconds} s)`;
-  return `whole ${how}${d.split ? ", by paragraph" : ""}`;
+  const how = d.delay === "fixed" ? t("after {seconds} s", { seconds: d.seconds }) : t("typing at {chars_per_second} chars/s ({min_seconds} to {max_seconds} s)", { chars_per_second: d.chars_per_second, min_seconds: d.min_seconds, max_seconds: d.max_seconds });
+  return d.split ? t("whole {how}, by paragraph", { how }) : t("whole {how}", { how });
 }

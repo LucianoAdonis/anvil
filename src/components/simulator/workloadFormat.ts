@@ -1,9 +1,10 @@
 import type { WorkloadBand, WorkloadProjection } from "../../lib/api";
+import { msg, t } from "../../lib/i18n";
 
 export const deadlines: Record<WorkloadProjection["deadline"], string> = {
-  within: "Within target",
-  uncertain: "Depends on speed",
-  over: "Over target",
+  within: msg("Within target"),
+  uncertain: msg("Depends on speed"),
+  over: msg("Over target"),
 };
 
 function seconds(n: number) {
@@ -18,5 +19,5 @@ function seconds(n: number) {
 export function duration([low, high]: WorkloadBand) {
   const a = seconds(low);
   const b = seconds(high);
-  return a === b ? a : `${a} to ${b}`;
+  return a === b ? a : t("{a} to {b}", { a, b });
 }

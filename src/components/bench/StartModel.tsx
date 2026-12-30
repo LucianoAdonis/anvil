@@ -7,6 +7,7 @@ import { RefusalNote } from "../engines/StartDecisionNote";
 import { Button, Card, CardHeader, Icon, Notice, ProgressBar } from "../ui";
 import { tokensText } from "./context";
 import { benchable, crashedRun, elapsedText, findReady, LOAD_TIMEOUT_MS, POLL_MS, START_KINDS, stillStarting, type ReadyModel } from "./startLogic";
+import { rich, t } from "../../lib/i18n";
 
 /** `launchedUrl` and `key`: the server Anvil started for this load and its run (none when the
  * model was already served); `note`: what the start guard said about it. */
@@ -151,7 +152,7 @@ export default function StartModel({
       }
       if (Date.now() - loading.started > LOAD_TIMEOUT_MS && !stopped) {
         stopped = true;
-        setPhase({ kind: "failed", message: `${ENGINE_NAMES[kind]} did not report ${model} as loaded within ${elapsedText(LOAD_TIMEOUT_MS)}. Check the engine on the Engines page.` });
+        setPhase({ kind: "failed", message: t("{engine_names} did not report {model} as loaded within {LOAD_TIMEOUT_MS}. Check the engine on the Engines page.", { engine_names: ENGINE_NAMES[kind], model, LOAD_TIMEOUT_MS: elapsedText(LOAD_TIMEOUT_MS) }) });
       }
     };
     void poll();
@@ -195,69 +196,68 @@ export default function StartModel({
   const name = kind ? ENGINE_NAMES[kind] : "";
 
   return (
-    <Card className="start-model" aria-label="Start a model">
+    <Card className="start-model" aria-label={t("Start a model")}>
       <CardHeader
-        title="Start a model"
+        title={t("Start a model")}
         icon={<span className="stat-icon"><Icon name="play" size={15} /></span>}
         actions={
           <>
-            <Button size="sm" variant="ghost" icon="engine" onClick={onGoEngines}>Go to Engines</Button>
-            {onClose && !loading && <Button size="sm" variant="ghost" icon="x" aria-label="Close Start a model" onClick={onClose} />}
+            <Button size="sm" variant="ghost" icon="engine" onClick={onGoEngines}>{t("Go to Engines")}</Button>
+            {onClose && !loading && <Button size="sm" variant="ghost" icon="x" aria-label={t("Close Start a model")} onClick={onClose} />}
           </>
         }
       />
       <p className="small muted" style={{ margin: "0 0 12px" }}>
-        {reason === "none-ready" ? "No running engine has a chat model yet. " : ""}
-        Load one here and it is selected for the next run. Anvil shows the command before it runs anything.
+        {reason === "none-ready" ? t("No running engine has a chat model yet. Load one here and it is selected for the next run. Anvil shows the command before it runs anything.") : t("Load one here and it is selected for the next run. Anvil shows the command before it runs anything.")}
       </p>
 
       {kinds && kinds.length === 0 && (
-        <Notice tone="warn">No engine that Anvil can load models into is installed. Install LM Studio, Ollama or llama.cpp on the Engines page.</Notice>
+        <Notice tone="warn">{t("No engine that Anvil can load models into is installed. Install LM Studio, Ollama or llama.cpp on the Engines page.")}</Notice>
       )}
 
       {kinds && kinds.length > 0 && !loading && (
         <form className="stack" onSubmit={(e) => e.preventDefault()}>
           <div className="form-3">
             <label>
-              Engine
+              {t("Engine")}
               <select value={kind} onChange={(e) => setKind(e.target.value as EngineKind)}>
                 {kinds.map((k) => <option key={k} value={k}>{ENGINE_NAMES[k]}</option>)}
               </select>
             </label>
             <label>
-              Model
+              {t("Model")}
               <select value={model} onChange={(e) => setModel(e.target.value)} disabled={!models || models.length === 0}>
-                {models === null && <option value="">Reading models...</option>}
-                {models?.length === 0 && <option value="">No models on disk</option>}
-                {models?.map((m) => <option key={m.id} value={m.id}>{m.name}{m.loaded ? " (loaded)" : ""}</option>)}
+                {models === null && <option value="">{t("Reading models...")}</option>}
+                {models?.length === 0 && <option value="">{t("No models on disk")}</option>}
+                {models?.map((m) => <option key={m.id} value={m.id}>{m.loaded ? t("{name} (loaded)", { name: m.name }) : m.name}</option>)}
               </select>
             </label>
             <label>
-              Context (tokens)
+              {t("Context (tokens)")}
               <input type="number" min={512} step={1024} value={ctx} onChange={(e) => setCtx(e.target.value)} aria-describedby="start-ctx-hint" />
             </label>
           </div>
           <span id="start-ctx-hint" className="small subtle">
-            {tokensText(context)} covers the selected suite with 10% headroom.{kind === "ollama" ? " Ollama loads with this as num_ctx." : ""}
+            {kind === "ollama" ? t("{context} covers the selected suite with 10% headroom. Ollama loads with this as num_ctx.", { context: tokensText(context) }) : t("{context} covers the selected suite with 10% headroom.", { context: tokensText(context) })}
           </span>
           {models?.length === 0 && (
             <p className="small muted">
-              {kind === "llamacpp" ? "Download a GGUF file on Discover or Models first." : `Pull a model in Engines > ${name} > Models first.`}
+              {kind === "llamacpp" ? t("Download a GGUF file on Discover or Models first.") : t("Pull a model in Engines > {name} > Models first.", { name })}
             </p>
           )}
-          {chosen?.loaded && <p className="small muted">{chosen.name} is already loaded; Anvil only selects it.</p>}
+          {chosen?.loaded && <p className="small muted">{t("{name} is already loaded; Anvil only selects it.", { name: chosen.name })}</p>}
           {!chosen?.loaded && steps && steps.length > 0 && (
             <div className="stack" style={{ gap: 6 }}>
-              <span className="small subtle">Anvil will run:</span>
-              {steps.map((s) => <div key={s} className="cmd" title="What Anvil will run">{s}</div>)}
+              <span className="small subtle">{t("Anvil will run:")}</span>
+              {steps.map((s) => <div key={s} className="cmd" title={t("What Anvil will run")}>{s}</div>)}
             </div>
           )}
           {previewError && <Notice tone="error">{previewError}</Notice>}
           {refusal && <RefusalNote refusal={refusal} onUsePort={(port) => setChoice({ port })} onReplace={() => setChoice({ replace: true })} />}
-          {choice.replace && !refusal && <p className="small muted">Anvil stops its own server that is in the way first.</p>}
+          {choice.replace && !refusal && <p className="small muted">{t("Anvil stops its own server that is in the way first.")}</p>}
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <Button variant="primary" icon="play" onClick={() => void start()} disabled={!model || (!chosen?.loaded && (!steps || steps.length === 0))}>
-              {chosen?.loaded ? "Use it" : `Load in ${name}`}
+              {chosen?.loaded ? t("Use it") : t("Load in {name}", { name })}
             </Button>
           </div>
         </form>
@@ -267,19 +267,17 @@ export default function StartModel({
         <div className="stack" style={{ gap: 8 }} aria-live="polite">
           <div className="row" style={{ justifyContent: "space-between" }}>
             <span className="small">
-              {loading.loadDone || kind === "llamacpp" ? "Waiting for" : "Loading"} <strong>{chosen?.name ?? model}</strong> {loading.loadDone || kind === "llamacpp" ? `to answer in ${name}` : `into ${name}`}
+              {(loading.loadDone || kind === "llamacpp") ? rich("Waiting for {name} to answer in {name2}", { name: <strong>{chosen?.name ?? model}</strong>, name2: name }) : rich("Loading {name} into {name2}", { name: <strong>{chosen?.name ?? model}</strong>, name2: name })}
             </span>
             <span className="small subtle num">{elapsedText(now - loading.started)}</span>
           </div>
-          <ProgressBar label={`Loading ${chosen?.name ?? model}`} value={null} />
+          <ProgressBar label={t("Loading {name}", { name: chosen?.name ?? model })} value={null} />
           {loading.note && <span className="small muted">{loading.note}</span>}
           <span className="small subtle">
-            {kind === "llamacpp"
-              ? "llama-server is starting and reading the file. The engine list refreshes every 2 seconds."
-              : "Large models take a minute or more to read from disk. The engine list refreshes every 2 seconds."}
+            {kind === "llamacpp" ? t("llama-server is starting and reading the file. The engine list refreshes every 2 seconds.") : t("Large models take a minute or more to read from disk. The engine list refreshes every 2 seconds.")}
           </span>
           <div className="row" style={{ justifyContent: "flex-end" }}>
-            <Button size="sm" variant="ghost" onClick={() => setPhase({ kind: "pick" })}>Stop waiting</Button>
+            <Button size="sm" variant="ghost" onClick={() => setPhase({ kind: "pick" })}>{t("Stop waiting")}</Button>
           </div>
         </div>
       )}
@@ -288,7 +286,7 @@ export default function StartModel({
         <div className="stack" style={{ gap: 8, marginTop: 10 }}>
           <Notice tone="error">{phase.message}</Notice>
           <div className="row" style={{ justifyContent: "flex-end" }}>
-            <Button size="sm" onClick={() => setPhase({ kind: "pick" })}>Try again</Button>
+            <Button size="sm" onClick={() => setPhase({ kind: "pick" })}>{t("Try again")}</Button>
           </div>
         </div>
       )}

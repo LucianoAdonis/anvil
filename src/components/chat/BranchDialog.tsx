@@ -3,6 +3,7 @@ import type { SavedChat } from "../../lib/api";
 import { displayTitle } from "../../lib/chatView";
 import { errorText } from "../../lib/format";
 import { Button, Modal, TextInput } from "../ui";
+import { t } from "../../lib/i18n";
 
 /** A branch writes a separate chat. Revision moves the last prompt to a draft before saving. */
 export function BranchDialog({ chat, at, onCreate, onClose }: {
@@ -11,7 +12,7 @@ export function BranchDialog({ chat, at, onCreate, onClose }: {
   onCreate: (title: string, revise: boolean) => Promise<void>;
   onClose: () => void;
 }) {
-  const [title, setTitle] = useState(() => Array.from(`Branch of ${displayTitle(chat.title)}`).slice(0, 120).join(""));
+  const [title, setTitle] = useState(() => Array.from(t("Branch of {title}", { title: displayTitle(chat.title) })).slice(0, 120).join(""));
   const [revise, setRevise] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -29,27 +30,26 @@ export function BranchDialog({ chat, at, onCreate, onClose }: {
     }
   }
   return (
-    <Modal title="Branch this chat" onClose={() => { if (!busy) onClose(); }} footer={
+    <Modal title={t("Branch this chat")} onClose={() => { if (!busy) onClose(); }} footer={
       <>
-        <Button disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={busy || !title.trim()} onClick={() => void create()}>{busy ? "Saving…" : "Create branch"}</Button>
+        <Button disabled={busy} onClick={onClose}>{t("Cancel")}</Button>
+        <Button variant="primary" disabled={busy || !title.trim()} onClick={() => void create()}>{busy ? t("Saving…") : t("Create branch")}</Button>
       </>
     }>
-      <TextInput label="Branch title" value={title} onChange={e => setTitle(e.target.value)} data-autofocus maxLength={120} disabled={busy} />
-      <p className="small subtle">Selected {selected.role === "user" ? "prompt" : "reply"} · {at + 1} of {chat.messages.length}</p>
-      <p className="chat-branch-snippet">{selected.content.slice(0, 180) || selected.attachments[0]?.name || "No text"}{selected.content.length > 180 && "…"}</p>
+      <TextInput label={t("Branch title")} value={title} onChange={e => setTitle(e.target.value)} data-autofocus maxLength={120} disabled={busy} />
+      <p className="small subtle">{selected.role === "user" ? t("Selected prompt") : t("Selected reply")}{" · "}{t("{at} of {n}", { at: at + 1, n: chat.messages.length })}</p>
+      <p className="chat-branch-snippet">{selected.content.length > 180 ? `${selected.content.slice(0, 180) || selected.attachments[0]?.name || t("No text")}…` : selected.content.slice(0, 180) || selected.attachments[0]?.name || t("No text")}</p>
       {selected.role === "user" && (
         <label className="row">
           <input type="checkbox" checked={revise} onChange={e => setRevise(e.target.checked)} disabled={busy} />
-          Revise this prompt in the new draft
+          {t("Revise this prompt in the new draft")}
         </label>
       )}
       <p>
-        Save {count} {count === 1 ? "message" : "messages"} in a new local chat with the same folder and settings.
-        Copied messages include their files, reasoning and tool history. The original stays intact. Nothing is sent.
+        {count === 1 ? t("Save {count} message in a new local chat with the same folder and settings. Copied messages include their files, reasoning and tool history. The original stays intact. Nothing is sent.", { count }) : t("Save {count} messages in a new local chat with the same folder and settings. Copied messages include their files, reasoning and tool history. The original stays intact. Nothing is sent.", { count })}
       </p>
-      {revise && <p className="small subtle">The selected prompt and its files stay in the new draft only in this window until you send them.</p>}
-      {error && <p role="alert">Could not create this branch. {error}</p>}
+      {revise && <p className="small subtle">{t("The selected prompt and its files stay in the new draft only in this window until you send them.")}</p>}
+      {error && <p role="alert">{t("Could not create this branch. {error}", { error })}</p>}
     </Modal>
   );
 }

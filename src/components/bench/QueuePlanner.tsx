@@ -3,6 +3,7 @@ import { checkQueue, planRounds, ROUND_LIMIT, setQueuePolicy, type QueueState } 
 import { errorText } from "../../lib/format";
 import { Button } from "../ui";
 import "./queuePlanner.css";
+import { t } from "../../lib/i18n";
 
 interface Review {
   plan: QueueState;
@@ -35,10 +36,10 @@ export default function QueuePlanner({ plan, pending }: { plan: QueueState; pend
 
   return (
     <details className="queue-plan">
-      <summary>Plan runs</summary>
+      <summary>{t("Plan runs")}</summary>
       <div className="queue-plan-row">
         <label>
-          Rounds
+          {t("Rounds")}
           <select value={rounds} onChange={(e) => setRounds(Number(e.target.value))}>
             {[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
               <option key={n}>{n}</option>
@@ -48,40 +49,37 @@ export default function QueuePlanner({ plan, pending }: { plan: QueueState; pend
         {pending > 1 && (
           <label>
             <input type="checkbox" checked={alternate} onChange={(e) => setAlternate(e.target.checked)} />
-            Reverse every other round
+            {t("Reverse every other round")}
           </label>
         )}
         <Button size="sm" disabled={!canExpand} onClick={() => planRounds(rounds, alternate)}>
-          Add {extra} {extra === 1 ? "run" : "runs"}
+          {extra === 1 ? t("Add {extra} run", { extra }) : t("Add {extra} runs", { extra })}
         </Button>
       </div>
       <p className="small subtle">
-        {canExpand
-          ? `Round one includes all ${pending} queued runs. This makes ${pending * rounds} runs in total.`
-          : `Plan up to ${ROUND_LIMIT} runs at a time.`}
-        {pending > 1 && alternate ? " For two targets the order starts A, B, B, A." : ""}
+        {canExpand ? pending > 1 && alternate ? t("Round one includes all {pending} queued runs. This makes {pending2} runs in total. For two targets the order starts A, B, B, A.", { pending, pending2: pending * rounds }) : t("Round one includes all {pending} queued runs. This makes {pending2} runs in total.", { pending, pending2: pending * rounds }) : pending > 1 && alternate ? t("Plan up to {ROUND_LIMIT} runs at a time. For two targets the order starts A, B, B, A.", { ROUND_LIMIT }) : t("Plan up to {ROUND_LIMIT} runs at a time.", { ROUND_LIMIT })}
       </p>
       <div className="queue-plan-row">
         <label>
-          <input type="checkbox" checked={plan.loadedOnly} onChange={(e) => setQueuePolicy({ loadedOnly: e.target.checked })} /> Require
-          models to be loaded
+          <input type="checkbox" checked={plan.loadedOnly} onChange={(e) => setQueuePolicy({ loadedOnly: e.target.checked })} />{" "}
+          {t("Require models to be loaded")}
         </label>
         <label>
-          <input type="checkbox" checked={plan.stopOnIssue} onChange={(e) => setQueuePolicy({ stopOnIssue: e.target.checked })} /> Pause on
-          a failure or skip
+          <input type="checkbox" checked={plan.stopOnIssue} onChange={(e) => setQueuePolicy({ stopOnIssue: e.target.checked })} />{" "}
+          {t("Pause on a failure or skip")}
         </label>
         <Button size="sm" disabled={busy} onClick={() => void check()}>
-          {busy ? "Checking…" : "Check targets"}
+          {busy ? t("Checking…") : t("Check targets")}
         </Button>
       </div>
       <p className="small subtle">
-        Check engine, model and profile availability without running a benchmark. Anvil checks again before each run.
+        {t("Check engine, model and profile availability without running a benchmark. Anvil checks again before each run.")}
       </p>
-      {current?.error && <p role="alert">Could not check targets. {current.error}</p>}
+      {current?.error && <p role="alert">{t("Could not check targets. {error}", { error: current.error })}</p>}
       {rows && (
         <div role="status" className="small">
           <strong>
-            {rows.filter((r) => r.ready).length} of {rows.length} targets available
+            {t("{n} of {n2} targets available", { n: rows.filter((r) => r.ready).length, n2: rows.length })}
           </strong>
           {rows.some((row) => !row.ready) && (
             <ul>
@@ -89,7 +87,7 @@ export default function QueuePlanner({ plan, pending }: { plan: QueueState; pend
                 .filter((row) => !row.ready)
                 .map((row) => (
                   <li key={row.id}>
-                    Run {plan.items.findIndex((i) => i.id === row.id) + 1}. {row.note}
+                    {t("Run {findIndex}. {note}", { findIndex: plan.items.findIndex((i) => i.id === row.id) + 1, note: row.note })}
                   </li>
                 ))}
             </ul>

@@ -5,6 +5,7 @@ import type { HardwareInfo, MachineDetails, StorageDrive, UpgradeSuggestion } fr
 import { useTheme } from "../../lib/theme";
 import { Badge, Card, CardHeader, Icon, SegmentedControl, Skeleton } from "../ui";
 import { buildParts, webglAvailable, type PcPart } from "./pcParts";
+import { msg, t } from "../../lib/i18n";
 
 const PcView3D = lazy(() => import("./PcView3D"));
 
@@ -20,19 +21,19 @@ class Fallback extends Component<{ fallback: ReactNode; children: ReactNode }, {
 }
 
 const KIND_LABEL: Record<PcPart["kind"], string> = {
-  case: "Case", board: "Board", cpu: "CPU", soc: "Chip", ram: "Memory", ram_empty: "Memory", gpu: "GPU", m2: "M.2 drive", sata: "Drive", psu: "Power",
+  case: msg("Case"), board: msg("Board"), cpu: "CPU", soc: msg("Chip"), ram: msg("Memory"), ram_empty: msg("Memory"), gpu: "GPU", m2: msg("M.2 drive"), sata: msg("Drive"), psu: msg("Power"),
 };
 
 /** The 2D version: every part with its detail, flagged ones marked. */
 export function PcDiagram({ parts }: { parts: PcPart[] }) {
   const shown = parts.filter((p) => p.kind !== "case" && p.kind !== "board");
   return (
-    <ul className="pc-diagram" aria-label="Parts of this PC" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}>
+    <ul className="pc-diagram" aria-label={t("Parts of this PC")} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}>
       {shown.map((p) => (
         <li key={p.id} className={`pc-part${p.kind === "ram_empty" ? " ghost" : ""}`} style={{ border: "1px solid var(--line)", borderRadius: 3, padding: "8px 10px", opacity: p.kind === "ram_empty" ? 0.6 : 1 }}>
           <div className="row" style={{ gap: 6, justifyContent: "space-between" }}>
-            <span className="small subtle">{KIND_LABEL[p.kind]}</span>
-            {p.flagged && <Badge tone="warn" dot>See advisor</Badge>}
+            <span className="small subtle">{t(KIND_LABEL[p.kind])}</span>
+            {p.flagged && <Badge tone="warn" dot>{t("See advisor")}</Badge>}
           </div>
           <div className="small" style={{ fontWeight: 600 }}>{p.label}</div>
           {p.detail && <div className="small muted">{p.detail}</div>}
@@ -51,16 +52,16 @@ export default function PcView({ hw, details, drives, suggestions }: { hw: Hardw
   return (
     <Card as="section" aria-labelledby="pc-view">
       <CardHeader
-        title={<span id="pc-view">This PC</span>}
+        title={<span id="pc-view">{t("This PC")}</span>}
         icon={<span className="stat-icon"><Icon name="hardware" size={16} /></span>}
         actions={gl ? (
           <SegmentedControl
-            label="PC view"
+            label={t("PC view")}
             value={mode}
             onChange={setMode}
-            options={[{ id: "3d", label: "3D" }, { id: "diagram", label: "Parts" }]}
+            options={[{ id: "3d", label: "3D" }, { id: "diagram", label: t("Parts") }]}
           />
-        ) : <span className="small subtle">3D needs WebGL; showing the parts list</span>}
+        ) : <span className="small subtle">{t("3D needs WebGL; showing the parts list")}</span>}
       />
       {mode === "3d" && gl ? (
         <Fallback fallback={diagram}>

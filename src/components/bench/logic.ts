@@ -1,11 +1,12 @@
 // Pure helpers for the benchmark views: thinking labels, comparison guards, chart data.
 import type { BenchProgress, BenchProgressExtra, BenchResult, ResultSetting, ScenarioResult, SettingProvenance, Stats } from "../../lib/api";
 import { RESULT_SETTINGS } from "../../lib/api";
+import { msg, t } from "../../lib/i18n";
 
 /** A quick UI hint. Rust validates every recorded control before offering live targets. */
 export function repeatUnavailable(r: BenchResult) {
-  if (r.source === "llmbench" || r.run_type === "imported") return "Imported tests use a different workload. Start a local benchmark for a repeatable baseline.";
-  if (!/^loopback(?::\d+)?$/.test(r.endpoint)) return "Repeat is available for local results. Set up hosted and network runs manually.";
+  if (r.source === "llmbench" || r.run_type === "imported") return t("Imported tests use a different workload. Start a local benchmark for a repeatable baseline.");
+  if (!/^loopback(?::\d+)?$/.test(r.endpoint)) return t("Repeat is available for local results. Set up hosted and network runs manually.");
   return null;
 }
 
@@ -25,7 +26,7 @@ export function isForced(r: BenchResult): boolean {
 /** "off", "on (9/9)", "mixed (2/9)" or "not recorded" for results from before detection. */
 export function observedLabel(r: BenchResult): string {
   const o = r.thinking_observed;
-  if (!o || o.state === "unknown") return "not recorded";
+  if (!o || o.state === "unknown") return t("not recorded");
   if (o.state === "off") return "off";
   return `${o.state} (${o.thinking_requests}/${o.requests})`;
 }
@@ -34,13 +35,13 @@ export function observedLabel(r: BenchResult): string {
 export function compareGuard(a: BenchResult, b: BenchResult): string[] {
   const reasons: string[] = [];
   if ((a.thinking || "default") !== (b.thinking || "default")) {
-    reasons.push(`Thinking differs (requested ${a.thinking} vs ${b.thinking}): not an engine comparison.`);
+    reasons.push(t("Thinking differs (requested {thinking} vs {thinking2}): not an engine comparison.", { thinking: a.thinking, thinking2: b.thinking }));
   }
   if (effectiveThinking(a) !== effectiveThinking(b)) {
-    reasons.push(`Thinking differs (observed ${observedLabel(a)} vs ${observedLabel(b)}): not an engine comparison.`);
+    reasons.push(t("Thinking differs (observed {a} vs {b}): not an engine comparison.", { a: observedLabel(a), b: observedLabel(b) }));
   }
   if ((a.run_type ?? "suite") !== (b.run_type ?? "suite")) {
-    reasons.push(`Different run types (${a.run_type ?? "suite"} vs ${b.run_type ?? "suite"}).`);
+    reasons.push(t("Different run types ({run_type} vs {run_type2}).", { run_type: a.run_type ?? t("suite"), run_type2: b.run_type ?? t("suite") }));
   }
   return reasons;
 }
@@ -136,18 +137,18 @@ export function progressLine(p: BenchProgress | BenchProgressExtra): string | nu
       return `[${p.index + 1}/${p.total}] ${p.id}`;
     case "request":
       if (p.error) return `${p.done}/${p.total}: error: ${p.error}`;
-      if (p.metrics) return `${p.done}/${p.total}: ttft ${p.metrics.ttft_s.toFixed(2)} s, decode ${p.metrics.decode_tps.toFixed(1)} tok/s`;
+      if (p.metrics) return t("{done}/{total}: ttft {ttft_s} s, decode {decode_tps} tok/s", { done: p.done, total: p.total, ttft_s: p.metrics.ttft_s.toFixed(2), decode_tps: p.metrics.decode_tps.toFixed(1) });
       return null;
     case "phase":
       return `== ${p.label} (${p.index + 1}/${p.total})`;
     case "quality":
       return `${p.done}/${p.total} ${p.id}: ${p.error ? `error: ${p.error}` : p.passed ? "pass" : "fail"}`;
     case "tool_check":
-      return `${p.done}/${p.total} ${p.id} (${p.mode === "loadout" ? "loadout" : "all tools"}): ${p.error ? `error: ${p.error}` : p.passed ? "pass" : "fail"}`;
+      return p.mode === "loadout" ? t("{done}/{total} {id} (loadout): {value}", { done: p.done, total: p.total, id: p.id, value: p.error ? t("error: {error}", { error: p.error }) : p.passed ? t("pass") : t("fail") }) : t("{done}/{total} {id} (all tools): {value}", { done: p.done, total: p.total, id: p.id, value: p.error ? t("error: {error}", { error: p.error }) : p.passed ? t("pass") : t("fail") });
     case "code_check":
-      return `${p.done}/${p.total} ${p.title}: ${p.solved ? "solved" : "not solved"} in ${p.seconds.toFixed(0)} s${p.problem ? ` (${p.problem})` : ""}`;
+      return p.solved ? p.problem ? t("{done}/{total} {title}: solved in {seconds} s ({problem})", { done: p.done, total: p.total, title: p.title, seconds: p.seconds.toFixed(0), problem: p.problem }) : t("{done}/{total} {title}: solved in {seconds} s", { done: p.done, total: p.total, title: p.title, seconds: p.seconds.toFixed(0) }) : p.problem ? t("{done}/{total} {title}: not solved in {seconds} s ({problem})", { done: p.done, total: p.total, title: p.title, seconds: p.seconds.toFixed(0), problem: p.problem }) : t("{done}/{total} {title}: not solved in {seconds} s", { done: p.done, total: p.total, title: p.title, seconds: p.seconds.toFixed(0) });
     case "agent_turn":
-      return `${p.agents} agents: agent ${p.agent + 1} turn ${p.turn}/${p.turns} ${p.error ? `error: ${p.error}` : `${p.latency_s.toFixed(2)} s`}`;
+      return p.error ? t("{agents} agents: agent {agent} turn {turn}/{turns} error: {error}", { agents: p.agents, agent: p.agent + 1, turn: p.turn, turns: p.turns, error: p.error }) : t("{agents} agents: agent {agent} turn {turn}/{turns} {latency_s} s", { agents: p.agents, agent: p.agent + 1, turn: p.turn, turns: p.turns, latency_s: p.latency_s.toFixed(2) });
     case "probe":
       return `probe ${p.step}: ${p.detail}`;
     case "finished":
@@ -189,29 +190,29 @@ export function spread(st: Stats | undefined | null, digits = 1): string {
 /** "mean 211.9, range 205.0 to 216.2, 5 runs" for a tooltip. */
 export function spreadTitle(st: Stats | undefined | null, digits = 1): string | undefined {
   if (!st || st.n === 0) return undefined;
-  const runs = `${st.n} run${st.n === 1 ? "" : "s"}`;
+  const runs = st.n === 1 ? t("{n} run", { n: st.n }) : t("{n} runs", { n: st.n });
   if (st.n === 1) return runs;
-  return `mean ${st.mean.toFixed(digits)}, range ${st.min.toFixed(digits)} to ${st.max.toFixed(digits)}, ${runs}`;
+  return t("mean {mean}, range {min} to {max}, {runs}", { mean: st.mean.toFixed(digits), min: st.min.toFixed(digits), max: st.max.toFixed(digits), runs });
 }
 
 /** Output tokens per request: "256 of 256" (median of the target), "up to 256" when not recorded. */
 export function outputText(s: ScenarioResult): string {
   const o = s.output_tokens;
-  if (!o || o.n === 0) return `up to ${s.max_tokens}`;
+  if (!o || o.n === 0) return t("up to {max_tokens}", { max_tokens: s.max_tokens });
   return `${Math.round(o.median)} of ${s.max_tokens}`;
 }
 
 /** Prompt tokens as the server counted them, or the nominal size when not recorded. */
 export function promptText(s: ScenarioResult): { text: string; title: string } {
   const p = s.prompt_tokens;
-  const sized = s.prompt_sizing === "tokenize" ? "sized with the server's tokenizer" : s.prompt_sizing === "estimate" ? "sized by estimate, about 4 characters per token" : "";
+  const sized = s.prompt_sizing === "tokenize" ? t("sized with the server's tokenizer") : s.prompt_sizing === "estimate" ? t("sized by estimate, about 4 characters per token") : "";
   if (!p || p.n === 0 || p.median <= 0) {
-    return { text: `${s.prompt_tokens_target}`, title: `Nominal size, not counted${sized ? `; ${sized}` : ""}` };
+    return { text: `${s.prompt_tokens_target}`, title: sized ? t("Nominal size, not counted; {sized}", { sized }) : t("Nominal size, not counted") };
   }
   const estimated = s.requests.some((r) => r.token_source === "estimate");
   return {
     text: `${Math.round(p.median)}`,
-    title: `${estimated ? "Estimated from characters (the server reported no counts)" : "Counted by the server"}; nominal ${s.prompt_tokens_target}${sized ? `, ${sized}` : ""}`,
+    title: estimated ? sized ? t("Estimated from characters (the server reported no counts); nominal {value}, {sized}", { value: s.prompt_tokens_target, sized }) : t("Estimated from characters (the server reported no counts); nominal {value}", { value: s.prompt_tokens_target }) : sized ? t("Counted by the server; nominal {value}, {sized}", { value: s.prompt_tokens_target, sized }) : t("Counted by the server; nominal {value}", { value: s.prompt_tokens_target }),
   };
 }
 
@@ -226,22 +227,22 @@ export function endedEarly(r: BenchResult): ScenarioResult[] {
 }
 
 const SETTING_LABELS: Record<ResultSetting, string> = {
-  model: "Model",
-  quant: "Quant",
-  context: "Context",
-  slots: "Slots",
-  kv_type: "KV cache",
-  flash_attention: "Flash attention",
-  thinking: "Thinking",
+  model: msg("Model"),
+  quant: msg("Quant"),
+  context: msg("Context"),
+  slots: msg("Slots"),
+  kv_type: msg("KV cache"),
+  flash_attention: msg("Flash attention"),
+  thinking: msg("Thinking"),
 };
 
 export function settingLabel(k: string): string {
-  return SETTING_LABELS[k as ResultSetting] ?? k;
+  return t(SETTING_LABELS[k as ResultSetting] ?? k);
 }
 
 /** The setting's name inside a sentence: "slots", "KV cache", "flash attention". */
 export function settingName(k: string): string {
-  return k === "kv_type" ? "KV cache" : settingLabel(k).toLowerCase();
+  return k === "kv_type" ? t("KV cache") : settingLabel(k).toLowerCase();
 }
 
 export interface SettingRow {
@@ -272,7 +273,7 @@ export function settingRows(r: BenchResult): SettingRow[] {
       switch (k) {
         case "model": return [str(e.model), str(a.model)];
         case "quant": return [str(e.quant), str(a.quant)];
-        case "context": return [str(e.context), a.context == null ? null : `${a.context} per slot`];
+        case "context": return [str(e.context), a.context == null ? null : t("{context} per slot", { context: a.context })];
         case "slots": return [str(e.parallel), str(a.parallel)];
         case "kv_type": return [str(e.kv_type), str(a.kv_type)];
         case "flash_attention": return [onOff(e.flash_attention), onOff(a.flash_attention)];
@@ -280,8 +281,8 @@ export function settingRows(r: BenchResult): SettingRow[] {
       }
     })();
     const value = p === "engine" ? engine ?? "" : p === "profile" ? assumed ?? "" : "unknown";
-    const source = p === "engine" ? (k === "thinking" ? "seen in the responses" : `engine (${e.source})`) : p === "profile" ? "profile, assumed, not verified" : "not reported";
-    return { setting: k, label: SETTING_LABELS[k], value, provenance: p, source, differs: differs.has(k) };
+    const source = p === "engine" ? (k === "thinking" ? t("seen in the responses") : t("engine ({source})", { source: e.source })) : p === "profile" ? t("profile, assumed, not verified") : t("not reported");
+    return { setting: k, label: t(SETTING_LABELS[k]), value, provenance: p, source, differs: differs.has(k) };
   });
 }
 
@@ -290,7 +291,7 @@ export function legacySettings(r: BenchResult): string | null {
   const e = r.engine_state;
   if (!e || (e.provenance && Object.keys(e.provenance).length > 0)) return null;
   const parts = [e.quant && `quant ${e.quant}`, e.context != null && `context ${e.context}`, e.kv_type && `KV ${e.kv_type}`, e.parallel != null && `${e.parallel} slots`].filter(Boolean);
-  return parts.length ? `${parts.join(", ")} (from ${e.source}; the source of each value was not recorded)` : null;
+  return parts.length ? t("{parts} (from {source}; the source of each value was not recorded)", { parts: parts.join(", "), source: e.source }) : null;
 }
 
 export interface ResultMark {
@@ -303,14 +304,14 @@ export interface ResultMark {
 export function resultMarks(r: BenchResult): ResultMark[] {
   const marks: ResultMark[] = [];
   if (r.settings_not_verified) {
-    const what = (r.settings_mismatch ?? []).map((m) => `${settingName(m.setting)}: profile ${m.profile}, engine ${m.engine}`);
-    marks.push({ label: "settings not verified", title: `The engine does not run what the profile says${what.length ? `: ${what.join("; ")}` : ""}`, tone: "warn" });
+    const what = (r.settings_mismatch ?? []).map((m) => t("{setting}: profile {profile}, engine {engine}", { setting: settingName(m.setting), profile: m.profile, engine: m.engine }));
+    marks.push({ label: t("settings not verified"), title: what.length ? t("The engine does not run what the profile says: {what}", { what: what.join("; ") }) : t("The engine does not run what the profile says"), tone: "warn" });
   }
   const early = endedEarly(r);
   if (early.length) {
     marks.push({
-      label: "ended early",
-      title: `${early.map((s) => `${s.id}: ${s.ended_early} of ${requestCount(s)} requests stopped under 80% of ${s.max_tokens} tokens`).join("; ")}. Not compared as a full-length run.`,
+      label: t("ended early"),
+      title: t("{early}. Not compared as a full-length run.", { early: early.map((s) => t("{id}: {ended_early} of {total} requests stopped under 80% of {max_tokens} tokens", { id: s.id, ended_early: s.ended_early ?? 0, total: requestCount(s), max_tokens: s.max_tokens })).join("; ") }),
       tone: "neutral",
     });
   }
@@ -319,7 +320,7 @@ export function resultMarks(r: BenchResult): ResultMark[] {
 
 /** A tool check verdict in words. */
 export const TOOL_VERDICT: Record<string, string> = {
-  works: "Works with tools",
-  works_with_loadout: "Works with tools when only the needed ones are sent",
-  not_usable: "Not reliable with tools",
+  works: msg("Works with tools"),
+  works_with_loadout: msg("Works with tools when only the needed ones are sent"),
+  not_usable: msg("Not reliable with tools"),
 };

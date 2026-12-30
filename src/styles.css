@@ -387,6 +387,11 @@ h1[tabindex="-1"]:focus, main[tabindex="-1"]:focus { outline: none; }
   .grid-cards:has(> .package) { grid-template-columns: minmax(200px, 1fr) minmax(0, 1.6fr); }
   .grid-cards > .package > .package-foot { grid-column: 2; justify-content: flex-start; margin-top: 4px; }
 }
+/* Large text in a small window: one column, so an address does not break letter by letter. */
+@media (max-width: 640px) {
+  .grid-cards:has(> .package) { grid-template-columns: minmax(0, 1fr); }
+  .grid-cards > .package > .package-foot { grid-column: 1; }
+}
 
 /* Your build picks: the way it runs and why | the pick itself. */
 .grid-cards > .pick-card { display: grid; grid-template-columns: minmax(200px, 0.7fr) minmax(0, 2fr); column-gap: 24px; align-items: start; }
@@ -1210,7 +1215,6 @@ kbd {
 .onboarding-body .lead { color: var(--text); }
 .guide-language { display: flex; flex-direction: row; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
 .guide-language select { width: auto; margin-left: auto; }
-.page-language { width: 100%; max-width: 1360px; margin: 12px auto 0; padding: 0 32px; }
 .recommend-card { display: flex; flex-direction: column; gap: 8px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); background: color-mix(in srgb, var(--accent) 5%, var(--surface)); border-radius: var(--radius); padding: 14px; }
 
 .plain-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--text-2); }

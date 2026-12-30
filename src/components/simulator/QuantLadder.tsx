@@ -1,8 +1,10 @@
 // Quality by quantization: typical figures from public tests, never a score for the model picked.
 // Data: data/simulator.json (quants, quality). docs/SIMULATOR.md.
+import { fromData } from "../../lib/fromData";
 import { SIM, sizeAt, type SimModel } from "../../lib/simulator";
 import { Badge } from "../ui";
 import { ForNewcomers, Verdict } from "../../lib/experience";
+import { t } from "../../lib/i18n";
 
 function pctOfFull(mmlu: number | null): string {
   if (mmlu == null) return "n/a";
@@ -18,20 +20,20 @@ export function QuantLadder({ model, quant, onPick }: { model: SimModel; quant: 
     <div className="stack">
       {native && (
         <p className="small muted">
-          {model.name} ships in one format ({model.quant}), so there is nothing to choose. The ladder below is for other models.
+          {t("{name} ships in one format ({quant}), so there is nothing to choose. The ladder below is for other models.", { name: model.name, quant: model.quant })}
         </p>
       )}
       <div className="table-wrap">
         <table className="quant-ladder">
           <thead>
             <tr>
-              <th>Quant</th>
-              <th className="num">Bits per weight</th>
-              <th className="num">{native ? "File" : `${model.name} file`}</th>
-              <th>What you get</th>
-              <th className="num" title="Median KL divergence from full precision, Mistral 7B. Lower is closer.">Drift (KLD)</th>
-              <th className="num" title="How often the most likely next token changes, Mistral 7B">Top token changes</th>
-              <th className="num" title="MMLU as a share of full precision, Gemma 3 27B, Unsloth quants">MMLU kept</th>
+              <th>{t("Quant")}</th>
+              <th className="num">{t("Bits per weight")}</th>
+              <th className="num">{native ? t("File") : t("{name} file", { name: model.name })}</th>
+              <th>{t("What you get")}</th>
+              <th className="num" title={t("Median KL divergence from full precision, Mistral 7B. Lower is closer.")}>{t("Drift (KLD)")}</th>
+              <th className="num" title={t("How often the most likely next token changes, Mistral 7B")}>{t("Top token changes")}</th>
+              <th className="num" title={t("MMLU as a share of full precision, Gemma 3 27B, Unsloth quants")}>{t("MMLU kept")}</th>
             </tr>
           </thead>
           <tbody>
@@ -42,7 +44,7 @@ export function QuantLadder({ model, quant, onPick }: { model: SimModel; quant: 
                 <tr key={q.id} className={sel ? "selected" : undefined} aria-current={sel ? "true" : undefined}>
                   <td>
                     {pickable ? (
-                      <button type="button" className="link-button mono" onClick={() => onPick(q.id)} aria-label={`Use ${q.id}`}>{q.id}</button>
+                      <button type="button" className="link-button mono" onClick={() => onPick(q.id)} aria-label={t("Use {id}", { id: q.id })}>{q.id}</button>
                     ) : (
                       <span className="mono">{q.id}</span>
                     )}
@@ -50,8 +52,8 @@ export function QuantLadder({ model, quant, onPick }: { model: SimModel; quant: 
                   <td className="num">{q.bpw.toFixed(2)}</td>
                   <td className="num">{native ? "" : `${sizeAt(model, q.id).gb.toFixed(1)} GB`}</td>
                   <td>
-                    <Badge tone={q.tone}>{q.label}</Badge>
-                    <Verdict><div className="small muted">{q.text}</div></Verdict>
+                    <Badge tone={q.tone}>{fromData(q.label)}</Badge>
+                    <Verdict><div className="small muted">{fromData(q.text)}</div></Verdict>
                   </td>
                   <td className="num">{q.kld != null ? q.kld.toFixed(4) : "n/a"}</td>
                   <td className="num">{q.top_diff != null ? `${q.top_diff.toFixed(1)}%` : "n/a"}</td>
@@ -62,15 +64,15 @@ export function QuantLadder({ model, quant, onPick }: { model: SimModel; quant: 
           </tbody>
         </table>
       </div>
-      <p className="small muted"><strong>Typical values.</strong> {SIM.quality.note}</p>
+      <p className="small muted"><strong>{t("Typical values.")}</strong> {fromData(SIM.quality.note)}</p>
       <ForNewcomers>
         <ul className="small">
-          {SIM.quality.rules.map((r) => <li key={r}>{r}</li>)}
+          {SIM.quality.rules.map((r) => <li key={r}>{fromData(r)}</li>)}
         </ul>
       </ForNewcomers>
-      <ul className="small subtle" aria-label="Quality sources">
+      <ul className="small subtle" aria-label={t("Quality sources")}>
         {SIM.quality.sources.map((s) => (
-          <li key={s.id}>{s.text} <a href={s.url} target="_blank" rel="noreferrer">Source</a></li>
+          <li key={s.id}>{fromData(s.text)} <a href={s.url} target="_blank" rel="noreferrer">{t("Source")}</a></li>
         ))}
       </ul>
     </div>

@@ -1,5 +1,6 @@
 // Storage insights on the Hardware page: one card per physical drive (bus, PCIe link, likely CPU or
 // chipset lanes, measured speed), what to do about it, and expected model load times.
+import { fromData, FromData } from "../../lib/fromData";
 import { useEffect, useState } from "react";
 import { storageApi } from "../../lib/api";
 import type { MovePlan, SpeedKind, SpeedResult, StorageAdviceItem, StorageDrive, StorageView } from "../../lib/api";
@@ -8,8 +9,9 @@ import { Tip } from "../Tip";
 import { tipSlug } from "../../lib/tips";
 import { Badge, Button, Card, Modal, Notice, ProgressBar, Section, Skeleton, TableWrap, type Tone } from "../ui";
 import { ForNewcomers } from "../../lib/experience";
+import { msg, rich, t } from "../../lib/i18n";
 
-const BUS: Record<string, string> = { nvme: "NVMe", sata: "SATA", usb: "USB", sas: "SAS", raid: "RAID", virtual: "Virtual", other: "Other" };
+const BUS: Record<string, string> = { nvme: "NVMe", sata: "SATA", usb: "USB", sas: "SAS", raid: "RAID", virtual: msg("Virtual"), other: msg("Other") };
 const MEDIA: Record<string, string> = { ssd: "SSD", hdd: "HDD", unknown: "" };
 
 export function gbps(mbps: number): string {
@@ -31,10 +33,10 @@ export function linkLabel(d: StorageDrive): { text: string; below: boolean; max:
 }
 
 function attachmentBadge(d: StorageDrive): { text: string; tone: Tone } {
-  if (d.bus === "usb") return { text: "External USB", tone: "neutral" };
-  if (d.attachment === "cpu") return { text: "Likely CPU lanes", tone: "ok" };
-  if (d.attachment === "chipset") return { text: "Likely chipset lanes", tone: "accent" };
-  return { text: "Lanes unknown", tone: "neutral" };
+  if (d.bus === "usb") return { text: t("External USB"), tone: "neutral" };
+  if (d.attachment === "cpu") return { text: t("Likely CPU lanes"), tone: "ok" };
+  if (d.attachment === "chipset") return { text: t("Likely chipset lanes"), tone: "accent" };
+  return { text: t("Lanes unknown"), tone: "neutral" };
 }
 
 
@@ -48,16 +50,16 @@ function SpeedRow({ label, result, expected, scale }: { label: string; result: S
         <span className="num muted">
           {result ? (
             <>
-              <strong style={{ color: "var(--text)" }}>{gbps(result.mb_per_s)}</strong> measured{result.cache_bypassed ? "" : " (OS cache not bypassed)"}
+              {result.cache_bypassed ? rich("{mb_per_s} measured", { mb_per_s: <strong style={{ color: "var(--text)" }}>{gbps(result.mb_per_s)}</strong> }) : rich("{mb_per_s} measured (OS cache not bypassed)", { mb_per_s: <strong style={{ color: "var(--text)" }}>{gbps(result.mb_per_s)}</strong> })}
             </>
           ) : expected != null ? (
-            `about ${gbps(expected)} expected`
+            t("about {expected} expected", { expected: gbps(expected) })
           ) : (
-            "not measured"
+            t("not measured")
           )}
         </span>
       </div>
-      <ProgressBar label={`${label} speed`} value={value} max={scale} tone={result ? "ok" : undefined} />
+      <ProgressBar label={t("{label} speed", { label })} value={value} max={scale} tone={result ? "ok" : undefined} />
     </div>
   );
 }
@@ -65,20 +67,17 @@ function SpeedRow({ label, result, expected, scale }: { label: string; result: S
 function MovePlanModal({ plan, libraryDir, onClose }: { plan: MovePlan; libraryDir: string; onClose: () => void }) {
   const faster = plan.saves_s >= 0;
   return (
-    <Modal title={`Move the library to ${plan.to_mount}`} onClose={onClose} width={640} footer={<Button onClick={onClose}>Close</Button>}>
+    <Modal title={t("Move the library to {to_mount}", { to_mount: plan.to_mount })} onClose={onClose} width={640} footer={<Button onClick={onClose}>{t("Close")}</Button>}>
       <div className="stack">
         <Notice tone={faster ? "info" : "warn"}>
-          {faster
-            ? `Each load of the largest model would take about ${loadTime(plan.saves_s)} less.`
-            : `This drive is slower: each load of the largest model would take about ${loadTime(-plan.saves_s)} more. Move only for space.`}{" "}
-          Anvil only lists the steps; it does not move files.
+          {faster ? t("Each load of the largest model would take about {saves_s} less. Anvil only lists the steps; it does not move files.", { saves_s: loadTime(plan.saves_s) }) : t("This drive is slower: each load of the largest model would take about {saves_s} more. Move only for space. Anvil only lists the steps; it does not move files.", { saves_s: loadTime(-plan.saves_s) })}
         </Notice>
         <div className="small muted">
-          From <span className="mono">{libraryDir}</span> to <span className="mono">{plan.target_dir}</span> ({bytes(plan.bytes)} of model files).
+          {rich("From {libraryDir} to {target_dir} ({bytes} of model files).", { libraryDir: <span className="mono">{libraryDir}</span>, target_dir: <span className="mono">{plan.target_dir}</span>, bytes: bytes(plan.bytes) })}
         </div>
         <ol className="stack" style={{ gap: 8, paddingLeft: 20, margin: 0 }}>
           {plan.steps.map((s, i) => (
-            <li key={i} className="small" style={{ overflowWrap: "anywhere" }}>{s}</li>
+            <li key={i} className="small" style={{ overflowWrap: "anywhere" }}><FromData text={s} /></li>
           ))}
         </ol>
       </div>
@@ -110,46 +109,48 @@ function DriveCard({ d, view, busy, onTest, onPlan }: {
   const firstModel = view.advice.models[0];
   return (
     // A row: the drive, its link and actions | its measured speeds, space and load time.
-    <Card aria-label={`Drive ${mounts || d.model}`} className="drive-card">
+    <Card aria-label={t("Drive {mounts}", { mounts: mounts || d.model })} className="drive-card">
       <div className="card-head">
         <div style={{ flex: 1, minWidth: 0 }}>
           <h3 className="truncate"><span className="mono">{mounts || d.id}</span> {d.model}</h3>
           <div className="small muted truncate">
-            {[BUS[d.bus], MEDIA[d.media]].filter(Boolean).join(" ")} · {bytes(d.size_bytes)}{label ? ` · ${label}` : ""}
+            {[t(BUS[d.bus]), MEDIA[d.media]].filter(Boolean).join(" ")}
+            {" · "}
+            {bytes(d.size_bytes)}
+            {label ? ` · ${label}` : ""}
           </div>
         </div>
-        {isBest && <Badge tone="ok" dot>Best for models</Badge>}
+        {isBest && <Badge tone="ok" dot>{t("Best for models")}</Badge>}
       </div>
 
       <div className="row drive-card-badges">
         {link && (
-          <Badge tone={link.below ? "warn" : "neutral"} title={link.below ? `Supports ${link.max}` : `Runs at its maximum, ${link.max}`}>
-            {link.text}{link.below ? ` of ${link.max.replace("PCIe ", "")}` : ""}
+          <Badge tone={link.below ? "warn" : "neutral"} title={link.below ? t("Supports {max}", { max: link.max }) : t("Runs at its maximum, {max}", { max: link.max })}>
+            {link.below ? t("{text} of {max}", { text: link.text, max: link.max.replace("PCIe ", "") }) : link.text}
           </Badge>
         )}
-        <Badge tone={att.tone} title={d.attachment_basis}>{att.text}</Badge>
-        {holdsLibrary && <Badge>Library here</Badge>}
-        {d.smr_suspected && <Badge tone="bad" title="Model on public lists of shingled (SMR) drives">SMR suspected</Badge>}
+        <Badge tone={att.tone} title={fromData(d.attachment_basis)}>{att.text}</Badge>
+        {holdsLibrary && <Badge>{t("Library here")}</Badge>}
+        {d.smr_suspected && <Badge tone="bad" title={t("Model on public lists of shingled (SMR) drives")}>{t("SMR suspected")}</Badge>}
       </div>
 
       <div className="stack drive-card-speeds" style={{ gap: 10 }}>
-        <SpeedRow label="Read" result={read} expected={rank && !rank.measured ? rank.read_mbps : undefined} scale={scale} />
-        <SpeedRow label="Write" result={write} scale={scale} />
+        <SpeedRow label={t("Read##noun")} result={read} expected={rank && !rank.measured ? rank.read_mbps : undefined} scale={scale} />
+        <SpeedRow label={t("Write")} result={write} scale={scale} />
         <div className="row small muted" style={{ justifyContent: "space-between" }}>
-          <span className="num">{bytes(free)} free of {bytes(total)}</span>
-          {ceiling != null && <span className="num">Link ceiling {gbps(ceiling)}</span>}
+          <span className="num">{t("{free} free of {total}", { free: bytes(free), total: bytes(total) })}</span>
+          {ceiling != null && <span className="num">{t("Link ceiling {ceiling}", { ceiling: gbps(ceiling) })}</span>}
         </div>
-        <ProgressBar label={`${mounts} space used`} value={total - free} max={total || 1} tone={total > 0 && free / total < 0.1 ? "warn" : undefined} />
+        <ProgressBar label={t("{mounts} space used", { mounts })} value={total - free} max={total || 1} tone={total > 0 && free / total < 0.1 ? "warn" : undefined} />
         {rank && firstModel && (
           <div className="small">
-            Loads <span className="mono">{firstModel.name}</span> ({bytes(firstModel.bytes)}) in about <strong className="num">{loadTime(firstModel.loads.find((l) => l.drive_id === d.id)?.seconds ?? rank.load_s)}</strong>
-            {rank.measured ? "" : " (estimate)"}
+            {rank.measured ? rich("Loads {name} ({bytes}) in about {seconds}", { name: <span className="mono">{firstModel.name}</span>, bytes: bytes(firstModel.bytes), seconds: <strong className="num">{loadTime(firstModel.loads.find((l) => l.drive_id === d.id)?.seconds ?? rank.load_s)}</strong> }) : rich("Loads {name} ({bytes}) in about {seconds} (estimate)", { name: <span className="mono">{firstModel.name}</span>, bytes: bytes(firstModel.bytes), seconds: <strong className="num">{loadTime(firstModel.loads.find((l) => l.drive_id === d.id)?.seconds ?? rank.load_s)}</strong> })}
           </div>
         )}
-        <div className="small muted">{d.attachment_basis}</div>
+        <div className="small muted"><FromData text={d.attachment_basis} /></div>
         {d.shares_uplink_with.length > 0 && (
           <details className="small">
-            <summary>Shares the chipset uplink with {d.shares_uplink_with.length} devices</summary>
+            <summary>{t("Shares the chipset uplink with {n} devices", { n: d.shares_uplink_with.length })}</summary>
             <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
               {d.shares_uplink_with.map((s) => <li key={s}>{s}</li>)}
             </ul>
@@ -158,15 +159,15 @@ function DriveCard({ d, view, busy, onTest, onPlan }: {
       </div>
 
       <div className="row drive-card-actions">
-        <Button size="sm" icon="gauge" loading={busy === `${d.id}:read`} disabled={busy != null} onClick={() => onTest(d, "read")} title="Reads the largest model file on this drive, read-only, with the OS cache bypassed">
-          Test read
+        <Button size="sm" icon="gauge" loading={busy === `${d.id}:read`} disabled={busy != null} onClick={() => onTest(d, "read")} title={t("Reads the largest model file on this drive, read-only, with the OS cache bypassed")}>
+          {t("Test read")}
         </Button>
-        <Button size="sm" variant="ghost" icon="zap" loading={busy === `${d.id}:write`} disabled={busy != null} onClick={() => onTest(d, "write")} title="Writes a 1 GB temporary file in the Anvil folder on this drive, reads it back and deletes it">
-          Test write
+        <Button size="sm" variant="ghost" icon="zap" loading={busy === `${d.id}:write`} disabled={busy != null} onClick={() => onTest(d, "write")} title={t("Writes a 1 GB temporary file in the Anvil folder on this drive, reads it back and deletes it")}>
+          {t("Test write")}
         </Button>
         {plan && (
           <Button size="sm" variant="ghost" icon="folder" onClick={() => onPlan(plan)}>
-            Move library here
+            {t("Move library here")}
           </Button>
         )}
       </div>
@@ -178,9 +179,9 @@ function AdviceList({ items }: { items: StorageAdviceItem[] }) {
   return (
     <div className="stack" style={{ gap: 8 }}>
       {items.map((a, i) => (
-        <Tip key={i} id={`storage:${tipSlug(a.title)}`} title={a.title} tone={a.level === "warn" ? "warn" : "info"}>
-          <strong>{a.title}</strong>
-          <div className="small" style={{ marginTop: 2 }}>{a.detail}</div>
+        <Tip key={i} id={`storage:${tipSlug(a.title)}`} title={fromData(a.title)} tone={a.level === "warn" ? "warn" : "info"}>
+          <strong><FromData text={a.title} /></strong>
+          <div className="small" style={{ marginTop: 2 }}><FromData text={a.detail} /></div>
         </Tip>
       ))}
     </div>
@@ -233,9 +234,9 @@ export default function StorageSection() {
 
   return (
     <Section
-      title="Storage"
-      hint="Where models load from"
-      actions={<Button size="sm" variant="ghost" icon="refresh" loading={loading} onClick={() => load(true)}>Re-detect</Button>}
+      title={t("Storage")}
+      hint={t("Where models load from")}
+      actions={<Button size="sm" variant="ghost" icon="refresh" loading={loading} onClick={() => load(true)}>{t("Re-detect")}</Button>}
     >
       {loading && !view && <Skeleton height={220} />}
       {error && <Notice tone="error">{error}</Notice>}
@@ -252,20 +253,20 @@ export default function StorageSection() {
               <TableWrap>
                 <table>
                   <caption className="small muted" style={{ textAlign: "left", padding: "10px 14px" }}>
-                    Expected load time per model and drive: disk read plus the engine's own loading work.
-                    <ForNewcomers basic>{" "}Generation speed is the same from any drive once the model fits in VRAM and RAM.</ForNewcomers>
+                    {t("Expected load time per model and drive: disk read plus the engine's own loading work.")}
+                    <ForNewcomers basic>{" "}{t("Generation speed is the same from any drive once the model fits in VRAM and RAM.")}</ForNewcomers>
                   </caption>
                   <thead>
                     <tr>
-                      <th>Model</th>
-                      <th className="num">Size</th>
+                      <th>{t("Model")}</th>
+                      <th className="num">{t("Size")}</th>
                       {ranked.map((d) => <th key={d.id} className="num">{d.volumes[0]?.mount.replace(/\\$/, "") ?? d.id}</th>)}
                     </tr>
                   </thead>
                   <tbody>
                     {models.map((m) => (
                       <tr key={m.name}>
-                        <td className="mono truncate" style={{ maxWidth: 360 }}>{m.name}{!m.fits_memory && <Badge tone="warn">pages from disk</Badge>}</td>
+                        <td className="mono truncate" style={{ maxWidth: 360 }}>{m.name}{!m.fits_memory && <Badge tone="warn">{t("pages from disk")}</Badge>}</td>
                         <td className="num">{bytes(m.bytes)}</td>
                         {ranked.map((d) => {
                           const l = m.loads.find((x) => x.drive_id === d.id);
@@ -283,18 +284,17 @@ export default function StorageSection() {
 
       {confirmHdd && (
         <Modal
-          title={`Write test on ${confirmHdd.volumes[0]?.mount ?? confirmHdd.model}?`}
+          title={t("Write test on {mount}?", { mount: confirmHdd.volumes[0]?.mount ?? confirmHdd.model })}
           onClose={() => setConfirmHdd(null)}
           footer={
             <>
-              <Button variant="ghost" onClick={() => setConfirmHdd(null)}>Cancel</Button>
-              <Button variant="primary" onClick={() => runTest(confirmHdd, "write", true)}>Write and delete 1 GB</Button>
+              <Button variant="ghost" onClick={() => setConfirmHdd(null)}>{t("Cancel")}</Button>
+              <Button variant="primary" onClick={() => runTest(confirmHdd, "write", true)}>{t("Write and delete 1 GB")}</Button>
             </>
           }
         >
           <p className="small">
-            This is a hard drive{confirmHdd.smr_suspected ? " and likely a shingled (SMR) one, which slows down on long writes" : ""}. The test writes a 1 GB temporary
-            file in an Anvil folder on it, reads it back and deletes it. Your files are not touched. It takes up to 15 seconds.
+            {confirmHdd.smr_suspected ? t("This is a hard drive and likely a shingled (SMR) one, which slows down on long writes. The test writes a 1 GB temporary file in an Anvil folder on it, reads it back and deletes it. Your files are not touched. It takes up to 15 seconds.") : t("This is a hard drive. The test writes a 1 GB temporary file in an Anvil folder on it, reads it back and deletes it. Your files are not touched. It takes up to 15 seconds.")}
           </p>
         </Modal>
       )}

@@ -4,6 +4,7 @@ import { dateTime, errorText } from "../../lib/format";
 import { Badge, Button, Drawer, Notice, Select, TableWrap, type Tone } from "../ui";
 import { observedLabel, repeatUnavailable, settingRows } from "./logic";
 import { tokensText } from "./context";
+import { msg, t } from "../../lib/i18n";
 
 function runLabel(r: BenchResult) {
   return [dateTime(r.created_at), r.model, ENGINE_NAMES[r.engine], r.engine_version, r.suite,
@@ -38,11 +39,11 @@ export function savedSetup(r: BenchResult) {
 }
 
 function display(cell: ReturnType<typeof reading>) {
-  if (!cell) return "Unknown";
-  return cell.assumed ? cell.value + " (assumed)" : cell.value;
+  if (!cell) return t("Unknown");
+  return cell.assumed ? t("{value} (assumed)", { value: cell.value }) : cell.value;
 }
 
-const fields = { version: "Engine build", endpoint: "Endpoint class", context: "Context", slots: "Parallel slots", quant: "Quantization", kv_type: "KV cache", flash_attention: "Flash attention" };
+const fields = { version: msg("Engine build"), endpoint: msg("Endpoint class"), context: msg("Context"), slots: msg("Parallel slots"), quant: msg("Quantization"), kv_type: msg("KV cache"), flash_attention: msg("Flash attention") };
 
 /** Use the same view for the live preview and for what the finished run actually reported. */
 export function SetupDiff({ baseline, current, ordinary = false }: { baseline: BenchResult; current: RepeatTarget | BenchResult; ordinary?: boolean }) {
@@ -55,8 +56,8 @@ export function SetupDiff({ baseline, current, ordinary = false }: { baseline: B
   };
   return (
     <TableWrap>
-      <table className="repeat-setup" aria-label="Setup comparison">
-        <thead><tr><th>Setting</th><th>{ordinary ? "A" : "Baseline"}</th><th>{ordinary ? "B" : finished ? "Repeat" : "Loaded now"}</th></tr></thead>
+      <table className="repeat-setup" aria-label={t("Setup comparison")}>
+        <thead><tr><th>{t("Setting")}</th><th>{ordinary ? "A" : t("Baseline")}</th><th>{ordinary ? "B" : finished ? t("Repeat") : t("Loaded now")}</th></tr></thead>
         <tbody>
           {(Object.keys(fields) as (keyof typeof fields)[]).map((key) => {
             const a = before[key];
@@ -65,8 +66,8 @@ export function SetupDiff({ baseline, current, ordinary = false }: { baseline: B
             const changed = sameUnits && a && b && !a.assumed && !b.assumed && a.value !== b.value;
             return (
               <tr key={key} className={changed ? "repeat-changed" : undefined}>
-                <th scope="row">{fields[key]}</th><td>{display(a)}</td>
-                <td>{display(b)} {changed && <Badge tone="accent">Changed</Badge>}</td>
+                <th scope="row">{t(fields[key])}</th><td>{display(a)}</td>
+                <td>{display(b)} {changed && <Badge tone="accent">{t("Changed")}</Badge>}</td>
               </tr>
             );
           })}
@@ -129,9 +130,9 @@ export function RepeatTest({ baseline, results, busy, onClose, onStarted }: Prop
   }
 
   return (
-    <Drawer title="Repeat this test" subtitle="Review the baseline and the loaded model" width={680} onClose={() => { if (!starting) onClose(); }}>
+    <Drawer title={t("Repeat this test")} subtitle={t("Review the baseline and the loaded model")} width={680} onClose={() => { if (!starting) onClose(); }}>
       <form className="stack repeat-form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
-        <Select label="Saved baseline" data-autofocus value={id} disabled={starting} onChange={(e) => reload(e.target.value)}>
+        <Select label={t("Saved baseline")} data-autofocus value={id} disabled={starting} onChange={(e) => reload(e.target.value)}>
           {results.filter((item) => !repeatUnavailable(item)).map((item) =>
             <option key={item.id} value={item.id}>{runLabel(item)}</option>)}
         </Select>
@@ -139,33 +140,33 @@ export function RepeatTest({ baseline, results, busy, onClose, onStarted }: Prop
           <div className="repeat-workload">
             <strong>{preview?.recipe.workload ?? r.suite}</strong>
             <div>{ENGINE_NAMES[r.engine]} · {r.model}</div>
-            <div className="small muted">Thinking requested {r.thinking} · observed {observedLabel(r)} · {r.profile ? `Saved profile ${r.profile.name}` : "No profile"}</div>
-            {r.run_type === "thinking-pair" && <p>Both halves will run. The comparison opens for thinking {r.thinking}.</p>}
-            {r.profile && <p className="small">Uses the request settings saved with this test. Changes to the profile since then do not apply. Server settings stay as loaded.</p>}
+            <div className="small muted">{t("Thinking requested {thinking}", { thinking: t(r.thinking) })}{" · "}{t("observed {r}", { r: observedLabel(r) })}{" · "}{r.profile ? t("Saved profile {name}", { name: r.profile.name }) : t("No profile")}</div>
+            {r.run_type === "thinking-pair" && <p>{t("Both halves will run. The comparison opens for thinking {thinking}.", { thinking: t(r.thinking) })}</p>}
+            {r.profile && <p className="small">{t("Uses the request settings saved with this test. Changes to the profile since then do not apply. Server settings stay as loaded.")}</p>}
           </div>
         )}
-        {r && (r.validity !== "valid" || r.settings_not_verified) && <Notice tone="warn">The baseline has warnings. You can repeat it, but check the original notes before judging a change.</Notice>}
-        {!r && <Notice tone="warn">The saved baseline is no longer available. Choose another result.</Notice>}
-        {!preview && !error && <p role="status">Checking loaded local models…</p>}
+        {r && (r.validity !== "valid" || r.settings_not_verified) && <Notice tone="warn">{t("The baseline has warnings. You can repeat it, but check the original notes before judging a change.")}</Notice>}
+        {!r && <Notice tone="warn">{t("The saved baseline is no longer available. Choose another result.")}</Notice>}
+        {!preview && !error && <p role="status">{t("Checking loaded local models…")}</p>}
         {error && <Notice tone="error">{error}</Notice>}
         {preview && r && preview.targets.length === 0 && (
-          <Notice tone="warn">Load {r.model} in {ENGINE_NAMES[r.engine]} on this computer, then refresh. Anvil will only use a matching local chat model.</Notice>
+          <Notice tone="warn">{t("Load {model} in {engine_names} on this computer, then refresh. Anvil will only use a matching local chat model.", { model: r.model, engine_names: ENGINE_NAMES[r.engine] })}</Notice>
         )}
         {preview && preview.targets.length > 1 && (
-          <Select label="Loaded model" value={selected} onChange={(e) => setSelected(e.target.value)} disabled={starting}>
-            <option value="" disabled>Choose a matching instance</option>
-            {preview.targets.map((t, i) => <option key={i} value={i}>{t.endpoint} · {t.model} · {t.version ?? "Unknown build"}</option>)}
+          <Select label={t("Loaded model")} value={selected} onChange={(e) => setSelected(e.target.value)} disabled={starting}>
+            <option value="" disabled>{t("Choose a matching instance")}</option>
+            {preview.targets.map((entry, i) => <option key={i} value={i}>{entry.endpoint} · {entry.model} · {entry.version ?? t("Unknown build")}</option>)}
           </Select>
         )}
         {r && target && <SetupDiff baseline={r} current={target} />}
-        {short && <Notice tone="warn">This test needs about {tokensText(needed)} tokens per request. Reload with more context and refresh.</Notice>}
-        {busy && <Notice tone="warn">Wait for the current benchmark or queue to finish.</Notice>}
-        <p className="small muted">Confirm the model file and any unknown settings. Anvil checks the target again before running, then saves a separate result and compares it with this baseline.</p>
+        {short && <Notice tone="warn">{t("This test needs about {needed} tokens per request. Reload with more context and refresh.", { needed: tokensText(needed) })}</Notice>}
+        {busy && <Notice tone="warn">{t("Wait for the current benchmark or queue to finish.")}</Notice>}
+        <p className="small muted">{t("Confirm the model file and any unknown settings. Anvil checks the target again before running, then saves a separate result and compares it with this baseline.")}</p>
         <div className="row repeat-actions">
-          <Button icon="refresh" onClick={() => reload(id)} disabled={starting}>Refresh setup</Button>
+          <Button icon="refresh" onClick={() => reload(id)} disabled={starting}>{t("Refresh setup")}</Button>
           <span className="spacer" />
-          <Button variant="ghost" onClick={onClose} disabled={starting}>Cancel</Button>
-          <Button type="submit" icon="play" variant="primary" loading={starting} disabled={disabled}>{starting ? "Checking setup" : "Run repeat"}</Button>
+          <Button variant="ghost" onClick={onClose} disabled={starting}>{t("Cancel")}</Button>
+          <Button type="submit" icon="play" variant="primary" loading={starting} disabled={disabled}>{starting ? t("Checking setup") : t("Run repeat")}</Button>
         </div>
       </form>
     </Drawer>
@@ -173,8 +174,8 @@ export function RepeatTest({ baseline, results, busy, onClose, onStarted }: Prop
 }
 
 const labels: Record<RepeatReview["measures"][number]["trend"], [string, Tone]> = {
-  improved: ["Improved", "ok"], regressed: ["Regressed", "bad"], unchanged: ["Unchanged", "neutral"],
-  within_noise: ["Within noise", "neutral"], review: ["Review", "warn"],
+  improved: [msg("Improved"), "ok"], regressed: [msg("Regressed"), "bad"], unchanged: [msg("Unchanged"), "neutral"],
+  within_noise: [msg("Within noise"), "neutral"], review: [msg("Review"), "warn"],
 };
 
 export function RepeatSummary({ review }: { review: RepeatReview }) {
@@ -183,19 +184,19 @@ export function RepeatSummary({ review }: { review: RepeatReview }) {
   const visible = review.measures.filter((m) => filter === "all" || m.trend === filter);
   const counts = trends.map((trend) => {
     const n = review.measures.filter((m) => m.trend === trend).length;
-    return n + " " + (trend === "review" ? "to review" : labels[trend][0].toLowerCase());
+    return n + " " + (trend === "review" ? t("to review") : t(labels[trend][0]).toLowerCase());
   });
   return (
     <div className="stack repeat-summary">
       <div className="row">
-        <h3>What changed</h3>
+        <h3>{t("What changed")}</h3>
         <span className="small muted">{counts.join(" · ")}</span>
         {trends.length > 1 && (
           <>
             <span className="spacer" />
-            <select aria-label="Show measures" value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option value="all">All measures</option>
-              {trends.map((trend) => <option key={trend} value={trend}>{labels[trend][0]}</option>)}
+            <select aria-label={t("Show measures")} value={filter} onChange={(e) => setFilter(e.target.value)}>
+              <option value="all">{t("All measures")}</option>
+              {trends.map((trend) => <option key={trend} value={trend}>{t(labels[trend][0])}</option>)}
             </select>
           </>
         )}
@@ -203,8 +204,8 @@ export function RepeatSummary({ review }: { review: RepeatReview }) {
       {review.notes.map((note) => <Notice key={note} tone="warn">{note}</Notice>)}
       {review.measures.length ? (
         <TableWrap>
-          <table aria-label="Changes since baseline">
-            <thead><tr><th>Measure</th><th className="num">Baseline</th><th className="num">Repeat</th><th className="num">Change</th><th>Result</th></tr></thead>
+          <table aria-label={t("Changes since baseline")}>
+            <thead><tr><th>{t("Measure")}</th><th className="num">{t("Baseline")}</th><th className="num">{t("Repeat")}</th><th className="num">{t("Change")}</th><th>{t("Result")}</th></tr></thead>
             <tbody>
               {visible.map((m) => (
                 <tr key={m.metric}>
@@ -212,21 +213,21 @@ export function RepeatSummary({ review }: { review: RepeatReview }) {
                     {m.metric}
                     {m.detail && (m.trend === "review"
                       ? <div className="cell-sub">{m.detail}</div>
-                      : <details><summary aria-label={`How this was judged for ${m.metric}`}>How this was judged</summary><span className="small muted">{m.detail}</span></details>
+                      : <details><summary aria-label={t("How this was judged for {metric}", { metric: m.metric })}>{t("How this was judged")}</summary><span className="small muted">{m.detail}</span></details>
                     )}
                   </th>
                   <td className="num mono">{m.before}</td><td className="num mono">{m.after}</td>
                   <td className="num mono">{m.delta}</td>
-                  <td><Badge tone={labels[m.trend][1]}>{labels[m.trend][0]}</Badge></td>
+                  <td><Badge tone={labels[m.trend][1]}>{t(labels[m.trend][0])}</Badge></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </TableWrap>
-      ) : <Notice tone="warn">No shared measurements. Review the original results.</Notice>}
-      <p className="small muted">Lower times and higher rates or scores are better.
-        {review.measures.some((m) => m.trend === "within_noise") && " Changes within noise are too small to call reliably."}
-        {" "}Repeat the test to check that a change holds up.</p>
+      ) : <Notice tone="warn">{t("No shared measurements. Review the original results.")}</Notice>}
+      <p className="small muted">
+        {review.measures.some((m) => m.trend === "within_noise") ? t("Lower times and higher rates or scores are better. Changes within noise are too small to call reliably. Repeat the test to check that a change holds up.") : t("Lower times and higher rates or scores are better. Repeat the test to check that a change holds up.")}
+      </p>
     </div>
   );
 }

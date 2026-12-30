@@ -11,14 +11,15 @@ import { date, errorText } from "../../lib/format";
 import CardLinks from "./CardLinks";
 import { Button, Modal, Notice, SegmentedControl, TextInput } from "../ui";
 import { buildCard, canMakeCard, CARD_PARTS, cardFromResult, cardTitle, joinProblem, lineLabel, PLAIN, type CardChoices, type CardPart } from "./cardFromResult";
+import { msg, t } from "../../lib/i18n";
 
 /** Kept between cards: the maker's name and style, never a title or a line's name. */
 const STYLE_KEY = "anvil.card.style";
 const OWNER_KEY = "anvil.card.owner";
 
-const LOOK_NAMES: Record<Look, string> = { graphite: "Graphite", paper: "Paper", steel: "Steel", copper: "Copper" };
-const LAYOUT_NAMES: Record<Layout, string> = { bars: "Bars", list: "List" };
-const PART_NAMES: Record<CardPart, string> = { power: "GPU power", ticks: "Token lines", ttft: "First token", prefill: "Reading speed", context: "Context", cpu: "Processor", ram: "Memory (RAM)", os: "System" };
+const LOOK_NAMES: Record<Look, string> = { graphite: msg("Graphite"), paper: msg("Paper"), steel: msg("Steel"), copper: msg("Copper") };
+const LAYOUT_NAMES: Record<Layout, string> = { bars: msg("Bars"), list: msg("List") };
+const PART_NAMES: Record<CardPart, string> = { power: msg("GPU power"), ticks: msg("Token lines"), ttft: msg("First token"), prefill: msg("Reading speed"), context: msg("Context"), cpu: msg("Processor"), ram: msg("Memory (RAM)"), os: msg("System") };
 /** Parts of the front, which only a card about one result has. */
 const FRONT: CardPart[] = ["ticks", "ttft", "prefill", "context"];
 
@@ -89,9 +90,9 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
   }, []);
 
   if (!card) return (
-    <Modal title="Make a card" onClose={onClose}>
-      <Notice tone="warn">This result or label is missing information needed for a card. Choose another result or restore the original labels.</Notice>
-      <Button onClick={() => { setChosen(initial); setChoices(savedChoices()); }}>Restore original labels</Button>
+    <Modal title={t("Make a card")} onClose={onClose}>
+      <Notice tone="warn">{t("This result or label is missing information needed for a card. Choose another result or restore the original labels.")}</Notice>
+      <Button onClick={() => { setChosen(initial); setChoices(savedChoices()); }}>{t("Restore original labels")}</Button>
     </Modal>
   );
   const several = chosen.length > 1;
@@ -140,15 +141,15 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
 
   return (
     <Modal
-      title="Make a card"
+      title={t("Make a card")}
       onClose={onClose}
       className="modal-wide card-dialog"
       width={1040}
       footer={
         <>
-          <Button icon="download" loading={saving} onClick={() => void saveImage()}>Save image</Button>
-          <Button icon="copy" onClick={() => void copyImage()}>Copy image</Button>
-          <Button variant="primary" icon="link" onClick={() => void copyLink()} data-autofocus>Copy link</Button>
+          <Button icon="download" loading={saving} onClick={() => void saveImage()}>{t("Save image")}</Button>
+          <Button icon="copy" onClick={() => void copyImage()}>{t("Copy image")}</Button>
+          <Button variant="primary" icon="link" onClick={() => void copyLink()} data-autofocus>{t("Copy link")}</Button>
         </>
       }
     >
@@ -156,18 +157,18 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
         <div className="card-preview stack">
           <div ref={host} className="card-stage" />
           <div className="row" style={{ justifyContent: "space-between" }}>
-            <span className="small muted">Click the card to turn it over.</span>
-            <Button size="sm" variant="ghost" icon="refresh" onClick={() => flipper.current?.flip()}>Flip</Button>
+            <span className="small muted">{t("Click the card to turn it over.")}</span>
+            <Button size="sm" variant="ghost" icon="refresh" onClick={() => flipper.current?.flip()}>{t("Flip")}</Button>
           </div>
-          <p className="small muted">{short ? "Copy link gives the short link. The card is online until you delete it below." : "Anyone with the link can read and edit the figures. Making a card uploads nothing."}</p>
-          {url.length > 2953 && <Notice tone="warn">This link is too long for a QR code. Shorten the labels, use Copy link or get a short link.</Notice>}
+          <p className="small muted">{short ? t("Copy link gives the short link. The card is online until you delete it below.") : t("Anyone with the link can read and edit the figures. Making a card uploads nothing.")}</p>
+          {url.length > 2953 && <Notice tone="warn">{t("This link is too long for a QR code. Shorten the labels, use Copy link or get a short link.")}</Notice>}
           <div role="status">
-            {done?.what === "link" && <Notice tone="success">Link copied. Paste it in a chat.</Notice>}
-            {done?.what === "image" && <Notice tone="success">Image copied, both sides in one picture.</Notice>}
+            {done?.what === "link" && <Notice tone="success">{t("Link copied. Paste it in a chat.")}</Notice>}
+            {done?.what === "image" && <Notice tone="success">{t("Image copied, both sides in one picture.")}</Notice>}
             {done?.what === "file" && (
               <Notice tone="success">
-                <span>Saved to {done.path}.</span>{" "}
-                <Button size="sm" variant="ghost" icon="folder" onClick={() => void api.revealPath(done.path).catch((e) => setError(errorText(e)))}>Show in folder</Button>
+                <span>{t("Saved to {path}.", { path: done.path })}</span>{" "}
+                <Button size="sm" variant="ghost" icon="folder" onClick={() => void api.revealPath(done.path).catch((e) => setError(errorText(e)))}>{t("Show in folder")}</Button>
               </Notice>
             )}
           </div>
@@ -177,7 +178,7 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
 
         <div className="stack">
           <fieldset className="card-results">
-            <legend>Results on the card · tokens per second</legend>
+            <legend>{t("Results on the card")}{" · "}{t("tokens per second")}</legend>
             <ul>
               {offered.map((r) => {
                 const on = chosen.some((x) => x.id === r.id);
@@ -190,14 +191,14 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
                       <input type="checkbox" checked={on} disabled={!!problem || (on && !several)} onChange={() => toggle(r)} />
                       <span className="card-result-name">
                         <span className="truncate" title={r.model}>{r.model}</span>
-                        <span className="small subtle">{problem ?? [engine, date(r.created_at), result?.power && wattsText(result.power.meanW) + " GPU avg"].filter(Boolean).join(" · ")}</span>
+                        <span className="small subtle">{problem ?? [engine, date(r.created_at), result?.power && t("{meanW} GPU avg", { meanW: wattsText(result.power.meanW) })].filter(Boolean).join(" · ")}</span>
                       </span>
                       <span className="fig">{figure(result?.tps ?? 0)}</span>
                     </label>
                     {on && several && (
                       <input
                         type="text"
-                        aria-label={`Name on the card for ${r.model} on ${engine}`}
+                        aria-label={t("Name on the card for {model} on {engine}", { model: r.model, engine })}
                         placeholder={lineLabel(chosen, r)}
                         value={choices.labels[r.id] ?? ""}
                         maxLength={LIMIT.label}
@@ -213,24 +214,24 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
             <label className="row">
               <input type="checkbox" checked={hasPower && !choices.hidden.includes("power")} disabled={!hasPower}
                 onChange={(e) => change({ hidden: e.target.checked ? choices.hidden.filter((x) => x !== "power") : [...choices.hidden, "power"] })} />
-              Include GPU power
+              {t("Include GPU power")}
             </label>
             <p className="small muted">{!hasPower
-              ? "No single-GPU power readings for these results. Anvil samples supported NVIDIA GPUs."
-              : choices.hidden.includes("power") ? "Power readings are omitted from the link and image."
-              : card.power ? powerText(card.power) + ". Includes other workloads on that GPU."
-              : "Average draw for each sampled GPU. Missing readings appear as n/a."}</p>
+              ? t("No single-GPU power readings for these results. Anvil samples supported NVIDIA GPUs.")
+              : choices.hidden.includes("power") ? t("Power readings are omitted from the link and image.")
+              : card.power ? t("{power}. Includes other workloads on that GPU.", { power: powerText(card.power) })
+              : t("Average draw for each sampled GPU. Missing readings appear as n/a.")}</p>
           </div>
           <div className="card-fields">
-            <TextInput label="Title" value={choices.title} placeholder={cardTitle(chosen)} maxLength={LIMIT.model} onChange={(e) => change({ title: e.target.value })} />
-            <TextInput label="Your name (optional)" value={choices.owner} maxLength={LIMIT.owner} onChange={(e) => change({ owner: e.target.value })} />
+            <TextInput label={t("Title")} value={choices.title} placeholder={cardTitle(chosen)} maxLength={LIMIT.model} onChange={(e) => change({ title: e.target.value })} />
+            <TextInput label={t("Your name (optional)")} value={choices.owner} maxLength={LIMIT.owner} onChange={(e) => change({ owner: e.target.value })} />
           </div>
           <div className="row card-style">
             <fieldset>
-              <legend>Colour</legend>
+              <legend>{t("Colour")}</legend>
               <div className="card-looks">
                 {LOOKS.map((look) => (
-                  <button key={look} type="button" aria-label={LOOK_NAMES[look]} title={LOOK_NAMES[look]} aria-pressed={choices.look === look} onClick={() => change({ look })}>
+                  <button key={look} type="button" aria-label={t(LOOK_NAMES[look])} title={t(LOOK_NAMES[look])} aria-pressed={choices.look === look} onClick={() => change({ look })}>
                     <span style={{ background: PAINT[look][0].ground }} />
                     <span style={{ background: PAINT[look][1].ground }} />
                   </button>
@@ -239,18 +240,18 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
             </fieldset>
             {several && (
               <fieldset>
-                <legend>Layout</legend>
-                <SegmentedControl label="Layout" value={choices.layout} onChange={(layout) => change({ layout })} options={LAYOUTS.map((id) => ({ id, label: LAYOUT_NAMES[id] }))} />
+                <legend>{t("Layout")}</legend>
+                <SegmentedControl label={t("Layout")} value={choices.layout} onChange={(layout) => change({ layout })} options={LAYOUTS.map((id) => ({ id, label: t(LAYOUT_NAMES[id]) }))} />
               </fieldset>
             )}
           </div>
           <fieldset>
-            <legend>Show</legend>
+            <legend>{t("Show")}</legend>
             <div className="card-parts">
               {CARD_PARTS.filter((p) => p !== "power" && (!several || !FRONT.includes(p))).map((p) => (
                 <label key={p}>
                   <input type="checkbox" checked={!choices.hidden.includes(p)} onChange={(e) => change({ hidden: e.target.checked ? choices.hidden.filter((x) => x !== p) : [...choices.hidden, p] })} />
-                  {PART_NAMES[p]}
+                  {t(PART_NAMES[p])}
                 </label>
               ))}
             </div>

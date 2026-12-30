@@ -6,6 +6,7 @@ import { toolsApi, type McpClientConfig as Config, type McpClientId } from "../.
 import { errorText } from "../../lib/format";
 import { FileBlock } from "../integrations/ConfigFile";
 import { Notice, Toggle } from "../ui";
+import { t } from "../../lib/i18n";
 
 export const MCP_CLIENT_IDS: McpClientId[] = ["lm-studio", "claude-code", "opencode", "continue", "cline", "zed"];
 
@@ -30,15 +31,15 @@ function ClientSettings({ client, heading }: { client: McpClientId; heading: boo
     setAnswer(null);
     toolsApi.clientRender(client, secrets).then(c => {
       if (!live) return;
-      if (c.client !== client) setError("These settings belong to a different client.");
+      if (c.client !== client) setError(t("These settings belong to a different client."));
       else setAnswer({ cfg: c, client, secrets });
-    }, e => { if (live) setError(secrets ? "Cannot render settings with keys." : errorText(e)); });
+    }, e => { if (live) setError(secrets ? t("Cannot render settings with keys.") : errorText(e)); });
     return () => { live = false; };
   }, [client, secrets, retry]);
 
   if (!cfg) return error ? <Notice tone="error">
     {error} <button className="link-button" type="button" onClick={() => { setSecrets(false); setRetry(n => n + 1); }}>
-      Retry without keys
+      {t("Retry without keys")}
     </button>
   </Notice> : null;
   return (
@@ -49,14 +50,14 @@ function ClientSettings({ client, heading }: { client: McpClientId; heading: boo
         </div>
       )}
       <p className="small muted" style={{ margin: 0 }}>
-        {cfg.servers.length > 0 ? `From the ${cfg.servers.length} server${cfg.servers.length === 1 ? "" : "s"} enabled on the Tools page: ${cfg.servers.join(", ")}.` : "No servers are enabled on the Tools page yet."}
+        {cfg.servers.length > 0 ? cfg.servers.length === 1 ? t("From the {n} server enabled on the Tools page: {servers}.", { n: cfg.servers.length, servers: cfg.servers.join(", ") }) : t("From the {n} servers enabled on the Tools page: {servers}.", { n: cfg.servers.length, servers: cfg.servers.join(", ") }) : t("No servers are enabled on the Tools page yet.")}
       </p>
-      <Toggle label="Include API keys in the file" hint="Off keeps keys, custom environment values and private service URLs as references or placeholders." checked={secrets} onChange={(e) => setSecrets(e.target.checked)} />
-      {secrets && <Notice tone="warn">These settings can include private keys and service URLs. Check the destination before copying or saving.</Notice>}
+      <Toggle label={t("Include API keys in the file")} hint={t("Off keeps keys, custom environment values and private service URLs as references or placeholders.")} checked={secrets} onChange={(e) => setSecrets(e.target.checked)} />
+      {secrets && <Notice tone="warn">{t("These settings can include private keys and service URLs. Check the destination before copying or saving.")}</Notice>}
       {cfg.commands.length > 0 && (
         <div className="stack">
-          <span className="small muted">Or add them with the app's own command:</span>
-          <pre className="console" tabIndex={0} role="region" aria-label="Commands">{cfg.commands.join("\n")}</pre>
+          <span className="small muted">{t("Or add them with the app's own command:")}</span>
+          <pre className="console" tabIndex={0} role="region" aria-label={t("Commands")}>{cfg.commands.join("\n")}</pre>
         </div>
       )}
       {cfg.files.map((f, i) => (

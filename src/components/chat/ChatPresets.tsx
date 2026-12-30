@@ -1,7 +1,7 @@
 // Chat presets ("setups"): the picker on a new chat, the Setup and Reading cards in the chat
 // settings, and the dialog to save, edit, hide, delete and restore presets and to set the app
 // defaults. Stored by anvil-core chat_presets.rs in chats/_presets.json.
-import { getLang, t } from "../../lib/i18n";
+import { getLang, msg, rich, t } from "../../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { chatApi, type ChatDefaults, type ChatPreset, type ChatPresetSettings, type ChatPresetView, type ChatSettings, type Delivery, type SuggestOptions, type Thinking } from "../../lib/api";
 import { MAX_PACE, PACE_CHOICES, paceLabel } from "../../lib/chatPace";
@@ -45,11 +45,12 @@ export function SetupCard({ view, settings, onApply, onSaveAs, onManage }: {
   const changed = !cur && !!settings.preset && view?.presets.some((p) => p.id === settings.preset);
   return (
     <Card>
-      <CardHeader title="Setup" />
+      <CardHeader title={t("Setup")} />
       <div className="stack">
-        <label>Preset
+        <label>
+          {t("Preset")}
           <select
-            aria-label="Chat preset"
+            aria-label={t("Chat preset")}
             value={cur?.id ?? ""}
             disabled={!view}
             onChange={(e) => {
@@ -57,14 +58,14 @@ export function SetupCard({ view, settings, onApply, onSaveAs, onManage }: {
               if (p) onApply(p);
             }}
           >
-            <option value="">{changed ? "Changed from a preset" : "Custom"}</option>
-            {view?.presets.map((p) => <option key={p.id} value={p.id}>{p.name}{p.builtin ? "" : " (yours)"}</option>)}
+            <option value="">{changed ? t("Changed from a preset") : t("Custom")}</option>
+            {view?.presets.map((p) => <option key={p.id} value={p.id}>{p.builtin ? p.name : t("{name} (yours)", { name: p.name })}</option>)}
           </select>
-          <span className="field-hint">{cur ? cur.description || presetSummary(cur.settings) : "A preset sets the prompt, sampling, thinking, reading pace and suggested replies in one go."}</span>
+          <span className="field-hint">{cur ? cur.description || presetSummary(cur.settings) : t("A preset sets the prompt, sampling, thinking, reading pace and suggested replies in one go.")}</span>
         </label>
         <div className="row-actions">
-          <Button size="sm" icon="plus" disabled={!view} onClick={onSaveAs}>Save as preset</Button>
-          <Button size="sm" variant="ghost" icon="settings" disabled={!view} onClick={onManage}>Manage presets</Button>
+          <Button size="sm" icon="plus" disabled={!view} onClick={onSaveAs}>{t("Save as preset")}</Button>
+          <Button size="sm" variant="ghost" icon="settings" disabled={!view} onClick={onManage}>{t("Manage presets")}</Button>
         </div>
       </div>
     </Card>
@@ -113,18 +114,18 @@ function useSettledPace(value: number | null, onChange: (v: number | null) => vo
   };
 }
 
-function PaceControl({ value, inherited, onChange, label = "Reading pace", settleMs = 0 }: { value: number | null; inherited?: string; onChange: (v: number | null) => void; label?: string; settleMs?: number }) {
+function PaceControl({ value, inherited, onChange, label = t("Reading pace"), settleMs = 0 }: { value: number | null; inherited?: string; onChange: (v: number | null) => void; label?: string; settleMs?: number }) {
   const settled = useSettledPace(value, onChange, settleMs);
   const shown = settleMs > 0 ? settled.local : value;
   const set = settleMs > 0 ? settled.set : onChange;
   const v = shown ?? 0;
   return (
     <div className="pace-control">
-      <span className="pace-label">{label} <span className="num muted">{shown == null && inherited ? `default, ${inherited}` : v > 0 ? `${v} tok/s` : "off"}</span></span>
-      <div className="pace-choices" role="group" aria-label={`${label} presets`}>
+      <span className="pace-label">{label} <span className="num muted">{shown == null && inherited ? t("default, {inherited}", { inherited }) : v > 0 ? `${v} tok/s` : t("off")}</span></span>
+      <div className="pace-choices" role="group" aria-label={t("{label} presets", { label })}>
         {PACE_CHOICES.map((c) => (
-          <button key={c.tps} type="button" className="preset-chip" aria-pressed={shown != null && v === c.tps} title={c.hint} onClick={() => set(c.tps)}>
-            {c.label}{c.tps ? ` ~${c.tps}` : ""}
+          <button key={c.tps} type="button" className="preset-chip" aria-pressed={shown != null && v === c.tps} title={t(c.hint)} onClick={() => set(c.tps)}>
+            {c.tps ? `${t(c.label)} ~${c.tps}` : t(c.label)}
           </button>
         ))}
       </div>
@@ -134,13 +135,13 @@ function PaceControl({ value, inherited, onChange, label = "Reading pace", settl
         max={MAX_PACE}
         step={1}
         value={v}
-        aria-label={`${label} in tokens per second`}
+        aria-label={t("{label} in tokens per second", { label })}
         onChange={(e) => (settleMs > 0 ? settled.move(Number(e.target.value)) : onChange(Number(e.target.value)))}
         onPointerUp={settleMs > 0 ? settled.release : undefined}
         onKeyUp={settleMs > 0 ? settled.release : undefined}
         onBlur={settleMs > 0 ? settled.release : undefined}
       />
-      {shown != null && inherited !== undefined && <button type="button" className="link-button small" onClick={() => set(null)}>Use the default ({inherited})</button>}
+      {shown != null && inherited !== undefined && <button type="button" className="link-button small" onClick={() => set(null)}>{t("Use the default ({inherited})", { inherited })}</button>}
     </div>
   );
 }
@@ -167,7 +168,7 @@ function NumField({ label, value, min, max, step, onCommit, unit }: { label: str
  * Delivery: streamed (at the reading pace) or the whole reply after a delay. `value` is what
  * this level sets; `inherited` (when given) offers "Default" and names what it would be.
  */
-export function DeliveryControl({ value, inherited, onChange, label = "Delivery" }: { value: Delivery | null; inherited?: string; onChange: (d: Delivery | null) => void; label?: string }) {
+export function DeliveryControl({ value, inherited, onChange, label = t("Delivery") }: { value: Delivery | null; inherited?: string; onChange: (d: Delivery | null) => void; label?: string }) {
   const whole = normalDelivery(value);
   const mode = value == null ? "" : whole ? "whole" : "stream";
   const set = (patch: Partial<Delivery>) => onChange({ ...(whole ?? WHOLE_DEFAULTS), ...patch, mode: "whole" });
@@ -180,37 +181,37 @@ export function DeliveryControl({ value, inherited, onChange, label = "Delivery"
           else if (m === "stream") onChange({ ...(whole ?? WHOLE_DEFAULTS), mode: "stream" });
           else onChange({ ...(whole ?? WHOLE_DEFAULTS), mode: "whole" });
         }}>
-          {inherited !== undefined && <option value="">Default ({inherited})</option>}
-          <option value="stream">Stream as it is written</option>
-          <option value="whole">Whole message after a delay</option>
+          {inherited !== undefined && <option value="">{t("Default ({inherited})", { inherited })}</option>}
+          <option value="stream">{t("Stream as it is written")}</option>
+          <option value="whole">{t("Whole message after a delay")}</option>
         </select>
-        <span className="field-hint">{whole ? "Shows a typing indicator while the model writes, then the complete reply. The reply is saved as it streams; Stop or Show all shows it at once." : "Shows the reply as the model writes it, at the reading pace below when one is set."}</span>
+        <span className="field-hint">{whole ? t("Shows a typing indicator while the model writes, then the complete reply. The reply is saved as it streams; Stop or Show all shows it at once.") : t("Shows the reply as the model writes it, at the reading pace below when one is set.")}</span>
       </label>
       {whole && (
         <>
-          <div className="pace-choices" role="group" aria-label="Delay">
-            <button type="button" className="preset-chip" aria-pressed={whole.delay === "typing"} onClick={() => set({ delay: "typing" })}>Typing speed</button>
-            <button type="button" className="preset-chip" aria-pressed={whole.delay === "fixed"} onClick={() => set({ delay: "fixed" })}>Fixed delay</button>
+          <div className="pace-choices" role="group" aria-label={t("Delay")}>
+            <button type="button" className="preset-chip" aria-pressed={whole.delay === "typing"} onClick={() => set({ delay: "typing" })}>{t("Typing speed")}</button>
+            <button type="button" className="preset-chip" aria-pressed={whole.delay === "fixed"} onClick={() => set({ delay: "fixed" })}>{t("Fixed delay")}</button>
           </div>
           {whole.delay === "fixed" ? (
             <div className="delivery-fields">
-              <NumField label="Wait" unit="seconds" value={whole.seconds} min={0} max={MAX_DELAY_SECONDS} step={0.5} onCommit={(seconds) => set({ seconds })} />
+              <NumField label={t("Wait")} unit={t("seconds")} value={whole.seconds} min={0} max={MAX_DELAY_SECONDS} step={0.5} onCommit={(seconds) => set({ seconds })} />
             </div>
           ) : (
             <>
-              <div className="pace-choices" role="group" aria-label="Typing speed presets">
+              <div className="pace-choices" role="group" aria-label={t("Typing speed presets")}>
                 {TYPING_CHOICES.map((c) => (
-                  <button key={c.cps} type="button" className="preset-chip" aria-pressed={whole.chars_per_second === c.cps} onClick={() => set({ chars_per_second: c.cps })}>{c.label} ~{c.cps}</button>
+                  <button key={c.cps} type="button" className="preset-chip" aria-pressed={whole.chars_per_second === c.cps} onClick={() => set({ chars_per_second: c.cps })}>{t(c.label)} ~{c.cps}</button>
                 ))}
               </div>
               <div className="delivery-fields">
-                <NumField label="Typing speed" unit="chars/s" value={whole.chars_per_second} min={1} max={MAX_TYPING_CPS} step={1} onCommit={(chars_per_second) => set({ chars_per_second })} />
-                <NumField label="At least" unit="s" value={whole.min_seconds} min={0} max={MAX_DELAY_SECONDS} step={0.5} onCommit={(min_seconds) => set({ min_seconds, max_seconds: Math.max(min_seconds, whole.max_seconds) })} />
-                <NumField label="At most" unit="s" value={whole.max_seconds} min={0} max={MAX_DELAY_SECONDS} step={0.5} onCommit={(max_seconds) => set({ max_seconds, min_seconds: Math.min(max_seconds, whole.min_seconds) })} />
+                <NumField label={t("Typing speed")} unit={t("chars/s")} value={whole.chars_per_second} min={1} max={MAX_TYPING_CPS} step={1} onCommit={(chars_per_second) => set({ chars_per_second })} />
+                <NumField label={t("At least")} unit="s" value={whole.min_seconds} min={0} max={MAX_DELAY_SECONDS} step={0.5} onCommit={(min_seconds) => set({ min_seconds, max_seconds: Math.max(min_seconds, whole.max_seconds) })} />
+                <NumField label={t("At most")} unit="s" value={whole.max_seconds} min={0} max={MAX_DELAY_SECONDS} step={0.5} onCommit={(max_seconds) => set({ max_seconds, min_seconds: Math.min(max_seconds, whole.min_seconds) })} />
               </div>
             </>
           )}
-          <Toggle label="Split long replies by paragraph" hint="Each paragraph arrives as its own bubble after its own delay, like a messaging app." checked={whole.split} onChange={(e) => set({ split: e.target.checked })} />
+          <Toggle label={t("Split long replies by paragraph")} hint={t("Each paragraph arrives as its own bubble after its own delay, like a messaging app.")} checked={whole.split} onChange={(e) => set({ split: e.target.checked })} />
         </>
       )}
     </div>
@@ -226,25 +227,29 @@ export function SuggestOptionsControl({ value, onChange }: { value: SuggestOptio
   return (
     <div className="stack suggest-options" style={{ gap: 8 }}>
       <div className="delivery-fields">
-        <label>How many
-          <select aria-label="How many suggested replies" value={o.count} onChange={(e) => set({ count: Number(e.target.value) })}>
+        <label>
+          {t("How many")}
+          <select aria-label={t("How many suggested replies")} value={o.count} onChange={(e) => set({ count: Number(e.target.value) })}>
             {Array.from({ length: MAX_SUGGEST - MIN_SUGGEST + 1 }, (_, i) => MIN_SUGGEST + i).map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
-        <label>Length
-          <select aria-label="Suggestion length" value={o.length} onChange={(e) => set({ length: e.target.value as SuggestOptions["length"] })}>
-            {SUGGEST_LENGTHS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+        <label>
+          {t("Length")}
+          <select aria-label={t("Suggestion length")} value={o.length} onChange={(e) => set({ length: e.target.value as SuggestOptions["length"] })}>
+            {SUGGEST_LENGTHS.map((l) => <option key={l.value} value={l.value}>{t(l.label)}</option>)}
           </select>
         </label>
-        <label>Style
-          <select aria-label="Suggestion style" value={o.style} onChange={(e) => set({ style: e.target.value as SuggestOptions["style"] })}>
-            {SUGGEST_STYLES.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+        <label>
+          {t("Style")}
+          <select aria-label={t("Suggestion style")} value={o.style} onChange={(e) => set({ style: e.target.value as SuggestOptions["style"] })}>
+            {SUGGEST_STYLES.map((l) => <option key={l.value} value={l.value}>{t(l.label)}</option>)}
           </select>
         </label>
       </div>
-      <span className="field-hint">{SUGGEST_STYLES.find((x) => x.value === o.style)?.hint}</span>
-      <label>How to write them <span className="subtle">(optional)</span>
-        <textarea rows={2} maxLength={500} value={own} placeholder="For example: answer as my character, Mara; include one bold choice" onChange={(e) => setOwn(e.target.value)} onBlur={() => { if (own !== o.instruction) set({ instruction: own }); }} />
+      <span className="field-hint">{t(SUGGEST_STYLES.find((x) => x.value === o.style)?.hint ?? "")}</span>
+      <label>
+        {rich("How to write them {optional}", { optional: <span className="subtle">{t("(optional)")}</span> })}
+        <textarea rows={2} maxLength={500} value={own} placeholder={t("For example: answer as my character, Mara; include one bold choice")} onChange={(e) => setOwn(e.target.value)} onBlur={() => { if (own !== o.instruction) set({ instruction: own }); }} />
       </label>
     </div>
   );
@@ -258,20 +263,20 @@ export function ReadingCard({ settings, extras, defaults, onChange }: {
 }) {
   return (
     <Card>
-      <CardHeader title="Reading and replies" />
+      <CardHeader title={t("Reading and replies")} />
       <div className="stack">
         <DeliveryControl value={settings.delivery ?? null} inherited={deliveryLabel(normalDelivery(defaults?.delivery))} onChange={(delivery) => onChange({ delivery })} />
         {!extras.delivery && (
           <>
             <PaceControl value={settings.pace ?? null} inherited={paceLabel(defaults?.pace ?? 0)} onChange={(pace) => onChange({ pace })} />
-            <span className="field-hint">Shows replies at this speed while the model writes at full speed. Show all, Stop or Esc shows the rest at once.</span>
+            <span className="field-hint">{t("Shows replies at this speed while the model writes at full speed. Show all, Stop or Esc shows the rest at once.")}</span>
           </>
         )}
-        <Toggle label="Suggest replies" hint={`After each reply, asks the model for ${extras.suggest_options.count} replies you can pick (a second short request, thinking off). More asks for others.`} checked={extras.suggestions} onChange={(e) => onChange({ suggestions: e.target.checked })} />
+        <Toggle label={t("Suggest replies")} hint={t("After each reply, asks the model for {count} replies you can pick (a second short request, thinking off). More asks for others.", { count: extras.suggest_options.count })} checked={extras.suggestions} onChange={(e) => onChange({ suggestions: e.target.checked })} />
         {extras.suggestions && (
           <>
             <SuggestOptionsControl value={extras.suggest_options} onChange={(suggest_options) => onChange({ suggest_options })} />
-            <Toggle label="Send on click" hint="Off: a suggestion goes in the message box to edit first. On: it is sent, and the pencil on it puts it in the box instead." checked={extras.suggest_send} onChange={(e) => onChange({ suggest_send: e.target.checked })} />
+            <Toggle label={t("Send on click")} hint={t("Off: a suggestion goes in the message box to edit first. On: it is sent, and the pencil on it puts it in the box instead.")} checked={extras.suggest_send} onChange={(e) => onChange({ suggest_send: e.target.checked })} />
           </>
         )}
       </div>
@@ -280,10 +285,10 @@ export function ReadingCard({ settings, extras, defaults, onChange }: {
 }
 
 const THINKING: { value: string; label: string }[] = [
-  { value: "", label: "Leave as is" },
-  { value: "off", label: "off" },
-  { value: "on", label: "on" },
-  { value: "default", label: "engine default" },
+  { value: "", label: msg("Leave as is") },
+  { value: "off", label: msg("off") },
+  { value: "on", label: msg("on") },
+  { value: "default", label: msg("engine default") },
 ];
 
 function num(v: string): number | null {
@@ -304,47 +309,57 @@ function PresetForm({ draft, onDraft }: { draft: ChatPreset; onDraft: (p: ChatPr
   const s = draft.settings;
   return (
     <div className="stack preset-form">
-      <label>Name
-        <input value={draft.name} maxLength={60} autoFocus onChange={(e) => onDraft({ ...draft, name: e.target.value })} placeholder="For example: Spanish tutor" />
+      <label>
+        {t("Name")}
+        <input value={draft.name} maxLength={60} autoFocus onChange={(e) => onDraft({ ...draft, name: e.target.value })} placeholder={t("For example: Spanish tutor")} />
       </label>
-      <label>Description
-        <input value={draft.description} maxLength={200} onChange={(e) => onDraft({ ...draft, description: e.target.value })} placeholder="One line on what it is for" />
+      <label>
+        {t("Description")}
+        <input value={draft.description} maxLength={200} onChange={(e) => onDraft({ ...draft, description: e.target.value })} placeholder={t("One line on what it is for")} />
       </label>
-      <label>System prompt
-        <textarea rows={4} value={s.system_prompt ?? ""} onChange={(e) => set({ system_prompt: e.target.value === "" ? null : e.target.value })} placeholder="Empty: the chat's folder prompt is used" />
+      <label>
+        {t("System prompt")}
+        <textarea rows={4} value={s.system_prompt ?? ""} onChange={(e) => set({ system_prompt: e.target.value === "" ? null : e.target.value })} placeholder={t("Empty: the chat's folder prompt is used")} />
       </label>
       <div className="form-row">
-        <label>Temperature
-          <input type="number" min={0} max={2} step={0.05} value={s.temperature ?? ""} placeholder="engine" onChange={(e) => set({ temperature: num(e.target.value) })} />
+        <label>
+          {t("Temperature")}
+          <input type="number" min={0} max={2} step={0.05} value={s.temperature ?? ""} placeholder={t("engine")} onChange={(e) => set({ temperature: num(e.target.value) })} />
         </label>
-        <label>Top P
-          <input type="number" min={0} max={1} step={0.05} value={s.top_p ?? ""} placeholder="engine" onChange={(e) => set({ top_p: num(e.target.value) })} />
+        <label>
+          {t("Top P")}
+          <input type="number" min={0} max={1} step={0.05} value={s.top_p ?? ""} placeholder={t("engine")} onChange={(e) => set({ top_p: num(e.target.value) })} />
         </label>
-        <label>Thinking
+        <label>
+          {t("Thinking")}
           <select value={s.thinking ?? ""} onChange={(e) => set({ thinking: (e.target.value || null) as Thinking | null })}>
-            {THINKING.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+            {THINKING.map((item) => <option key={item.value} value={item.value}>{t(item.label)}</option>)}
           </select>
         </label>
       </div>
       <div className="form-row">
-        <label>Max tokens per reply
+        <label>
+          {t("Max tokens per reply")}
           <input type="number" min={16} step={256} value={s.max_tokens ?? ""} placeholder="4096" onChange={(e) => set({ max_tokens: num(e.target.value) })} />
         </label>
-        <label>Context hint
-          <input type="number" min={512} step={1024} value={s.context_hint ?? ""} placeholder="none" onChange={(e) => set({ context_hint: num(e.target.value) })} />
+        <label>
+          {t("Context hint")}
+          <input type="number" min={512} step={1024} value={s.context_hint ?? ""} placeholder={t("none")} onChange={(e) => set({ context_hint: num(e.target.value) })} />
         </label>
       </div>
-      <DeliveryControl value={s.delivery ?? null} inherited="leave as is" onChange={(delivery) => set({ delivery })} />
+      <DeliveryControl value={s.delivery ?? null} inherited={t("leave as is")} onChange={(delivery) => set({ delivery })} />
       {normalDelivery(s.delivery) === null && <PaceControl value={s.pace ?? null} onChange={(pace) => set({ pace })} />}
       <div className="form-row">
-        <label>Suggested replies
+        <label>
+          {t("Suggested replies")}
           <select value={triState(s.suggestions)} onChange={(e) => set({ suggestions: fromTri(e.target.value) })}>
-            <option value="">Leave as is</option><option value="on">on</option><option value="off">off</option>
+            <option value="">{t("Leave as is")}</option><option value="on">{t("on")}</option><option value="off">{t("off")}</option>
           </select>
         </label>
-        <label>Tools
+        <label>
+          {t("Tools")}
           <select value={triState(s.tools)} onChange={(e) => set({ tools: fromTri(e.target.value) })}>
-            <option value="">Leave as is</option><option value="on">on</option><option value="off">off</option>
+            <option value="">{t("Leave as is")}</option><option value="on">{t("on")}</option><option value="off">{t("off")}</option>
           </select>
         </label>
       </div>
@@ -378,12 +393,12 @@ export function PresetsModal({ view, onView, onApply, initialDraft, onClose }: {
     const isNew = !draft.id;
     return (
       <Modal
-        title={isNew ? "New preset" : `Edit ${draft.name || "preset"}`}
+        title={isNew ? t("New preset") : t("Edit {name}", { name: draft.name || t("preset") })}
         onClose={() => (initialDraft ? onClose() : setDraft(null))}
         width={620}
         footer={
           <>
-            <Button onClick={() => (initialDraft ? onClose() : setDraft(null))}>Cancel</Button>
+            <Button onClick={() => (initialDraft ? onClose() : setDraft(null))}>{t("Cancel")}</Button>
             <Button
               variant="primary"
               icon="check"
@@ -396,7 +411,7 @@ export function PresetsModal({ view, onView, onApply, initialDraft, onClose }: {
                 if (initialDraft) onClose(); else setDraft(null);
               })}
             >
-              Save preset
+              {t("Save preset")}
             </Button>
           </>
         }
@@ -408,47 +423,48 @@ export function PresetsModal({ view, onView, onApply, initialDraft, onClose }: {
   }
 
   return (
-    <Modal title="Chat presets" onClose={onClose} width={640}>
+    <Modal title={t("Chat presets")} onClose={onClose} width={640}>
       <div className="stack">
         {error && <Notice tone="error">{error}</Notice>}
-        <ul className="preset-list" aria-label="Presets">
+        <ul className="preset-list" aria-label={t("Presets")}>
           {view.presets.map((p) => (
             <li key={p.id} className="preset-row">
               <div className="preset-row-text">
-                <span className="preset-row-name"><strong>{p.name}</strong> <span className="chip subtle">{p.builtin ? "built-in" : "yours"}</span></span>
+                <span className="preset-row-name"><strong>{p.name}</strong> <span className="chip subtle">{p.builtin ? t("built-in") : t("yours")}</span></span>
                 <span className="small muted">{p.description || presetSummary(p.settings)}</span>
               </div>
               <div className="row-actions">
-                <Button size="sm" onClick={() => { onApply(p); onClose(); }}>Use</Button>
+                <Button size="sm" onClick={() => { onApply(p); onClose(); }}>{t("Use")}</Button>
                 {p.builtin ? (
-                  <Button size="sm" variant="ghost" icon="copy" aria-label={`Copy ${p.name}`} title="Make an editable copy" onClick={() => setDraft({ ...p, id: "", name: `${p.name} (copy)`, builtin: false })} />
+                  <Button size="sm" variant="ghost" icon="copy" aria-label={t("Copy {name}", { name: p.name })} title={t("Make an editable copy")} onClick={() => setDraft({ ...p, id: "", name: `${p.name} (copy)`, builtin: false })} />
                 ) : (
-                  <Button size="sm" variant="ghost" icon="pencil" aria-label={`Edit ${p.name}`} title="Edit" onClick={() => setDraft(p)} />
+                  <Button size="sm" variant="ghost" icon="pencil" aria-label={t("Edit {name}", { name: p.name })} title={t("Edit")} onClick={() => setDraft(p)} />
                 )}
-                <Button size="sm" variant="ghost" icon="trash" aria-label={`${p.builtin ? "Hide" : "Delete"} ${p.name}`} title={p.builtin ? "Hide (restore it any time)" : "Delete"} disabled={busy} onClick={() => run(chatApi.presetDelete(p.id))} />
+                <Button size="sm" variant="ghost" icon="trash" aria-label={p.builtin ? t("Hide {name}", { name: p.name }) : t("Delete {name}", { name: p.name })} title={p.builtin ? t("Hide (restore it any time)") : t("Delete")} disabled={busy} onClick={() => run(chatApi.presetDelete(p.id))} />
               </div>
             </li>
           ))}
         </ul>
         <div className="row-actions">
-          <Button size="sm" icon="plus" onClick={() => setDraft({ id: "", name: "", description: "", settings: {}, builtin: false, created_at: "", updated_at: "" })}>New preset</Button>
+          <Button size="sm" icon="plus" onClick={() => setDraft({ id: "", name: "", description: "", settings: {}, builtin: false, created_at: "", updated_at: "" })}>{t("New preset")}</Button>
           {view.hidden.length > 0 && (
             <Button size="sm" variant="ghost" icon="refresh" disabled={busy} onClick={() => run(chatApi.presetsRestore())}>
-              Restore {view.hidden.length} hidden built-in{view.hidden.length === 1 ? "" : "s"}
+              {view.hidden.length === 1 ? t("Restore {n} hidden built-in", { n: view.hidden.length }) : t("Restore {n} hidden built-ins", { n: view.hidden.length })}
             </Button>
           )}
         </div>
 
-        <h3 className="card-title-sm">App defaults</h3>
-        <p className="small muted">Used by every chat and folder that does not set its own.</p>
-        <DeliveryControl label="Default delivery" value={view.defaults.delivery ?? { ...WHOLE_DEFAULTS, mode: "stream" }} onChange={(delivery) => saveDefaults({ delivery })} />
-        {!normalDelivery(view.defaults.delivery) && <PaceControl label="Default reading pace" value={view.defaults.pace ?? 0} settleMs={PACE_SAVE_MS} onChange={(pace) => saveDefaults({ pace })} />}
-        <Toggle label="Suggest replies in new chats" checked={view.defaults.suggestions} disabled={busy} onChange={(e) => saveDefaults({ suggestions: e.target.checked })} />
+        <h3 className="card-title-sm">{t("App defaults")}</h3>
+        <p className="small muted">{t("Used by every chat and folder that does not set its own.")}</p>
+        <DeliveryControl label={t("Default delivery")} value={view.defaults.delivery ?? { ...WHOLE_DEFAULTS, mode: "stream" }} onChange={(delivery) => saveDefaults({ delivery })} />
+        {!normalDelivery(view.defaults.delivery) && <PaceControl label={t("Default reading pace")} value={view.defaults.pace ?? 0} settleMs={PACE_SAVE_MS} onChange={(pace) => saveDefaults({ pace })} />}
+        <Toggle label={t("Suggest replies in new chats")} checked={view.defaults.suggestions} disabled={busy} onChange={(e) => saveDefaults({ suggestions: e.target.checked })} />
         {view.defaults.suggestions && <SuggestOptionsControl value={view.defaults.suggest_options ?? SUGGEST_DEFAULTS} onChange={(suggest_options) => saveDefaults({ suggest_options })} />}
-        <Toggle label="Clicking a suggestion sends it" hint="Off: it goes in the message box first." checked={view.defaults.suggest_send} disabled={busy} onChange={(e) => saveDefaults({ suggest_send: e.target.checked })} />
-        <label>New chats start from
+        <Toggle label={t("Clicking a suggestion sends it")} hint={t("Off: it goes in the message box first.")} checked={view.defaults.suggest_send} disabled={busy} onChange={(e) => saveDefaults({ suggest_send: e.target.checked })} />
+        <label>
+          {t("New chats start from")}
           <select value={view.defaults.new_chat_preset ?? ""} disabled={busy} onChange={(e) => saveDefaults({ new_chat_preset: e.target.value || null })}>
-            <option value="">No preset</option>
+            <option value="">{t("No preset")}</option>
             {view.presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>

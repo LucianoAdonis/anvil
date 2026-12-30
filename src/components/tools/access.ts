@@ -1,5 +1,6 @@
 import type { Skill, ToolNetwork, ToolPrereq, ToolRestriction, ToolRisk, ToolServerEntry, ToolServerSetting, ToolsView } from "../../lib/api";
 import { missingTools, skillServers } from "./Skills";
+import { msg, t } from "../../lib/i18n";
 
 export interface AccessRow {
   id: string;
@@ -55,21 +56,21 @@ export function skillChanges(skills: Skill[], available: string[], removed: stri
 export function countSummary(rows: AccessRow[]) {
   const enabled = rows.filter(r => r.setting.enabled);
   return [
-    "Anvil MCP settings",
-    `Configured servers: ${rows.length}`,
+    t("Anvil MCP settings"),
+    t("Configured servers: {n}", { n: rows.length }),
     `Enabled: ${enabled.length}`,
-    `Enabled with setup issues: ${enabled.filter(r => !r.ready).length}`,
-    `Enabled network or cloud: ${enabled.filter(r => r.network !== "local").length}`,
-    `Enabled custom or unknown: ${enabled.filter(r => !r.entry).length}`,
-    `Enabled with folder grants: ${enabled.filter(r => r.setting.dirs.length).length}`,
-    `Enabled with write or code access: ${enabled.filter(r => ["write", "execute"].includes(r.risk)).length}`,
-    `All named exceptions: ${rows.reduce((n,r) => n + r.setting.auto_approve.length, 0)}`,
+    t("Enabled with setup issues: {n}", { n: enabled.filter(r => !r.ready).length }),
+    t("Enabled network or cloud: {n}", { n: enabled.filter(r => r.network !== "local").length }),
+    t("Enabled custom or unknown: {n}", { n: enabled.filter(r => !r.entry).length }),
+    t("Enabled with folder grants: {n}", { n: enabled.filter(r => r.setting.dirs.length).length }),
+    t("Enabled with write or code access: {n}", { n: enabled.filter(r => ["write", "execute"].includes(r.risk)).length }),
+    t("All named exceptions: {reduce}", { reduce: rows.reduce((n,r) => n + r.setting.auto_approve.length, 0) }),
   ].join("\n");
 }
 
 export const FILTERS = {
-  all: "All setups", enabled: "Enabled", setup: "Setup problems", runtime: "Runtime missing", network: "Network or cloud",
-  exceptions: "Named exceptions", warnings: "Folder warnings", keyless: "No API key needed", archived: "Archived",
+  all: msg("All setups"), enabled: msg("Enabled"), setup: msg("Setup problems"), runtime: msg("Runtime missing"), network: msg("Network or cloud"),
+  exceptions: msg("Named exceptions"), warnings: msg("Folder warnings"), keyless: msg("No API key needed"), archived: msg("Archived"),
 };
 
 export function matchesSetup(filter: keyof typeof FILTERS, entry: ToolServerEntry, row: AccessRow | undefined, checks: ToolPrereq[] | null) {

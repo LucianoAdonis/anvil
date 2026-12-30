@@ -22,6 +22,7 @@ import {
 } from "./api";
 import { errorText } from "./format";
 import { benchable, sameServer } from "../components/bench/startLogic";
+import { t } from "./i18n";
 
 export interface QueueItemSpec {
   runType: BenchRunType;
@@ -132,7 +133,7 @@ function restoredItems(raw: unknown): QueueItem[] {
         following = true;
       } else {
         item.state = "pending";
-        item.note = "Interrupted when Anvil closed";
+        item.note = t("Interrupted when Anvil closed");
       }
     }
     items.push(item);
@@ -218,7 +219,7 @@ export async function reattach(): Promise<void> {
   if (!still || session !== epoch) return;
   if (active == null || active !== still.job) {
     set({ phase: "idle", currentJob: null, pauseRequested: false });
-    patchItem(still.id, { state: "pending", job: null, note: "Interrupted when Anvil closed" });
+    patchItem(still.id, { state: "pending", job: null, note: t("Interrupted when Anvil closed") });
   }
 }
 
@@ -244,7 +245,7 @@ export function describeItem(i: QueueItemSpec, runTypeName?: string): string {
   const type = runTypeName ?? i.runType;
   const suite = i.suite && (i.runType === "suite" || i.runType === "thinking-pair") ? ` (${i.suite})` : "";
   const levels = i.levels && (i.runType === "parallel-sweep" || i.runType === "multi-agent") ? ` (${i.levels.join(", ")})` : "";
-  const thinking = i.runType === "thinking-pair" ? "" : i.profile ? `, profile ${i.profile}` : `, thinking ${i.thinking}`;
+  const thinking = i.runType === "thinking-pair" ? "" : i.profile ? t(", profile {profile}", { profile: i.profile }) : t(", thinking {thinking}", { thinking: t(i.thinking) });
   return `${type}${suite}${levels}, ${ENGINE_NAMES[i.engine] ?? i.engine}, ${i.model}${thinking}`;
 }
 
@@ -372,7 +373,7 @@ export async function stopQueue(): Promise<void> {
   const running = state.items.find((i) => i.state === "running");
   set({ phase: "idle", pauseRequested: false, startAt: null, cooldownUntil: null, currentJob: null });
   if (running) {
-    patchItem(running.id, { state: "cancelled", note: "Stopped" });
+    patchItem(running.id, { state: "cancelled", note: t("Stopped") });
     if (running.job != null)
       await api.jobCancel(running.job).catch(() => {
         /* ignore: the run may have ended already */
@@ -396,9 +397,9 @@ async function listen(session: number): Promise<boolean> {
         phase: "idle",
         currentJob: null,
         pauseRequested: false,
-        error: `Cannot follow benchmark progress: ${errorText(e)}`,
+        error: t("Cannot follow benchmark progress: {e}", { e: errorText(e) }),
         items: state.items.map((i) =>
-          i.state === "running" ? { ...i, state: "failed", note: "Lost contact with a running job. Check its status before retrying." } : i,
+          i.state === "running" ? { ...i, state: "failed", note: t("Lost contact with a running job. Check its status before retrying.") } : i,
         ),
       });
     }
@@ -443,11 +444,11 @@ function onDone(e: JobDoneEvent) {
 /** The engine a queued run goes to among the engines detected now, or why it cannot start. */
 export function findTarget(item: QueueItemSpec, engines: EngineStatus[]): { engine: EngineStatus } | { reason: string } {
   const eng = engines.find((e) => e.running && e.kind === item.engine && sameServer(e.base_url, item.baseUrl));
-  if (!eng) return { reason: `${ENGINE_NAMES[item.engine] ?? item.engine} is not answering at ${item.baseUrl}` };
+  if (!eng) return { reason: t("{engine_names} is not answering at {baseUrl}", { engine_names: ENGINE_NAMES[item.engine] ?? item.engine, baseUrl: item.baseUrl }) };
   const model = eng.models.find((m) => m.id === item.model);
-  if (!model) return { reason: `${ENGINE_NAMES[eng.kind] ?? eng.kind} no longer lists ${item.model}` };
-  if (!benchable(model)) return { reason: "Only local chat models can run in this queue" };
-  if (state.loadedOnly && !model.loaded) return { reason: `${item.model} is not reported as loaded` };
+  if (!model) return { reason: t("{engine_names} no longer lists {model}", { engine_names: ENGINE_NAMES[eng.kind] ?? eng.kind, model: item.model }) };
+  if (!benchable(model)) return { reason: t("Only local chat models can run in this queue") };
+  if (state.loadedOnly && !model.loaded) return { reason: t("{model} is not reported as loaded", { model: item.model }) };
   return { engine: eng };
 }
 
@@ -455,7 +456,7 @@ function inspectTarget(item: QueueItem, engines: EngineStatus[], profiles: Profi
   const target = findTarget(item, engines);
   if ("reason" in target) return target;
   const profile = item.profile ? (profiles.find((p) => p.name === item.profile) ?? null) : null;
-  if (item.profile && !profile) return { reason: `Profile ${item.profile} no longer exists` };
+  if (item.profile && !profile) return { reason: t("Profile {profile} no longer exists", { profile: item.profile }) };
   return { engine: target.engine, profile };
 }
 
@@ -470,7 +471,7 @@ export async function checkQueue() {
   const [engines, profiles] = await discover(pending);
   return pending.map((item) => {
     const target = inspectTarget(item, engines, profiles);
-    return { id: item.id, ready: !("reason" in target), note: "reason" in target ? target.reason : "Available" };
+    return { id: item.id, ready: !("reason" in target), note: "reason" in target ? target.reason : t("Available") };
   });
 }
 
@@ -490,7 +491,7 @@ async function runNext(): Promise<void> {
       const [engines, profiles] = await discover([item]);
       target = inspectTarget(item, engines, profiles);
     } catch (e) {
-      target = { reason: `Could not check the queue: ${errorText(e)}` };
+      target = { reason: t("Could not check the queue: {e}", { e: errorText(e) }) };
     }
     if (session !== epoch || state.phase !== "running") return;
     if (state.items.find((i) => i.state === "pending")?.id !== item.id) continue;
@@ -550,7 +551,7 @@ async function runNext(): Promise<void> {
       const why = errorText(e);
       if (/already running/i.test(why)) {
         // Another benchmark holds the runner: stop here instead of failing every item in turn.
-        patchItem(item.id, { state: "pending", note: "Waiting: another benchmark was running. Start the queue again when it ends." });
+        patchItem(item.id, { state: "pending", note: t("Waiting: another benchmark was running. Start the queue again when it ends.") });
         set({ phase: "idle", currentJob: null, pauseRequested: false });
         return;
       }

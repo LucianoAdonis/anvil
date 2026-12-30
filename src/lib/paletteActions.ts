@@ -1,13 +1,14 @@
 import { api, type EngineRun, type Profile, type RouterModelView, type RouterStatus } from "./api";
 import { modelLabel } from "./chatView";
+import { t } from "./i18n";
 
 /** Only the basename is useful in local search. Do not accidentally index a URL,
  * port, query, UNC host or credential from a model field. */
 export function paletteModel(value: string) {
   const raw = value.trim().replace(/^[a-z]:[\\/]/i, "");
-  if (!raw || /[:?&#@=]|\d+\.\d+\.\d+\.\d+|^[\\/]{2}/.test(raw)) return "Model";
+  if (!raw || /[:?&#@=]|\d+\.\d+\.\d+\.\d+|^[\\/]{2}/.test(raw)) return t("Model");
   const label = modelLabel(raw);
-  return label && !/[\\/]/.test(label) ? label : "Model";
+  return label && !/[\\/]/.test(label) ? label : t("Model");
 }
 
 // Only a one-use reference travels through the Intent event. No raw flags or
@@ -50,7 +51,7 @@ export function routerAction(status: RouterStatus, model: RouterModelView, runs:
   if (!expected || !["loaded", "sleeping", "unloaded"].includes(model.state)) return null;
   return async () => {
     const [rs, active, saved] = await Promise.all([api.routerStatus(), api.engineRuns(), api.profilesList()]);
-    if (expected !== identity(rs, active, saved)) throw new Error("The router, model or profile changed. Review it in Engines.");
+    if (expected !== identity(rs, active, saved)) throw new Error(t("The router, model or profile changed. Review it in Engines."));
     return model.state === "loaded" ? api.routerUnload(model.id) : api.routerLoad(model.id);
   };
 }

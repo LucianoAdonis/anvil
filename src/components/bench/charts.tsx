@@ -1,5 +1,6 @@
 // Small inline-SVG charts: no chart library, colours from the theme's CSS variables.
 import { niceMax, scale, type Point } from "./logic";
+import { t } from "../../lib/i18n";
 
 export interface Series {
   name: string;
@@ -34,15 +35,15 @@ export function LineChart({ series, xLabel, yLabel, title, categorical = false }
       ? PAD_L + (xsSorted.length === 1 ? innerW / 2 : (xsSorted.indexOf(x) / (xsSorted.length - 1)) * innerW)
       : PAD_L + scale([{ x, y: 0 }], innerW, innerH, Math.max(...xsSorted), yMax)[0].x;
   const yPos = (y: number) => PAD_T + scale([{ x: 0, y }], innerW, innerH, 1, yMax)[0].y;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => t * yMax);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((item) => item * yMax);
   return (
     <figure className="chart">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title} width="100%" style={{ maxWidth: W }}>
         <title>{title}</title>
-        {ticks.map((t) => (
-          <g key={t}>
-            <line x1={PAD_L} x2={W - PAD_R} y1={yPos(t)} y2={yPos(t)} stroke="var(--line)" strokeWidth={1} />
-            <text x={PAD_L - 6} y={yPos(t) + 4} textAnchor="end" fontSize={10} fill="var(--text-2)">{fmt(t)}</text>
+        {ticks.map((item) => (
+          <g key={item}>
+            <line x1={PAD_L} x2={W - PAD_R} y1={yPos(item)} y2={yPos(item)} stroke="var(--line)" strokeWidth={1} />
+            <text x={PAD_L - 6} y={yPos(item) + 4} textAnchor="end" fontSize={10} fill="var(--text-2)">{fmt(item)}</text>
           </g>
         ))}
         {xsSorted.map((x) => (
@@ -59,7 +60,7 @@ export function LineChart({ series, xLabel, yLabel, title, categorical = false }
               <path d={d} fill="none" stroke={color} strokeWidth={2} />
               {pts.map((p) => (
                 <circle key={p.x} cx={xPos(p.x)} cy={yPos(p.y)} r={3.5} fill={color}>
-                  <title>{`${s.name}: ${fmt(p.y)} at ${fmt(p.x)}`}</title>
+                  <title>{t("{name}: {y} at {x}", { name: s.name, y: fmt(p.y), x: fmt(p.x) })}</title>
                 </circle>
               ))}
             </g>

@@ -4,6 +4,7 @@
 import { invoke as rawInvoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { msg } from "./i18n";
 
 /** Every command goes through here: a failed one is written to anvil.log with its name. */
 function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -2836,11 +2837,11 @@ export const engineMoreApi = {
 export type OptimizeGoal = "subagents" | "coding-agent" | "extraction" | "long-documents" | "chat";
 
 export const GOAL_LABELS: Record<OptimizeGoal, string> = {
-  subagents: "Several subagents on one model",
-  "coding-agent": "Coding agent (Claude Code, OpenCode)",
-  extraction: "Batch JSON extraction",
-  "long-documents": "Long documents",
-  chat: "Plain chat",
+  subagents: msg("Several subagents on one model"),
+  "coding-agent": msg("Coding agent (Claude Code, OpenCode)"),
+  extraction: msg("Batch JSON extraction"),
+  "long-documents": msg("Long documents"),
+  chat: msg("Plain chat"),
 };
 
 /** Where a recommendation comes from. */
@@ -2987,14 +2988,14 @@ export interface TuneRequest {
 }
 
 export const TUNE_AXIS_LABELS: Record<TuneAxis, string> = {
-  baseline: "Optimizer's pick",
-  speculative: "Speculative decoding",
-  "draft-length": "Draft length",
-  offload: "GPU / RAM split",
-  batch: "Batch sizes",
-  "kv-cache": "KV cache",
-  threads: "CPU threads",
-  confirm: "Confirm run",
+  baseline: msg("Optimizer's pick"),
+  speculative: msg("Speculative decoding"),
+  "draft-length": msg("Draft length"),
+  offload: msg("GPU / RAM split"),
+  batch: msg("Batch sizes"),
+  "kv-cache": msg("KV cache"),
+  threads: msg("CPU threads"),
+  confirm: msg("Confirm run"),
 };
 
 export const tuneApi = {

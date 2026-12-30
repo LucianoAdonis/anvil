@@ -5,6 +5,7 @@ import { baseName } from "../../lib/prompts";
 import { Button, Modal, Notice } from "../ui";
 import { TextArea } from "../ui/Field";
 import { shortContext } from "./Defaults";
+import { t } from "../../lib/i18n";
 
 /** `base`, or the first free `base-2`, `base-3`... Names that differ only in case are the same file. */
 export function freeName(base: string, names: string[], from = 1) {
@@ -17,7 +18,7 @@ export function freeName(base: string, names: string[], from = 1) {
 
 function slots(p: Profile) {
   const n = autoValue(p.parallel);
-  return n == null ? null : n === 1 ? "1 slot" : `${n} slots`;
+  return n == null ? null : n === 1 ? t("1 slot") : t("{n} slots", { n });
 }
 
 interface Props {
@@ -64,29 +65,29 @@ export function CommandImportDialog({ taken, onClose, onRead, onSaved }: Props) 
 
   return (
     <Modal
-      title="Profile from a command"
+      title={t("Profile from a command")}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" form="command-import" disabled={!text.trim()} loading={busy}>Read</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button variant="primary" type="submit" form="command-import" disabled={!text.trim()} loading={busy}>{t("Read")}</Button>
         </>
       }
     >
       <form id="command-import" className="stack" style={{ gap: 12 }} onSubmit={(ev) => { ev.preventDefault(); if (text.trim() && !busy) void read(); }}>
         <TextArea
-          label="llama-server command or llama-swap config.yaml"
-          hint="You see the result before anything is saved. Nothing is run."
+          label={t("llama-server command or llama-swap config.yaml")}
+          hint={t("You see the result before anything is saved. Nothing is run.")}
           rows={7}
           data-autofocus
           spellCheck={false}
           style={{ fontFamily: "var(--mono)" }}
-          placeholder={"llama-server -m ~/models/model.gguf \\\n  -c 32768 -np 2 -ngl 99"}
+          placeholder={t("llama-server -m ~/models/model.gguf \\\n  -c 32768 -np 2 -ngl 99")}
           value={text}
           onChange={(ev) => { setText(ev.target.value); setError(null); }}
         />
         <label className="btn file-button" style={{ alignSelf: "flex-start" }}>
-          Open a config file
+          {t("Open a config file")}
           <input type="file" accept=".yaml,.yml,.txt,.sh,.bat,.ps1" onChange={(ev) => void open(ev.target.files?.[0])} />
         </label>
         {error && <Notice tone="error">{error}</Notice>}
@@ -97,7 +98,7 @@ export function CommandImportDialog({ taken, onClose, onRead, onSaved }: Props) 
 
 /** The models of a llama-swap configuration, to pick the ones to save as profiles. */
 function ConfigModels({ config, taken, onBack, onClose, onSaved }: { config: TextImport; taken: string[]; onBack: () => void; onClose: () => void; onSaved: (names: string[]) => void }) {
-  const exists = (name: string) => taken.some((t) => t.toLowerCase() === name.toLowerCase());
+  const exists = (name: string) => taken.some((item) => item.toLowerCase() === name.toLowerCase());
   // A name that is already here was probably imported before.
   const [picked, setPicked] = useState(() => new Set(config.found.flatMap((m, i) => (m.problems.length || exists(m.profile.name) ? [] : [i]))));
   const [busy, setBusy] = useState(false);
@@ -139,21 +140,21 @@ function ConfigModels({ config, taken, onBack, onClose, onSaved }: { config: Tex
 
   return (
     <Modal
-      title="Profiles from llama-swap"
+      title={t("Profiles from llama-swap")}
       width={640}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onBack} disabled={busy}>Back</Button>
+          <Button onClick={onBack} disabled={busy}>{t("Back")}</Button>
           <Button variant="primary" disabled={!picked.size} loading={busy} onClick={() => void save()}>
-            {picked.size === 1 ? "Save 1 profile" : `Save ${picked.size} profiles`}
+            {picked.size === 1 ? t("Save 1 profile") : t("Save {n} profiles", { n: picked.size })}
           </Button>
         </>
       }
     >
       <div className="stack" style={{ gap: 12 }}>
         {error && <Notice tone="error">{error}</Notice>}
-        {config.found.length === 0 && <p>No model here runs llama-server.</p>}
+        {config.found.length === 0 && <p>{t("No model here runs llama-server.")}</p>}
         <ul className="swap-models">
           {config.found.map((m, i) => (
             <li key={i}>
@@ -164,8 +165,8 @@ function ConfigModels({ config, taken, onBack, onClose, onSaved }: { config: Tex
                   <span className="small muted">
                     {[baseName(m.profile.model), `${shortContext(m.profile.context)} context`, slots(m.profile)].filter(Boolean).join(" · ")}
                   </span>
-                  {names[i] !== m.profile.name && <span className="small">You already have {m.profile.name}, so this one is saved as {names[i]}.</span>}
-                  {m.problems.length > 0 && <span className="small bad-text">Cannot be saved: {m.problems.join("; ")}</span>}
+                  {names[i] !== m.profile.name && <span className="small">{t("You already have {name}, so this one is saved as {name2}.", { name: m.profile.name, name2: names[i] })}</span>}
+                  {m.problems.length > 0 && <span className="small bad-text">{t("Cannot be saved: {problems}", { problems: m.problems.join("; ") })}</span>}
                   {m.notes.map((n) => <span key={n} className="small">{n}</span>)}
                 </span>
               </label>

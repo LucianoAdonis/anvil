@@ -1,4 +1,3 @@
-import { InEnglish } from "../components/help/InEnglish";
 import { msg, rich, t, useLang } from "../lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -1255,16 +1254,14 @@ export default function Chat({ onNavigate, active = true }: {
           </div>
 
           {threadFind !== null && (
-            <InEnglish>
-              <ThreadNavigator key={chat.id + ":" + threadFind} messages={chat.messages} bookmarks={bookmarks}
-                hiddenId={streamingHere ? job?.msgId : paced?.msgId}
-                initial={threadFind} findRef={findRef} onJump={jumpToMessage} onClose={closeNavigator}
-                onQuote={text => {
-                  setInput((input ? input + "\n\n" : "") + "> " + text.split("\n").join("\n> ") + "\n\n");
-                  closeNavigator();
-                }}
-              />
-            </InEnglish>
+            <ThreadNavigator key={chat.id + ":" + threadFind} messages={chat.messages} bookmarks={bookmarks}
+              hiddenId={streamingHere ? job?.msgId : paced?.msgId}
+              initial={threadFind} findRef={findRef} onJump={jumpToMessage} onClose={closeNavigator}
+              onQuote={text => {
+                setInput((input ? input + "\n\n" : "") + "> " + text.split("\n").join("\n> ") + "\n\n");
+                closeNavigator();
+              }}
+            />
           )}
 
           <div
@@ -1372,69 +1369,59 @@ export default function Chat({ onNavigate, active = true }: {
         </section>
 
         {sideOpen && (
-          <InEnglish>
-            <ChatSettingsPanel
-              settings={chat.settings}
-              folder={folder}
-              folders={library.folders}
-              folderId={chat.folder_id}
-              effective={eff}
-              engine={currentEngine}
-              model={model}
-              loaded={loaded}
-              caps={caps}
-              plan={plan}
-              memoriesActive={memories.length}
-              onChange={changeSettings}
-              onFolder={setFolder}
-              onClose={toggleSide}
-              setup={<SetupCard view={presetView} settings={chat.settings} onApply={applyPresetToChat} onSaveAs={() => setPresetsOpen({ draft: presetFromSettings(chat.settings, "") })} onManage={() => setPresetsOpen({ draft: null })} />}
-              reading={<ReadingCard settings={chat.settings} extras={extras} defaults={presetView?.defaults ?? null} onChange={changeSettings} />}
-              tools={
-                <ChatToolsCard
-                  tools={chat.settings.tools}
-                  enabled={toolServers}
-                  skills={skills}
-                  support={toolSupport}
-                  onChange={(t) => changeSettings({ tools: t })}
-                />
-              }
-            />
-          </InEnglish>
+          <ChatSettingsPanel
+            settings={chat.settings}
+            folder={folder}
+            folders={library.folders}
+            folderId={chat.folder_id}
+            effective={eff}
+            engine={currentEngine}
+            model={model}
+            loaded={loaded}
+            caps={caps}
+            plan={plan}
+            memoriesActive={memories.length}
+            onChange={changeSettings}
+            onFolder={setFolder}
+            onClose={toggleSide}
+            setup={<SetupCard view={presetView} settings={chat.settings} onApply={applyPresetToChat} onSaveAs={() => setPresetsOpen({ draft: presetFromSettings(chat.settings, "") })} onManage={() => setPresetsOpen({ draft: null })} />}
+            reading={<ReadingCard settings={chat.settings} extras={extras} defaults={presetView?.defaults ?? null} onChange={changeSettings} />}
+            tools={
+              <ChatToolsCard
+                tools={chat.settings.tools}
+                enabled={toolServers}
+                skills={skills}
+                support={toolSupport}
+                onChange={(t) => changeSettings({ tools: t })}
+              />
+            }
+          />
         )}
       </div>
 
       <input ref={importRef} type="file" accept=".json,application/json" hidden data-testid="import-input" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
 
       {libraryOpen && (
-        <InEnglish>
-          <LibraryPanel
-            library={library}
-            models={[...loaded, ...onDemand].map((m) => m.id)}
-            initialTab={libraryOpen.tab}
-            initialFolder={libraryOpen.folder}
-            onChange={(lib) => { setLibrary(lib); refreshList(); }}
-            onClose={() => setLibraryOpen(null)}
-          />
-        </InEnglish>
+        <LibraryPanel
+          library={library}
+          models={[...loaded, ...onDemand].map((m) => m.id)}
+          initialTab={libraryOpen.tab}
+          initialFolder={libraryOpen.folder}
+          onChange={(lib) => { setLibrary(lib); refreshList(); }}
+          onClose={() => setLibraryOpen(null)}
+        />
       )}
 
       {presetsOpen && presetView && (
-        <InEnglish>
-          <PresetsModal view={presetView} onView={setPresetView} onApply={applyPresetToChat} initialDraft={presetsOpen.draft} onClose={() => setPresetsOpen(null)} />
-        </InEnglish>
+        <PresetsModal view={presetView} onView={setPresetView} onApply={applyPresetToChat} initialDraft={presetsOpen.draft} onClose={() => setPresetsOpen(null)} />
       )}
 
       {reviewBranches && links.length > 0 && canBranch && (
-        <InEnglish>
-          <BranchReview chat={chat} links={links} summaries={summaries} onOpen={showChat} onClose={() => setReviewBranches(false)} />
-        </InEnglish>
+        <BranchReview chat={chat} links={links} summaries={summaries} onOpen={showChat} onClose={() => setReviewBranches(false)} />
       )}
 
       {branchAt >= 0 && (
-        <InEnglish>
-          <BranchDialog chat={chat} at={branchAt} onCreate={createBranch} onClose={() => setBranchId(null)} />
-        </InEnglish>
+        <BranchDialog chat={chat} at={branchAt} onCreate={createBranch} onClose={() => setBranchId(null)} />
       )}
 
       {deleteTarget && (

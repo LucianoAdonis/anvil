@@ -1,3 +1,4 @@
+import { fromData } from "../lib/fromData";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, defaultsApi, uxApi, type CommandImport, type DefaultProfile, type DefaultsView, type EngineStatus, type LibraryFile, type OptimizeGoal, type Profile, type EngineKind, type StartedEngine } from "../lib/api";
 import { ENGINE_NAMES, runnableFile, autoValue, type AutoNumber, type GpuLayers } from "../lib/api";
@@ -25,6 +26,7 @@ import { matchFile } from "./Optimize";
 import { optimizeIntent, useGoTo } from "../lib/nav";
 import { ForNewcomers, useExperience } from "../lib/experience";
 import { MOD } from "../lib/shortcuts";
+import { msg, rich, t } from "../lib/i18n";
 
 // Context, slots and GPU layers start at Auto: no flag, so the engine sizes them to the machine
 // and the engine panel shows what it picked. Thinking starts off (measured faster; see Thinking).
@@ -55,14 +57,14 @@ function errorFor(errors: string[], field: string): number {
 
 /** What Auto means for each engine, under the Context and Parallel boxes. */
 const AUTO_CONTEXT_HINT: Partial<Record<EngineKind, string>> = {
-  llamacpp: "Auto: llama.cpp fits it to free memory",
-  lmstudio: "Auto: LM Studio's default for the model",
-  ollama: "Auto: Ollama's default",
+  llamacpp: msg("Auto: llama.cpp fits it to free memory"),
+  lmstudio: msg("Auto: LM Studio's default for the model"),
+  ollama: msg("Auto: Ollama's default"),
 };
 const AUTO_SLOTS_HINT: Partial<Record<EngineKind, string>> = {
-  llamacpp: "Auto: llama.cpp runs 4 slots sharing one cache",
-  lmstudio: "Auto: LM Studio's default",
-  ollama: "Auto: Ollama's default",
+  llamacpp: msg("Auto: llama.cpp runs 4 slots sharing one cache"),
+  lmstudio: msg("Auto: LM Studio's default"),
+  ollama: msg("Auto: Ollama's default"),
 };
 const FLASH_ATTENTION_OPTIONS: (boolean | null)[] = [null, true, false];
 const THINKING_OPTIONS: ("off" | "on" | "default")[] = ["off", "on", "default"];
@@ -80,9 +82,9 @@ function parseGpuLayers(val: string): GpuLayers {
 function parseAuto(v: AutoNumber | string | null | undefined): AutoNumber {
   if (v == null) return "auto";
   if (typeof v === "number") return Number.isFinite(v) && v > 0 ? Math.floor(v) : "auto";
-  const t = v.trim().toLowerCase();
-  if (t === "" || t === "auto") return "auto";
-  const n = Number(t);
+  const entry = v.trim().toLowerCase();
+  if (entry === "" || entry === "auto") return "auto";
+  const n = Number(entry);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : "auto";
 }
 
@@ -325,7 +327,7 @@ export default function Profiles() {
       await defaultsApi.hide(d.id, true);
       setSelectedDefault(null);
       await refreshDefaults();
-      setRestoreMsg(`Hid ${d.title}. Restore defaults brings it back.`);
+      setRestoreMsg(t("Hid {title}. Restore defaults brings it back.", { title: d.title }));
     } catch (e) {
       setRestoreMsg(errorText(e));
     }
@@ -338,9 +340,9 @@ export default function Profiles() {
       await readProfiles();
       await refreshDefaults();
       const parts = [];
-      if (out.unhidden.length) parts.push(`${out.unhidden.length} shown again`);
-      if (out.reset.length) parts.push(`reset ${out.reset.join(", ")}`);
-      setRestoreMsg(parts.length ? `Defaults restored: ${parts.join("; ")}.` : "Every built-in default was already showing and unchanged.");
+      if (out.unhidden.length) parts.push(t("{n} shown again", { n: out.unhidden.length }));
+      if (out.reset.length) parts.push(t("reset {reset}", { reset: out.reset.join(", ") }));
+      setRestoreMsg(parts.length ? t("Defaults restored: {parts}.", { parts: parts.join("; ") }) : t("Every built-in default was already showing and unchanged."));
     } catch (e) {
       setRestoreOpen(false);
       setRestoreMsg(errorText(e));
@@ -357,7 +359,7 @@ export default function Profiles() {
     const open = (p: Profile) => {
       handleEdit(p);
       if (confirmed && !sameProfile(confirmed, [p])) {
-        setErrors(["This profile changed after confirmation. Review the current settings before starting."]);
+        setErrors([t("This profile changed after confirmation. Review the current settings before starting.")]);
         return;
       }
       startWhenOpen.current = confirmed ? p.name : null;
@@ -369,9 +371,9 @@ export default function Profiles() {
         if (request !== profileRequest.current || draftRef.current !== draft) return;
         const matches = list.filter((x) => x.name === name);
         if (matches.length === 1) open(matches[0]);
-        else if (confirmed) setWriteNote("The saved profile is no longer available.");
+        else if (confirmed) setWriteNote(t("The saved profile is no longer available."));
       }).catch(() => {
-        if (confirmed && request === profileRequest.current) setWriteNote("Could not verify the saved profile.");
+        if (confirmed && request === profileRequest.current) setWriteNote(t("Could not verify the saved profile."));
       });
   }
 
@@ -515,7 +517,7 @@ export default function Profiles() {
       const split = await uxApi.commandPreview(profile, argsText);
       if (draftRef.current !== draft) return null;
       if (split.parse_error) {
-        setErrors([`Raw arguments: ${split.parse_error}`]);
+        setErrors([t("Raw arguments: {parse_error}", { parse_error: split.parse_error })]);
         return null;
       }
       if (split.parsed.length) profile.args = split.parsed;
@@ -529,7 +531,7 @@ export default function Profiles() {
     }
     const refused = await refusedFlags(profile);
     if (draftRef.current !== draft) return null;
-    if (refused.length > 0 && !window.confirm(`llama-server would refuse to start with this profile:\n\n${refused.map((w) => `- ${w}`).join("\n")}\n\nGo on anyway?`)) return null;
+    if (refused.length > 0 && !window.confirm(t("llama-server would refuse to start with this profile:\n\n{refused}\n\nGo on anyway?", { refused: refused.map((w) => `- ${w}`).join("\n") }))) return null;
     return profile;
   }
 
@@ -538,14 +540,14 @@ export default function Profiles() {
     const fresh = await readProfiles().catch(() => null);
     if (draftRef.current !== draft) return null;
     if (!fresh) {
-      setErrors(["Could not verify saved profiles. The draft is unchanged. Try again when the list is available."]);
+      setErrors([t("Could not verify saved profiles. The draft is unchanged. Try again when the list is available.")]);
       return null;
     }
     if (original) {
       const saved = fresh.find((p) => p.name === original);
       if (!saved || !baseline || changedFields(fromProfile(saved), baseline).length) {
         setEditingOriginal(null);
-        setErrors(["The saved profile changed or disappeared while you were editing it. Your draft is intact. Review the saved profiles or choose a new name."]);
+        setErrors([t("The saved profile changed or disappeared while you were editing it. Your draft is intact. Review the saved profiles or choose a new name.")]);
         return null;
       }
     }
@@ -555,7 +557,7 @@ export default function Profiles() {
   async function finishWrite(outcome: string, partial = false) {
     const list = await readProfiles().catch(() => null);
     void refreshDefaults();
-    if (partial || !list) setWriteNote(list ? outcome : outcome + " Could not refresh saved profiles. Reload the list to check the files.");
+    if (partial || !list) setWriteNote(list ? outcome : t("{outcome} Could not refresh saved profiles. Reload the list to check the files.", { outcome }));
     if (draftRef.current !== draft) return;
     setEditingOriginal(null);
     if (partial || !list) return;
@@ -578,20 +580,20 @@ export default function Profiles() {
       const fresh = await verifiedList(original);
       if (!fresh || draftRef.current !== draft || spellingClash(fresh, profile.name)) return;
       const clash = fresh.find((p) => p.name === profile.name && p.name !== original);
-      if (clash && !window.confirm(`A profile named "${clash.name}" already exists. Replace it with this one?`)) return;
+      if (clash && !window.confirm(t("A profile named \"{name}\" already exists. Replace it with this one?", { name: clash.name }))) return;
       await api.profileSave(profile);
       if (original && original !== profile.name) {
         try {
           await api.profileDelete(original);
         } catch {
-          await finishWrite(`Saved “${profile.name}” but could not remove “${original}”. Check both names before trying again.`, true);
+          await finishWrite(t("Saved “{name}” but could not remove “{original}”. Check both names before trying again.", { name: profile.name, original }), true);
           return;
         }
       }
       await finishWrite(`Saved “${profile.name}”.`);
     } catch (e: unknown) {
       if (draftRef.current === draft) setErrors([errorText(e)]);
-      else setWriteNote("The profile could not be saved. Check your unsaved drafts.");
+      else setWriteNote(t("The profile could not be saved. Check your unsaved drafts."));
     } finally {
       writeLock.current = false;
       setWriting(null);
@@ -634,12 +636,12 @@ export default function Profiles() {
     setWriteNote("");
     try {
       if (!await verifiedList(editingOriginal) || draftRef.current !== draft) return;
-      if (!window.confirm(`Delete profile "${editing.name}"?`)) return;
+      if (!window.confirm(t("Delete profile \"{name}\"?", { name: editing.name }))) return;
       await api.profileDelete(editing.name);
       await finishWrite(`Deleted “${editing.name}”.`);
     } catch (e: unknown) {
       if (draftRef.current === draft) setErrors([errorText(e)]);
-      else setWriteNote("The profile could not be deleted. Check your saved profiles.");
+      else setWriteNote(t("The profile could not be deleted. Check your saved profiles."));
     } finally {
       writeLock.current = false;
       setWriting(null);
@@ -674,8 +676,8 @@ export default function Profiles() {
     }
     if (!editing) {
       return (
-        <EmptyState icon="profiles" title="No profile selected">
-          Pick one of your profiles to edit it, start its engine or delete it, or a built-in default to see what it changes and apply it.
+        <EmptyState icon="profiles" title={t("No profile selected")}>
+          {t("Pick one of your profiles to edit it, start its engine or delete it, or a built-in default to see what it changes and apply it.")}
         </EmptyState>
       );
     }
@@ -715,12 +717,12 @@ export default function Profiles() {
         <div className="card-head">
           <EngineIcon {...meta} size={32} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h2>{editingOriginal ? "Edit profile" : "New profile"}</h2>
-            <div className="small muted">Choose a model and the settings to use each time it starts.</div>
+            <h2>{editingOriginal ? t("Edit profile") : t("New profile")}</h2>
+            <div className="small muted">{t("Choose a model and the settings to use each time it starts.")}</div>
           </div>
           {fromDefault && exists && (
-            <Badge tone={fromStatus?.changed ? "warn" : "accent"} title={fromStatus?.changed ? "Changed since it was made from the built-in default" : "Made from a built-in default"}>
-              {fromStatus?.changed ? "Changed default" : "From a default"}
+            <Badge tone={fromStatus?.changed ? "warn" : "accent"} title={fromStatus?.changed ? t("Changed since it was made from the built-in default") : t("Made from a built-in default")}>
+              {fromStatus?.changed ? t("Changed default") : t("From a default")}
             </Badge>
           )}
         </div>
@@ -733,7 +735,7 @@ export default function Profiles() {
         {commandNotes.length > 0 && (
           <div style={{ marginBottom: 16 }}>
             <Notice>
-              <ul aria-label="About this command" style={{ margin: 0, paddingLeft: 18, overflowWrap: "anywhere" }}>
+              <ul aria-label={t("About this command")} style={{ margin: 0, paddingLeft: 18, overflowWrap: "anywhere" }}>
                 {commandNotes.map((n) => <li key={n}>{n}</li>)}
               </ul>
             </Notice>
@@ -749,12 +751,12 @@ export default function Profiles() {
           }}
         >
           <fieldset className="card-section" style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className="fieldset-title">Identity</legend>
+            <legend className="fieldset-title">{t("Identity")}</legend>
             <div className={installed.length ? "form-2" : "form-3"}>
-              <Field label="Name" hint={renaming ? `Save renames ${editingOriginal}; Save as copy keeps it.` : undefined}>
+              <Field label={t("Name")} hint={renaming ? t("Save renames {editingOriginal}; Save as copy keeps it.", { editingOriginal }) : undefined}>
                 <input ref={nameRef} type="text" value={e.name} onChange={(ev) => handleChange("name", ev.target.value)} {...invalid("name")} />
               </Field>
-              <Field label="Engine" help={<HelpTip term="engine" />}>
+              <Field label={t("Engine")} help={<HelpTip term="engine" />}>
                 <select value={e.engine} onChange={(ev) => { setPresetId(""); handleChange("engine", ev.target.value); }}>
                   {engineChoices.map((k) => (
                     <option key={k} value={k}>
@@ -764,15 +766,15 @@ export default function Profiles() {
                 </select>
               </Field>
               {installed.length > 0 && (
-                <Field label="Installed models">
+                <Field label={t("Installed models")}>
                   <select value={installed.some((m) => m.id === e.model) ? e.model : ""} onChange={(ev) => handleChange("model", ev.target.value)}>
-                    <option value="">{takesPath ? "Choose a library file" : "Choose a local model"}</option>
+                    <option value="">{takesPath ? t("Choose a library file") : t("Choose a local model")}</option>
                     {installed.map((m) => <option key={m.id} value={m.id} title={m.id}>{m.label}</option>)}
                   </select>
                 </Field>
               )}
-              <Field label="Model" help={<HelpTip term="model" />} hint={errorFor(errors, "model") >= 0 ? undefined : takesPath ? "GGUF file path" : e.engine === "llamaswap" ? "Path to the llama-swap YAML configuration file" : "You can also enter an engine model ID."}>
-                <input type="text" value={e.model} placeholder={e.engine === "llamaswap" ? "config.yaml" : "Model id or file"} list={takesPath ? "profile-model-files" : undefined} onChange={(ev) => handleChange("model", ev.target.value)} {...invalid("model")} />
+              <Field label={t("Model")} help={<HelpTip term="model" />} hint={errorFor(errors, "model") >= 0 ? undefined : takesPath ? t("GGUF file path") : e.engine === "llamaswap" ? t("Path to the llama-swap YAML configuration file") : t("You can also enter an engine model ID.")}>
+                <input type="text" value={e.model} placeholder={e.engine === "llamaswap" ? t("config.yaml") : t("Model id or file")} list={takesPath ? "profile-model-files" : undefined} onChange={(ev) => handleChange("model", ev.target.value)} {...invalid("model")} />
               </Field>
               {takesPath && (
                 <datalist id="profile-model-files">
@@ -782,67 +784,67 @@ export default function Profiles() {
             </div>
             {takesPath && draft && (
               <ModelPaths profile={e} files={library} scan={scan} onRefresh={() => void refreshLibrary()}
-                onSelect={(field, path) => applyDraft({ ...draft, profile: { ...e, [field]: path } }, "Undo path change")} />
+                onSelect={(field, path) => applyDraft({ ...draft, profile: { ...e, [field]: path } }, t("Undo path change"))} />
             )}
           </fieldset>
 
           {!editingOriginal && presets.length > 0 && (
             <div className="profile-preset">
-              <Field label="Task preset">
+              <Field label={t("Task preset")}>
                 <select value={preset?.id ?? ""} onChange={(ev) => setPresetId(ev.target.value)}>
-                  <option value="">Choose a starting point (optional)</option>
+                  <option value="">{t("Choose a starting point (optional)")}</option>
                   {presets.map((d) => <option key={d.id} value={d.id}>{defaults?.families.find((f) => f.id === d.family)?.title ?? d.title}</option>)}
                 </select>
               </Field>
               {preset && (
                 <>
                   <Button onClick={() => {
-                    applyDraft(fromProfile({ ...preset.profile, name: e.name, model: e.model }), "Undo preset");
-                  }}>Use preset</Button>
-                  <p className="small muted">{preset.tradeoff} Replaces draft settings including advanced options. Keeps your name and model.</p>
+                    applyDraft(fromProfile({ ...preset.profile, name: e.name, model: e.model }), t("Undo preset"));
+                  }}>{t("Use preset")}</Button>
+                  <p className="small muted">{t("{tradeoff} Replaces draft settings including advanced options. Keeps your name and model.", { tradeoff: fromData(preset.tradeoff) })}</p>
                 </>
               )}
             </div>
           )}
 
           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className="fieldset-title">Runtime</legend>
+            <legend className="fieldset-title">{t("Runtime")}</legend>
             <div className="form-3">
               <AutoNumberField
-                label="Context"
+                label={t("Context")}
                 help={<HelpTip term="context" />}
                 value={e.context}
                 onChange={(v) => handleChange("context", v)}
-                autoHint={AUTO_CONTEXT_HINT[e.engine] ?? "Auto: the engine's default"}
+                autoHint={t(AUTO_CONTEXT_HINT[e.engine] ?? msg("Auto: the engine's default"))}
               />
               <AutoNumberField
-                label="Parallel"
+                label={t("Parallel")}
                 help={<HelpTip term="parallel" />}
                 value={e.parallel}
                 onChange={(v) => handleChange("parallel", v)}
-                autoHint={AUTO_SLOTS_HINT[e.engine] ?? "Auto: the engine's default"}
+                autoHint={t(AUTO_SLOTS_HINT[e.engine] ?? msg("Auto: the engine's default"))}
               />
               <GpuLayersField value={e.gpu_layers} onChange={(v) => handleChange("gpu_layers", v)} help={<HelpTip term="offload" />} />
               <CacheControls profile={e} onChange={handleChange} />
               <ExpertsField profile={e} onChange={handleChange} />
-              <Field label="Flash attention" help={<HelpTip term="flash-attention" />}>
+              <Field label={t("Flash attention")} help={<HelpTip term="flash-attention" />}>
                 <select value={e.flash_attention == null ? "" : String(e.flash_attention)} onChange={(ev) => handleChange("flash_attention", ev.target.value === "" ? null : ev.target.value === "true")}>
                   {FLASH_ATTENTION_OPTIONS.map((opt) => (
                     <option key={opt == null ? "default" : String(opt)} value={opt == null ? "" : String(opt)}>
-                      {opt == null ? "engine default" : opt ? "on" : "off"}
+                      {opt == null ? t("engine default") : opt ? t("on") : t("off")}
                     </option>
                   ))}
                 </select>
               </Field>
-              <Field label="Port" help={<HelpTip term="port" />}>
-                <input type="number" value={e.port ?? ""} placeholder="engine default" onChange={(ev) => handleChange("port", ev.target.value === "" ? null : Number(ev.target.value))} {...invalid("port")} />
+              <Field label={t("Port")} help={<HelpTip term="port" />}>
+                <input type="number" value={e.port ?? ""} placeholder={t("engine default")} onChange={(ev) => handleChange("port", ev.target.value === "" ? null : Number(ev.target.value))} {...invalid("port")} />
               </Field>
             </div>
             {e.engine === "llamacpp" && (
               <div style={{ marginTop: 12 }}>
                 <Toggle
-                  label="Own server"
-                  hint={e.own_server ? "Starts its own llama-server, on the port above when one is set." : "Loads into the llama.cpp router: every tool uses one URL and picks this profile by its name. The port above is not used."}
+                  label={t("Own server")}
+                  hint={e.own_server ? t("Starts its own llama-server, on the port above when one is set.") : t("Loads into the llama.cpp router: every tool uses one URL and picks this profile by its name. The port above is not used.")}
                   checked={!!e.own_server}
                   onChange={(ev) => handleChange("own_server", ev.target.checked)}
                 />
@@ -851,24 +853,24 @@ export default function Profiles() {
           </fieldset>
 
           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className="fieldset-title">Performance</legend>
+            <legend className="fieldset-title">{t("Performance")}</legend>
             <PerformanceFields key={editingOriginal ?? "new"} profile={e} onChange={handleChange} isExpert={isExpert} />
           </fieldset>
 
           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className="fieldset-title">Generation</legend>
+            <legend className="fieldset-title">{t("Generation")}</legend>
             <div className="form-3">
-              <Field label="Thinking" help={<HelpTip term="thinking" />}>
+              <Field label={t("Thinking")} help={<HelpTip term="thinking" />}>
                 <select value={e.thinking} onChange={(ev) => handleChange("thinking", ev.target.value)}>
                   {THINKING_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
-                      {opt}
+                      {t(opt)}
                     </option>
                   ))}
                 </select>
               </Field>
-              <Field label="Temperature" help={<HelpTip term="temperature" />}>
-                <input type="number" step="0.1" value={e.temperature ?? ""} placeholder="engine default" onChange={(ev) => handleChange("temperature", ev.target.value === "" ? null : Number(ev.target.value))} {...invalid("temperature")} />
+              <Field label={t("Temperature")} help={<HelpTip term="temperature" />}>
+                <input type="number" step="0.1" value={e.temperature ?? ""} placeholder={t("engine default")} onChange={(ev) => handleChange("temperature", ev.target.value === "" ? null : Number(ev.target.value))} {...invalid("temperature")} />
               </Field>
             </div>
             <SamplingFields key={opening} profile={e} onChange={handleChange} />
@@ -877,8 +879,8 @@ export default function Profiles() {
 
         <div className="card-section" style={{ marginTop: 20 }}>
           <Toggle
-            label="Show advanced options"
-            hint="Raw arguments, extra flags, environment variables and the exact command line."
+            label={t("Show advanced options")}
+            hint={t("Raw arguments, extra flags, environment variables and the exact command line.")}
             checked={advanced}
             onChange={(ev) => setAdvanced(ev.target.checked)}
           />
@@ -890,7 +892,7 @@ export default function Profiles() {
               command={command}
               blocked={!!issues.length}
               argsText={argsText}
-              onArgsText={(t) => { setArgsText(t); setArgsDirty(t !== joinArgs(e.args)); }}
+              onArgsText={(entry) => { setArgsText(entry); setArgsDirty(entry !== joinArgs(e.args)); }}
               extraRows={extraRows}
               onExtraRows={setExtraRows}
               envRows={envRows}
@@ -899,8 +901,8 @@ export default function Profiles() {
             {(e.allow_loader_env || envRows.some((r) => loaderEnvVar(r.key))) && (
               <div style={{ marginTop: 12 }}>
                 <Toggle
-                  label="Allow PATH and library variables"
-                  hint="Lets this profile set PATH, LD_LIBRARY_PATH and similar variables, which change which programs and libraries the engine loads. Turn it on only for a build you trust. Imported profiles never keep it."
+                  label={t("Allow PATH and library variables")}
+                  hint={t("Lets this profile set PATH, LD_LIBRARY_PATH and similar variables, which change which programs and libraries the engine loads. Turn it on only for a build you trust. Imported profiles never keep it.")}
                   checked={!!e.allow_loader_env}
                   onChange={(ev) => handleChange("allow_loader_env", ev.target.checked)}
                 />
@@ -912,14 +914,14 @@ export default function Profiles() {
         <div style={{ marginTop: 20 }}>
           {issues.length > 0 ? (
             <Notice tone="error">
-              <strong>Review advanced options</strong>
+              <strong>{t("Review advanced options")}</strong>
               <ul>{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
             </Notice>
           ) : previewProfile ? (
             <EffectPanel profile={previewProfile} modelPath={modelPathFor(e.engine, e.model)} showCommand={!advanced} />
           ) : command.error || command.preview?.parse_error ? (
-            !advanced && <Notice tone="error">Open advanced options to resolve the command preview.</Notice>
-          ) : <p className="small muted">Checking raw arguments...</p>}
+            !advanced && <Notice tone="error">{t("Open advanced options to resolve the command preview.")}</Notice>
+          ) : <p className="small muted">{t("Checking raw arguments...")}</p>}
         </div>
         {e.engine === "lmstudio" && exists && e.model.trim() !== "" && (
           <div style={{ marginTop: 12 }}>
@@ -948,37 +950,37 @@ export default function Profiles() {
               {"url" in startResult ? (
                 <div className="stack" style={{ gap: 6 }}>
                   {startResult.engine === "ollama" ? (
-                    <span>Ollama is running at <code className="mono">{startResult.url}</code>.{startResult.model ? <> It loads <strong>{startResult.model}</strong> on the first request.</> : null}</span>
+                    <span>{rich("Ollama is running at {url}.", { url: <code className="mono">{startResult.url}</code> })}{startResult.model ? <>{" "}{rich("It loads {model} on the first request.", { model: <strong>{startResult.model}</strong> })}</> : null}</span>
                   ) : (
-                    <span>Running: <strong title={startResult.model || undefined}>{startResult.model ? baseName(startResult.model) : "no model"}</strong> loaded into {ENGINE_NAMES[startResult.engine]} at <code className="mono">{startResult.url}</code>.</span>
+                    <span>{rich("Running: {model} loaded into {engine_names} at {url}.", { model: <strong title={startResult.model || undefined}>{startResult.model ? baseName(startResult.model) : t("no model")}</strong>, engine_names: ENGINE_NAMES[startResult.engine], url: <code className="mono">{startResult.url}</code> })}</span>
                   )}
                   <StartedNote started={startResult.started} inline />
                   {startResult.notApplied.length > 0 && (
-                    <span className="small">Not applied by {ENGINE_NAMES[startResult.engine]}: {startResult.notApplied.join("; ")}.</span>
+                    <span className="small">{t("Not applied by {engine_names}: {notApplied}.", { engine_names: ENGINE_NAMES[startResult.engine], notApplied: startResult.notApplied.join("; ") })}</span>
                   )}
                   {startResult.command.length > 0 && <code className="mono small">{startResult.command.join(" ")}</code>}
                   <div className="row" style={{ gap: 8 }}>
-                    <Button size="sm" icon="link" onClick={() => goTo("integrations")}>Connect a tool</Button>
-                    <Button size="sm" icon="chat" onClick={() => goTo("chat")}>Chat with it</Button>
+                    <Button size="sm" icon="link" onClick={() => goTo("integrations")}>{t("Connect a tool")}</Button>
+                    <Button size="sm" icon="chat" onClick={() => goTo("chat")}>{t("Chat with it")}</Button>
                   </div>
                 </div>
-              ) : `Error: ${startResult.error}`}
+              ) : t("Error: {error}", { error: startResult.error })}
             </Notice>
           </div>
         )}
 
         <div className="card-foot wrap" style={{ marginTop: 20 }}>
-          <Button type="submit" form="profile-form" variant="primary" icon="check" loading={writing === "save"} disabled={!!writing || applyBusy} title={`Save (${MOD}+S)`}>
-            {renaming ? "Rename" : "Save"}
+          <Button type="submit" form="profile-form" variant="primary" icon="check" loading={writing === "save"} disabled={!!writing || applyBusy} title={t("Save ({MOD}+S)", { MOD })}>
+            {renaming ? t("Rename") : t("Save")}
           </Button>
           {renaming && (
-            <Button icon="copy" disabled={!!writing || applyBusy} onClick={() => void handleSave({ copy: true })} title={`Keep ${editingOriginal} and save this as a new profile`}>Save as copy</Button>
+            <Button icon="copy" disabled={!!writing || applyBusy} onClick={() => void handleSave({ copy: true })} title={t("Keep {editingOriginal} and save this as a new profile", { editingOriginal })}>{t("Save as copy")}</Button>
           )}
           {exists && !renaming && (
             <>
-              <Button icon="play" onClick={() => void handleStart()} title={`Start (${MOD}+Enter)`}>Start</Button>
-              <Button icon="stop" onClick={handleStop}>Stop</Button>
-              <Button icon="copy" variant="ghost" onClick={handleDuplicate} title="A copy under a new name, to try one change against this profile">Duplicate</Button>
+              <Button icon="play" onClick={() => void handleStart()} title={t("Start ({MOD}+Enter)", { MOD })}>{t("Start")}</Button>
+              <Button icon="stop" onClick={handleStop}>{t("Stop")}</Button>
+              <Button icon="copy" variant="ghost" onClick={handleDuplicate} title={t("A copy under a new name, to try one change against this profile")}>{t("Duplicate")}</Button>
               <Button
                 icon="zap"
                 variant="ghost"
@@ -987,10 +989,10 @@ export default function Profiles() {
                   openOptimize(e.engine, e.model, goalFor(e), slots != null && slots > 1 ? slots : null, autoValue(e.context), e.name);
                 }}
               >
-                Open in Optimize
+                {t("Open in Optimize")}
               </Button>
               <span className="spacer" />
-              <Button variant="danger" icon="trash" disabled={!!writing || applyBusy} loading={writing === "delete"} onClick={handleDelete}>Delete</Button>
+              <Button variant="danger" icon="trash" disabled={!!writing || applyBusy} loading={writing === "delete"} onClick={handleDelete}>{t("Delete")}</Button>
             </>
           )}
         </div>
@@ -1006,41 +1008,41 @@ export default function Profiles() {
   return (
     <div className="page">
       <PageHeader
-        title="Profiles"
-        description={showGuidance ? "Save launch settings for a model or try a built-in preset." : undefined}
+        title={t("Profiles")}
+        description={showGuidance ? t("Save launch settings for a model or try a built-in preset.") : undefined}
         actions={
           <>
-            <Button icon="refresh" onClick={() => setRestoreOpen(true)}>Restore defaults</Button>
-            <Button onClick={() => setCommandOpen(true)}>From a command</Button>
-            <Button icon="plus" onClick={handleNew}>New profile</Button>
+            <Button icon="refresh" onClick={() => setRestoreOpen(true)}>{t("Restore defaults")}</Button>
+            <Button onClick={() => setCommandOpen(true)}>{t("From a command")}</Button>
+            <Button icon="plus" onClick={handleNew}>{t("New profile")}</Button>
           </>
         }
       />
 
       {writeNote && <Notice tone="warn">{writeNote}</Notice>}
-      {listFailed && <Notice tone="warn">The saved profile list is unavailable. <Button size="sm" onClick={() => void readProfiles().catch(() => null)}>Reload profiles</Button></Notice>}
+      {listFailed && <Notice tone="warn">{t("The saved profile list is unavailable.")}{" "}<Button size="sm" onClick={() => void readProfiles().catch(() => null)}>{t("Reload profiles")}</Button></Notice>}
       {restoreMsg && <div style={{ marginBottom: 16 }}><Notice tone="success">{restoreMsg}</Notice></div>}
 
       <div className="split-left profiles-layout">
         <div className="stack profiles-side" style={{ gap: 18 }}>
         <label className="profiles-filter">
-          <span>Engine</span>
-          <select aria-label="Show profiles for" value={engineFilter} onChange={(ev) => setEngineFilter(ev.target.value as EngineKind | "all")}>
-            <option value="all">All engines</option>
+          <span>{t("Engine")}</span>
+          <select aria-label={t("Show profiles for")} value={engineFilter} onChange={(ev) => setEngineFilter(ev.target.value as EngineKind | "all")}>
+            <option value="all">{t("All engines")}</option>
             {ENGINE_OPTIONS.map((k) => <option key={k} value={k}>{ENGINE_NAMES[k]}</option>)}
           </select>
         </label>
         <HeldDrafts drafts={held} onResume={resumeDraft} onDismiss={dismissDraft} />
-        <section aria-label="Saved profiles" className="stack" style={{ gap: 8 }}>
-          <div className="side-head"><h2>Your profiles</h2>{loaded && <span className="small subtle num">{shownProfiles.length}</span>}</div>
+        <section aria-label={t("Saved profiles")} className="stack" style={{ gap: 8 }}>
+          <div className="side-head"><h2>{t("Your profiles")}</h2>{loaded && <span className="small subtle num">{shownProfiles.length}</span>}</div>
           {profiles.length > 3 && (
-            <input type="search" aria-label="Filter your profiles" placeholder="Filter by name or model" value={query} onChange={(ev) => setQuery(ev.target.value)} />
+            <input type="search" aria-label={t("Filter your profiles")} placeholder={t("Filter by name or model")} value={query} onChange={(ev) => setQuery(ev.target.value)} />
           )}
           {!loaded ? (
             [0, 1].map((i) => <Skeleton key={i} height={64} />)
           ) : shownProfiles.length === 0 ? (
-            <EmptyState icon="profiles" title={profiles.length === 0 ? "No profiles of your own yet" : q ? "No profile matches" : "None for this engine"} compact>
-              Apply or duplicate a built-in default below, create one with New profile or From a command, or save one from Optimize.
+            <EmptyState icon="profiles" title={profiles.length === 0 ? t("No profiles of your own yet") : q ? t("No profile matches") : t("None for this engine")} compact>
+              {t("Apply or duplicate a built-in default below, create one with New profile or From a command, or save one from Optimize.")}
             </EmptyState>
           ) : (
             shownProfiles.map((p) => {
@@ -1061,8 +1063,8 @@ export default function Profiles() {
                       <span className="truncate">{p.model}</span>
                     </span>
                     <span className="meta">
-                      <span className="num">{shortContext(p.context)} ctx x {autoValue(p.parallel) ?? "Auto"}</span>
-                      <span>thinking {p.thinking}</span>
+                      <span className="num">{t("{context} ctx x {parallel}", { context: shortContext(p.context), parallel: autoValue(p.parallel) ?? t("Auto") })}</span>
+                      <span>{t("thinking {thinking}", { thinking: t(p.thinking) })}</span>
                     </span>
                   </span>
                   {p.port != null && <Badge>:{p.port}</Badge>}
@@ -1073,14 +1075,14 @@ export default function Profiles() {
         </section>
 
         {defaults && (
-          <section aria-label="Built-in defaults" className="stack" style={{ gap: 8 }}>
+          <section aria-label={t("Built-in defaults")} className="stack" style={{ gap: 8 }}>
             <div className="side-head">
-              <h2>Built-in defaults</h2>
+              <h2>{t("Built-in defaults")}</h2>
               {hiddenCount > 0 && (
-                <button type="button" className="link-button small" onClick={() => setRestoreOpen(true)}>{hiddenCount} hidden</button>
+                <button type="button" className="link-button small" onClick={() => setRestoreOpen(true)}>{t("{hiddenCount} hidden", { hiddenCount })}</button>
               )}
             </div>
-            <ForNewcomers><p className="small muted" style={{ margin: 0 }}>Read-only templates from measured settings. Pick one to see what it changes, then apply it with a model or duplicate it to edit.</p></ForNewcomers>
+            <ForNewcomers><p className="small muted" style={{ margin: 0 }}>{t("Read-only templates from measured settings. Pick one to see what it changes, then apply it with a model or duplicate it to edit.")}</p></ForNewcomers>
             <DefaultsList
               families={defaults.families}
               defaults={defaults.defaults}
@@ -1093,7 +1095,7 @@ export default function Profiles() {
         )}
         </div>
 
-        <section aria-label="Profile editor" tabIndex={-1} className="profiles-editor-slot" ref={editorRef}>{renderEditor()}</section>
+        <section aria-label={t("Profile editor")} tabIndex={-1} className="profiles-editor-slot" ref={editorRef}>{renderEditor()}</section>
       </div>
 
       {commandOpen && <CommandImportDialog onClose={() => setCommandOpen(false)} taken={profiles.map((p) => p.name)} onRead={openCommand}
@@ -1101,23 +1103,23 @@ export default function Profiles() {
 
       {restoreOpen && (
         <Modal
-          title="Restore defaults"
+          title={t("Restore defaults")}
           onClose={() => setRestoreOpen(false)}
           footer={
             <>
-              <Button onClick={() => setRestoreOpen(false)}>Cancel</Button>
-              <Button variant="primary" icon="refresh" onClick={() => void restoreDefaults()}>Restore</Button>
+              <Button onClick={() => setRestoreOpen(false)}>{t("Cancel")}</Button>
+              <Button variant="primary" icon="refresh" onClick={() => void restoreDefaults()}>{t("Restore")}</Button>
             </>
           }
         >
           <div className="stack" style={{ gap: 10 }}>
-            <p className="small">Brings back every built-in default you hid, and resets your profiles made from a default whose settings you changed. Their model stays; nothing else is touched.</p>
+            <p className="small">{t("Brings back every built-in default you hid, and resets your profiles made from a default whose settings you changed. Their model stays; nothing else is touched.")}</p>
             {hiddenCount === 0 && changedCopies.length === 0 ? (
-              <Notice>Nothing to restore: every built-in default is showing and unchanged.</Notice>
+              <Notice>{t("Nothing to restore: every built-in default is showing and unchanged.")}</Notice>
             ) : (
               <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
-                {hiddenCount > 0 && <li>{hiddenCount} hidden {hiddenCount === 1 ? "default" : "defaults"} shown again</li>}
-                {changedCopies.map((n) => <li key={n}>Reset <strong>{n}</strong> to its default settings</li>)}
+                {hiddenCount > 0 && <li>{hiddenCount === 1 ? t("{hiddenCount} hidden default shown again", { hiddenCount }) : t("{hiddenCount} hidden defaults shown again", { hiddenCount })}</li>}
+                {changedCopies.map((n) => <li key={n}>{rich("Reset {n} to its default settings", { n: <strong>{n}</strong> })}</li>)}
               </ul>
             )}
           </div>

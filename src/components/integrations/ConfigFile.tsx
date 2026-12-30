@@ -3,8 +3,9 @@ import type { ConfigReview, GeneratedFile, WriteOutcome } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { Badge, Button, Chip, Icon, Notice, TableWrap } from "../ui";
 import "./integrationTools.css";
+import { msg, rich, t } from "../../lib/i18n";
 
-export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
+export function CopyButton({ text, label = t("Copy") }: { text: string; label?: string }) {
   const [notice, setNotice] = useState<"done" | "failed" | null>(null);
   const sequence = useRef(0);
   async function copy() {
@@ -17,48 +18,48 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
   }
   return <>
     <Button size="sm" variant="ghost" icon={notice === "done" ? "check" : "copy"} onClick={() => void copy()}>
-      {notice === "done" ? "Copied" : label}
+      {notice === "done" ? t("Copied") : label}
     </Button>
-    {notice === "failed" && <span role="alert" className="small">Clipboard unavailable. Select the visible text to copy it.</span>}
+    {notice === "failed" && <span role="alert" className="small">{t("Clipboard unavailable. Select the visible text to copy it.")}</span>}
   </>;
 }
 
 const labels = {
-  missing: "Add", match: "Matches", different: "Change value", structure: "Replace group or list",
+  missing: msg("Add"), match: msg("Matches"), different: msg("Change value"), structure: msg("Replace group or list"),
 };
 const actions = {
-  create: "Create a file", replace: "Replace the entire file", merge: "Merge into existing settings", unchanged: "Already matches",
+  create: msg("Create a file"), replace: msg("Replace the entire file"), merge: msg("Merge into existing settings"), unchanged: msg("Already matches"),
 };
-const confirm = { create: "Create file", merge: "Save merge", replace: "Replace file", unchanged: "No changes" };
+const confirm = { create: msg("Create file"), merge: msg("Save merge"), replace: msg("Replace file"), unchanged: msg("No changes") };
 
 function FileReview({ info }: { info: ConfigReview }) {
   const [different, setDifferent] = useState(false);
   const changes = info.changes.filter(c => !different || c.state !== "match");
   const count = info.changes.filter(c => c.state !== "match").length;
-  return <section aria-label="File review" className="integration-review stack">
-    <strong>{actions[info.action]}</strong>
+  return <section aria-label={t("File review")} className="integration-review stack">
+    <strong>{t(actions[info.action])}</strong>
     <p className="mono">{info.path}</p>
     <p className="small muted">
-      {info.previous_bytes == null ? "New destination" : info.previous_bytes + " bytes on disk"}
-      {info.action !== "unchanged" && " · " + info.proposed_bytes + " bytes proposed"}
+      {info.previous_bytes == null ? t("New destination") : t("{previous_bytes} bytes on disk", { previous_bytes: info.previous_bytes })}
+      {info.action !== "unchanged" ? ` · ${t("{proposed_bytes} bytes proposed", { proposed_bytes: info.proposed_bytes })}` : ""}
     </p>
     {info.changes.length > 0 && <>
       <div className="row small">
-        <span>{count} of {info.changes.length} fields differ · {info.kept} unrelated settings kept</span>
-        <label className="row"><input type="checkbox" checked={different} onChange={e => setDifferent(e.target.checked)} />Only differences</label>
+        <span>{t("{count} of {n} fields differ", { count, n: info.changes.length })}{" · "}{t("{kept} unrelated settings kept", { kept: info.kept })}</span>
+        <label className="row"><input type="checkbox" checked={different} onChange={e => setDifferent(e.target.checked)} />{t("Only differences")}</label>
       </div>
       {changes.length ? <TableWrap maxHeight={190}>
-        <table className="small" aria-label="Configuration differences">
-          <thead><tr><th>Generated field</th><th>Effect</th></tr></thead>
+        <table className="small" aria-label={t("Configuration differences")}>
+          <thead><tr><th>{t("Generated field")}</th><th>{t("Effect")}</th></tr></thead>
           <tbody>{changes.map(c => <tr key={c.field}>
-            <td className="mono">{c.field}</td><td>{labels[c.state]}</td>
+            <td className="mono">{c.field}</td><td>{t(labels[c.state])}</td>
           </tr>)}</tbody>
         </table>
-      </TableWrap> : <p className="small">All fields match.</p>}
-      <p className="small muted">Existing values stay private. Lists are replaced as a whole. A merge can change formatting.</p>
+      </TableWrap> : <p className="small">{t("All fields match.")}</p>}
+      <p className="small muted">{t("Existing values stay private. Lists are replaced as a whole. A merge can change formatting.")}</p>
     </>}
-    {info.action === "replace" && <Notice tone="warn">This format cannot be merged. The generated content will replace all existing settings.</Notice>}
-    {info.backup && <p className="small">Backup before saving <code>{info.backup}</code></p>}
+    {info.action === "replace" && <Notice tone="warn">{t("This format cannot be merged. The generated content will replace all existing settings.")}</Notice>}
+    {info.backup && <p className="small">{rich("Backup before saving {backup}", { backup: <code>{info.backup}</code> })}</p>}
     {info.blocked && <Notice tone="warn">{info.blocked}</Notice>}
   </section>;
 }
@@ -72,16 +73,16 @@ export const ReceiptContext = createContext<((r: Receipt) => void) | null>(null)
 function Rollback({ outcome }: Receipt) {
   const { path, backup } = outcome;
   const steps = [
-    "Close the client and keep a copy of any later edits before undoing this change.",
-    backup ? "Copy the backup back to the original location. Keep the backup until you verify the client." :
-      "Anvil created a new file. Move it aside only if you no longer need it.",
+    t("Close the client and keep a copy of any later edits before undoing this change."),
+    backup ? t("Copy the backup back to the original location. Keep the backup until you verify the client.") :
+      t("Anvil created a new file. Move it aside only if you no longer need it."),
     "File: " + path,
     ...(backup ? ["Backup: " + backup] : []),
-    "Reopen the client and check the selected provider and model.",
+    t("Reopen the client and check the selected provider and model."),
   ].join("\n");
   return <div className="small">
     <pre className="integration-steps">{steps}</pre>
-    <CopyButton text={steps} label="Copy recovery steps" />
+    <CopyButton text={steps} label={t("Copy recovery steps")} />
   </div>;
 }
 
@@ -89,8 +90,8 @@ function Rollback({ outcome }: Receipt) {
 export function SaveHistory({ receipts }: { receipts: Receipt[] }) {
   if (!receipts.length) return null;
   return <details className="card integration-tools">
-    <summary>Saved files and recovery ({receipts.length})</summary>
-    <p className="small muted">Latest first for this page visit. Paths are private. For repeated edits, undo the most recent change first.</p>
+    <summary>{t("Saved files and recovery ({n})", { n: receipts.length })}</summary>
+    <p className="small muted">{t("Latest first for this page visit. Paths are private. For repeated edits, undo the most recent change first.")}</p>
     {receipts.map((r, i) => <details key={receipts.length - i}>
       <summary>{r.outcome.path}</summary>
       <Rollback {...r} />
@@ -135,7 +136,7 @@ export function FileBlock({ file, index, onReview, onSave, sensitive }: Props) {
       const [next, regenerated] = await onReview(index, path.trim());
       if (n !== version.current) return;
       if (!regenerated || generatedDiffers(file, regenerated)) {
-        setError("The generated settings changed. Reopen this setup before reviewing it again.");
+        setError(t("The generated settings changed. Reopen this setup before reviewing it again."));
       } else setReview(next);
     } catch (e) {
       if (n === version.current) setError(errorText(e));
@@ -159,38 +160,40 @@ export function FileBlock({ file, index, onReview, onSave, sensitive }: Props) {
     }
   }
 
-  return <div className="card code-file integration-tools" aria-label={"File " + file.path_hint}>
+  return <div className="card code-file integration-tools" aria-label={t("File {path_hint}", { path_hint: file.path_hint })}>
     <div className="code-head">
       <Icon name="file" size={15} />
       <code className="mono">{file.path_hint}</code>
       <Chip>{file.language}</Chip>
-      {file.merge && <Badge>merges</Badge>}
+      {file.merge && <Badge>{t("merges")}</Badge>}
       <span className="spacer" />
       <CopyButton text={file.content} />
       {canSave && <Button size="sm" icon="download" aria-expanded={editing} disabled={busy === "save"}
-        onClick={() => { reset(); setEditing(!editing); }}>Save to file</Button>}
+        onClick={() => { reset(); setEditing(!editing); }}>{t("Save to file")}</Button>}
     </div>
     <pre className="console" tabIndex={0}>{file.content}</pre>
     {editing && <div className="integration-save stack">
-      <label className="stack small">Save path
-        <input aria-label="Save path" value={path} spellCheck={false} autoComplete="off" disabled={busy === "save"}
+      <label className="stack small">
+        {t("Save path")}
+        <input aria-label={t("Save path")} value={path} spellCheck={false} autoComplete="off" disabled={busy === "save"}
           onChange={e => { reset(); setPath(e.target.value); }} />
       </label>
-      <p className="small muted">Review reads this file locally. Check the full path before saving. Choose an existing folder.</p>
-      {sensitive && <Notice tone="warn">Settings may include plain text credentials. Choose a private destination outside shared folders.</Notice>}
+      <p className="small muted">{t("Review reads this file locally. Check the full path before saving. Choose an existing folder.")}</p>
+      {sensitive && <Notice tone="warn">{t("Settings may include plain text credentials. Choose a private destination outside shared folders.")}</Notice>}
       {review && <FileReview key={review.revision} info={review} />}
       <div className="row">
         <Button size="sm" disabled={!path.trim() || !!busy} loading={busy === "review"} onClick={() => void inspect()}>
-          {review || result ? "Check again" : "Review file"}
+          {(review || result) ? t("Check again") : t("Review file")}
         </Button>
         {review && !review.blocked && review.action !== "unchanged" && <Button variant="primary" size="sm" disabled={!!busy}
-          loading={busy === "save"} onClick={() => void save()}>{confirm[review.action]}</Button>}
+          loading={busy === "save"} onClick={() => void save()}>{t(confirm[review.action])}</Button>}
       </div>
       {result && <div>
-        <Notice tone="success">{result.unchanged ? "No changes needed." :
-          `Saved ${result.path}${result.merged ? " (merged into the existing file)" : ""}.${result.backup ? " Previous file kept at " + result.backup + "." : ""}`}</Notice>
+        <Notice tone="success">
+          {result.unchanged ? t("No changes needed.") : result.merged ? result.backup ? t("Saved {path} (merged into the existing file). Previous file kept at {backup}.", { path: result.path, backup: result.backup }) : t("Saved {path} (merged into the existing file).", { path: result.path }) : result.backup ? t("Saved {path}. Previous file kept at {backup}.", { path: result.path, backup: result.backup }) : t("Saved {path}.", { path: result.path })}
+        </Notice>
         {!result.unchanged && <details>
-          <summary>How to undo this change</summary>
+          <summary>{t("How to undo this change")}</summary>
           <Rollback outcome={result} />
         </details>}
       </div>}

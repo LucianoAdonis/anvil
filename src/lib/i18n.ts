@@ -34,6 +34,7 @@ let choice: LangChoice = "system";
 let lang: Lang = "en";
 let words: Record<string, string> = {};
 let terms: Record<string, GlossaryWords> = {};
+let sentences: string[] = [];
 const listeners = new Set<() => void>();
 
 export function parseLangChoice(v: unknown): LangChoice {
@@ -55,12 +56,13 @@ const systemLanguages = () => (navigator.languages?.length ? navigator.languages
 async function apply(next: LangChoice) {
   const to = resolveLang(next, systemLanguages());
   // Loaded only when needed, so an English start stays as small as it was.
-  const [dict, entries] = to === "es"
-    ? await Promise.all([import("./es").then((m) => m.ES), import("./esGlossary").then((m) => m.ES_GLOSSARY)])
-    : [{}, {}];
+  const [dict, entries, data] = to === "es"
+    ? await Promise.all([import("./es").then((m) => m.ES), import("./esGlossary").then((m) => m.ES_GLOSSARY), import("./esData").then((m) => m.ES_DATA)])
+    : [{}, {}, {}];
   choice = next;
   lang = to;
-  words = dict;
+  words = { ...data, ...dict };
+  sentences = Object.keys(data);
   terms = entries;
   document.documentElement.lang = to;
   listeners.forEach((l) => l());
@@ -96,10 +98,17 @@ export const useLangChoice = (): LangChoice => useSyncExternalStore(subscribe, g
 /** The glossary in this language; empty in English. */
 export const glossaryWords = () => terms;
 
+/** The sentences from the Rust side and the bundled data that have a translation; empty in English. */
+export const dataSentences = () => sentences;
+
+/** "Run##noun" is "Run" in English. The note after ## tells apart two uses of a word that
+ *  another language writes differently ("Run" the button, "Run" the column). */
+const plain = (text: string) => (text.includes("##") ? text.slice(0, text.indexOf("##")) : text);
+
 export const msg = <T extends string>(text: T): T => text;
 
 export function t(text: string, values?: Record<string, string | number>): string {
-  const s = words[text] ?? text;
+  const s = words[text] ?? plain(text);
   return values ? s.replace(/\{(\w+)\}/g, (all, k: string) => (k in values ? String(values[k]) : all)) : s;
 }
 
@@ -107,7 +116,7 @@ export function t(text: string, values?: Record<string, string | number>): strin
 export const hasText = (text: string) => lang === "en" || text in words;
 
 export function rich(text: string, parts: Record<string, ReactNode>): ReactNode {
-  const pieces = (words[text] ?? text).split(/\{(\w+)\}/);
+  const pieces = (words[text] ?? plain(text)).split(/\{(\w+)\}/);
   return createElement(Fragment, null, ...pieces.map((p, i) => {
     if (i % 2 === 0) return p;
     const part = p in parts ? parts[p] : `{${p}}`;

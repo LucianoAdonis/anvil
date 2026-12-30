@@ -1,20 +1,21 @@
 import type { CapabilityPhase, CapabilityReport, EngineStatus, ProbeRequest, ThinkingObserved } from "../../lib/api";
 import { isQuickLaunch } from "../../lib/format";
 import { benchable, isCloudTag } from "./startLogic";
+import { msg, t } from "../../lib/i18n";
 
 export const attempts = {
-  fits: "Schema fit",
-  violates: "Schema violation",
-  "not-json": "Unreadable JSON",
-  refused: "Request failed or refused",
-  wrapped: "Text around JSON",
-  truncated: "Output limit reached",
-  empty: "Empty reply",
-  unknown: "Unknown outcome",
+  fits: msg("Schema fit"),
+  violates: msg("Schema violation"),
+  "not-json": msg("Unreadable JSON"),
+  refused: msg("Request failed or refused"),
+  wrapped: msg("Text around JSON"),
+  truncated: msg("Output limit reached"),
+  empty: msg("Empty reply"),
+  unknown: msg("Unknown outcome"),
 };
 export const signals = {
-  reasoning_field: "Reasoning field", think_tags: "Thinking tags",
-  reasoning_tokens: "Reasoning token usage", hidden_tokens: "Possible hidden tokens",
+  reasoning_field: msg("Reasoning field"), think_tags: msg("Thinking tags"),
+  reasoning_tokens: msg("Reasoning token usage"), hidden_tokens: msg("Possible hidden tokens"),
 };
 
 export function safeTag(text?: string | null) {
@@ -23,9 +24,9 @@ export function safeTag(text?: string | null) {
 
 export function probeLocation(endpoint: string) {
   const port = /^loopback:(\d{1,5})$/.exec(endpoint)?.[1];
-  if (port && Number(port) > 0 && Number(port) <= 65535) return "Local port " + port;
-  if (endpoint === "loopback") return "Local server";
-  return /^(lan|remote)(:\d{1,5})?$/.test(endpoint) ? "Network server" : "Location unknown";
+  if (port && Number(port) > 0 && Number(port) <= 65535) return t("Local port {port}", { port });
+  if (endpoint === "loopback") return t("Local server");
+  return /^(lan|remote)(:\d{1,5})?$/.test(endpoint) ? t("Network server") : t("Location unknown");
 }
 
 export function publicModel(id: string) {
@@ -65,12 +66,12 @@ export function sameTarget(r: CapabilityReport, req: ProbeRequest | null) {
 export function changes(r: CapabilityReport, req: ProbeRequest) {
   const notes: string[] = [];
   const pair = (label: string, then?: string | number | null, now?: string | number | null) => {
-    if (!then || !now) notes.push(label + " unconfirmed");
-    else if (then !== now) notes.push(label + " changed from " + then + " to " + now);
+    if (!then || !now) notes.push(t("{label} unconfirmed", { label }));
+    else if (then !== now) notes.push(t("{label} changed from {then} to {now}", { label, then, now }));
   };
-  pair("Build", safeTag(r.engine_version), safeTag(req.engine_version));
-  pair("Context", r.evidence?.context_length, req.context_length);
-  pair("Quantization", safeTag(r.evidence?.quantization), safeTag(req.quantization));
+  pair(t("Build"), safeTag(r.engine_version), safeTag(req.engine_version));
+  pair(t("Context"), r.evidence?.context_length, req.context_length);
+  pair(t("Quantization"), safeTag(r.evidence?.quantization), safeTag(req.quantization));
   return notes;
 }
 
@@ -98,10 +99,10 @@ const phase = (p: CapabilityPhase) => ({
 });
 
 function reviewPhase(p: ReturnType<typeof phase>, expected: number) {
-  if (p.expected !== expected || p.thinking.requests !== expected || p.errors !== 0) return "Incomplete requests";
-  if (p.empty !== 0 || !p.min_output || !p.max_output || p.min_output > p.max_output) return "Empty or unverified output";
-  if (p.estimated !== 0) return "Estimated token counts";
-  if (p.thinking.state !== "on" && p.thinking.state !== "off") return "Mixed or unknown thinking";
+  if (p.expected !== expected || p.thinking.requests !== expected || p.errors !== 0) return t("Incomplete requests");
+  if (p.empty !== 0 || !p.min_output || !p.max_output || p.min_output > p.max_output) return t("Empty or unverified output");
+  if (p.estimated !== 0) return t("Estimated token counts");
+  if (p.thinking.state !== "on" && p.thinking.state !== "off") return t("Mixed or unknown thinking");
   return null;
 }
 
@@ -138,13 +139,13 @@ export function evidence(r: CapabilityReport) {
   const complete = !phaseMismatch && schemaThinking?.requests === 3 && schemaThinking.state === "off" && single?.thinking.state === "off" && four?.thinking.state === "off" && single?.empty === 0 && four?.empty === 0 &&
     single.thinking.requests === 2 && four.thinking.requests === 8 && !gains.errors;
   const thinkingVerdict = (!legacy && !e) || r.thinking.requested !== "off" || observed.state === "unknown" || phaseMismatch ? "unconfirmed" :
-    on ? "ignored" : (legacy || complete) && r.thinking.honoured ? "honoured" : "unconfirmed";
+    on ? msg("ignored") : (legacy || complete) && r.thinking.honoured ? msg("honoured") : msg("unconfirmed");
   const ratio = rate(gains.single_tps) && rate(gains.four_tps) ? gains.four_tps / gains.single_tps : null;
-  const reason = gains.errors !== 0 ? "Request errors" : r.thinking.requested !== "off" ? "Unknown thinking request" :
+  const reason = gains.errors !== 0 ? t("Request errors") : r.thinking.requested !== "off" ? t("Unknown thinking request") :
     single && four ? (reviewPhase(single, 2) ?? reviewPhase(four, 8) ??
-      (phaseMismatch ? "Conflicting request counts" : single.thinking.state !== four.thinking.state ? "Thinking differs by load" : null)) :
-      legacy ? (observed.state === "mixed" || observed.state === "unknown" ? "Mixed or unknown thinking" : null) : "Missing phase evidence";
-  const unavailable = reason ?? (!ratio || !Number.isFinite(ratio) || !rate(gains.gain) || Math.abs(ratio - gains.gain) > 0.005 ? "Unverified rates" : null);
+      (phaseMismatch ? t("Conflicting request counts") : single.thinking.state !== four.thinking.state ? t("Thinking differs by load") : null)) :
+      legacy ? (observed.state === "mixed" || observed.state === "unknown" ? t("Mixed or unknown thinking") : null) : t("Missing phase evidence");
+  const unavailable = reason ?? (!ratio || !Number.isFinite(ratio) || !rate(gains.gain) || Math.abs(ratio - gains.gain) > 0.005 ? t("Unverified rates") : null);
   return {
     version: legacy ? 1 : e ? 2 : null, attempts: details, schema_fits: shape ? r.schema.fits : null,
     requested: r.thinking.requested === "off" ? "off" : "unknown",

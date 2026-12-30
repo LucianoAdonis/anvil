@@ -1,3 +1,4 @@
+import { fromData, FromData } from "../lib/fromData";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   modelBytes,
@@ -28,6 +29,7 @@ import { tipSlug } from "../lib/tips";
 import { useExperience } from "../lib/experience";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { parseOptimizeIntent, selectProfileIntent, useGoTo, type OptimizePrefill } from "../lib/nav";
+import { rich, t } from "../lib/i18n";
 
 type Tab = "optimizer" | "prompts" | "responses";
 
@@ -151,12 +153,12 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
         return;
       }
       const clash = (await api.profilesList()).find((p) => p.name.toLowerCase() === profile.name.toLowerCase());
-      if (clash && !window.confirm(`A profile named "${clash.name}" already exists. Replace it?`)) return;
+      if (clash && !window.confirm(t("A profile named \"{name}\" already exists. Replace it?", { name: clash.name }))) return;
       // Preserve the existing spelling on a case-only clash. Deleting first would lose it on a failed write.
       if (clash) profile.name = clash.name;
       await api.profileSave(profile);
       setCreated(profile.name);
-      notify({ title: "Profile created", text: `${profile.name} is on the Profiles page.`, tone: "ok" });
+      notify({ title: t("Profile created"), text: t("{name} is on the Profiles page.", { name: profile.name }), tone: "ok" });
     } catch (e) {
       setError(errorText(e));
     }
@@ -171,49 +173,49 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
       <div style={{ marginBottom: 16 }}>
         <Notice>
           <span className="row" style={{ gap: 8 }}>
-            Opened from profile <strong>{fromProfile}</strong> with its engine, model and context.
-            <Button size="sm" variant="ghost" icon="profiles" onClick={() => goTo("profiles", selectProfileIntent(fromProfile))}>Back to {fromProfile}</Button>
-            <button type="button" className="link-button small" onClick={() => setFromProfile(null)}>Dismiss</button>
+            {rich("Opened from profile {fromProfile} with its engine, model and context.", { fromProfile: <strong>{fromProfile}</strong> })}
+            <Button size="sm" variant="ghost" icon="profiles" onClick={() => goTo("profiles", selectProfileIntent(fromProfile))}>{t("Back to {fromProfile}", { fromProfile })}</Button>
+            <button type="button" className="link-button small" onClick={() => setFromProfile(null)}>{t("Dismiss")}</button>
           </span>
         </Notice>
       </div>
     )}
     <div className="split-left">
-      <Card className="sticky-panel" aria-label="Optimizer inputs">
-        <CardHeader title="Your setup" level={2} actions={
+      <Card className="sticky-panel" aria-label={t("Optimizer inputs")}>
+        <CardHeader title={t("Your setup")} level={2} actions={
           <span className="small muted" role="status">
-            {busy ? "Updating estimate…" : rec ? `${GOAL_LABELS[rec.goal]} · ${rec.slots} ${rec.slots === 1 ? "slot" : "slots"}` : null}
+            {busy ? t("Updating estimate…") : rec ? `${t(GOAL_LABELS[rec.goal])} · ${rec.slots === 1 ? t("{slots} slot", { slots: rec.slots }) : t("{slots} slots", { slots: rec.slots })}` : null}
           </span>
         } />
         <div className="stack optimizer-fields">
-          <Select label="Goal" value={goal} onChange={(e) => setGoal(e.target.value as OptimizeGoal)}>
-            {GOALS.map((g) => <option key={g} value={g}>{GOAL_LABELS[g]}</option>)}
+          <Select label={t("Goal")} value={goal} onChange={(e) => setGoal(e.target.value as OptimizeGoal)}>
+            {GOALS.map((g) => <option key={g} value={g}>{t(GOAL_LABELS[g])}</option>)}
           </Select>
-          <Select label="Engine" help={<HelpTip term="engine" />} value={engine} onChange={(e) => {
+          <Select label={t("Engine")} help={<HelpTip term="engine" />} value={engine} onChange={(e) => {
             picked.current = true;
             setEngine(e.target.value as EngineKind);
-          }} hint={running ? `Running at ${running.base_url}` : "Not running: recommendations still work"}>
+          }} hint={running ? t("Running at {base_url}", { base_url: running.base_url }) : t("Not running: recommendations still work")}>
             {ENGINES.map((k) => <option key={k} value={k}>{ENGINE_NAMES[k]}</option>)}
           </Select>
-          <Select label="Model" value={model} onChange={(e) => {
+          <Select label={t("Model")} value={model} onChange={(e) => {
             picked.current = true;
             setModel(e.target.value);
             setFileOverride(null);
-          }} hint="What the engine lists; client configs use this id">
-            <option value="">Choose a model</option>
+          }} hint={t("What the engine lists; client configs use this id")}>
+            <option value="">{t("Choose a model")}</option>
             {models.map((m) => <option key={m} value={m}>{m}</option>)}
             {model && !models.includes(model) && <option value={model}>{model}</option>}
             {files.filter((f) => !models.includes(f.file_name.replace(/\.gguf$/i, ""))).map((f) => (
-              <option key={f.path} value={f.file_name.replace(/\.gguf$/i, "")}>{f.file_name} (library)</option>
+              <option key={f.path} value={f.file_name.replace(/\.gguf$/i, "")}>{t("{file_name} (library)", { file_name: f.file_name })}</option>
             ))}
           </Select>
-          <Select label="Model file" help={<HelpTip term="gguf" />} value={modelPath} onChange={(e) => { picked.current = true; setFileOverride(e.target.value); }} hint="Its header drives the memory estimate">
-            <option value="">No file (no estimate)</option>
+          <Select label={t("Model file")} help={<HelpTip term="gguf" />} value={modelPath} onChange={(e) => { picked.current = true; setFileOverride(e.target.value); }} hint={t("Its header drives the memory estimate")}>
+            <option value="">{t("No file (no estimate)")}</option>
             {files.map((f) => <option key={f.path} value={f.path}>{f.file_name} ({bytes(modelBytes(f))})</option>)}
           </Select>
           {many && (
             <TextInput
-              label={goal === "subagents" ? "Agents at once" : "Requests at once"}
+              label={goal === "subagents" ? t("Agents at once") : t("Requests at once")}
               type="number"
               min={1}
               max={16}
@@ -221,12 +223,12 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
               onChange={(e) => setAgents(Math.min(16, Math.max(1, Number(e.target.value) || 1)))}
             />
           )}
-          <Select label="Context per slot" help={<HelpTip term="context" />} value={context ?? ""} onChange={(e) => setContext(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">Recommended for the goal</option>
+          <Select label={t("Context per slot")} help={<HelpTip term="context" />} value={context ?? ""} onChange={(e) => setContext(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">{t("Recommended for the goal")}</option>
             {CONTEXTS.map((c) => <option key={c} value={c}>{ctxLabel(c)}</option>)}
           </Select>
-          <Select label="Draft model" help={<HelpTip term="speculative" />} value={draft} onChange={(e) => setDraft(e.target.value)} hint="Optional, for speculative decoding on llama.cpp">
-            <option value="">None</option>
+          <Select label={t("Draft model")} help={<HelpTip term="speculative" />} value={draft} onChange={(e) => setDraft(e.target.value)} hint={t("Optional, for speculative decoding on llama.cpp")}>
+            <option value="">{t("None")}</option>
             {files.map((f) => <option key={f.path} value={f.path}>{f.file_name}</option>)}
           </Select>
         </div>
@@ -234,44 +236,44 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
 
       <div className="stack-lg" aria-live="polite">
         {error && <Notice tone="error">{error}</Notice>}
-        {current?.failure && <Notice tone="error">Could not update the estimate. {current.failure}</Notice>}
+        {current?.failure && <Notice tone="error">{t("Could not update the estimate. {failure}", { failure: current.failure })}</Notice>}
         {!rec && !busy && !current?.failure && (
-          <EmptyState icon="gauge" title="Pick a model">
-            Choose a model the engine lists, or a GGUF file from the library, to get settings for your goal.
+          <EmptyState icon="gauge" title={t("Pick a model")}>
+            {t("Choose a model the engine lists, or a GGUF file from the library, to get settings for your goal.")}
           </EmptyState>
         )}
         {!rec && busy && <Skeleton height={220} />}
         {rec && (
           <>
             <div className="grid-tiles">
-              <Stat label="Parallel slots" value={rec.slots} hint={isExpert ? undefined : rec.slots === 1 ? "one request at a time" : `${rec.slots} requests at once`} />
-              <Stat label="Context per slot" value={ctxLabel(rec.context_per_slot)} hint={`${ctxLabel(rec.total_context)} in total`} />
-              <Stat label="KV cache" value={rec.kv_cache} hint={rec.kv_per_slot_bytes != null ? `${bytes(rec.kv_per_slot_bytes)} per slot` : "no header to size it"} />
+              <Stat label={t("Parallel slots")} value={rec.slots} hint={isExpert ? undefined : rec.slots === 1 ? t("one request at a time") : t("{slots} requests at once", { slots: rec.slots })} />
+              <Stat label={t("Context per slot")} value={ctxLabel(rec.context_per_slot)} hint={t("{total_context} in total", { total_context: ctxLabel(rec.total_context) })} />
+              <Stat label={t("KV cache")} value={rec.kv_cache} hint={rec.kv_per_slot_bytes != null ? t("{kv_per_slot_bytes} per slot", { kv_per_slot_bytes: bytes(rec.kv_per_slot_bytes) }) : t("no header to size it")} />
               <Stat
-                label="Estimated total memory"
+                label={t("Estimated total memory")}
                 value={rec.fit ? bytes(rec.fit.total_bytes) : "n/a"}
                 tone={!rec.fit ? undefined : rec.fit.verdict === "fits_vram" ? "ok" : rec.fit.verdict === "partial_offload" ? "warn" : "bad"}
-                hint={rec.fit ? `${rec.fit.verdict === "fits_vram" ? "fits" : rec.fit.verdict === "partial_offload" ? "spills to RAM" : "does not fit"}${vram ? ` in ${bytes(vram)}` : ""} (estimate)` : "pick the model file"}
+                hint={rec.fit ? vram ? t("{value} in {vram} (estimate)", { value: rec.fit.verdict === "fits_vram" ? t("fits") : rec.fit.verdict === "partial_offload" ? t("spills to RAM") : t("does not fit"), vram: bytes(vram) }) : t("{value} (estimate)", { value: rec.fit.verdict === "fits_vram" ? t("fits") : rec.fit.verdict === "partial_offload" ? t("spills to RAM") : t("does not fit") }) : t("pick the model file")}
               />
             </div>
 
             {request && <ComparePlans current={{ rec, request }} pinned={pin} pin={setPin} />}
             {rec.warnings.map((w) => <Notice key={w} tone="warn">{w}</Notice>)}
 
-            <Section title="Settings" hint={`${GOAL_LABELS[rec.goal]} on ${ENGINE_NAMES[rec.engine]}`}>
+            <Section title={t("Settings")} hint={t("{goal_labels} on {engine_names}", { goal_labels: t(GOAL_LABELS[rec.goal]), engine_names: ENGINE_NAMES[rec.engine] })}>
               <TableWrap>
-                <table aria-label="Recommended settings">
+                <table aria-label={t("Recommended settings")}>
                   <thead>
-                    <tr><th>Setting</th><th>Value</th><th>Why</th><th>Evidence</th></tr>
+                    <tr><th>{t("Setting")}</th><th>{t("Value")}</th><th>{t("Why")}</th><th>{t("Evidence")}</th></tr>
                   </thead>
                   <tbody>
                     {rec.advice.map((a) => (
                       <tr key={a.id}>
-                        <td className="cell-main">{a.label}</td>
-                        <td className="fig">{a.value}</td>
+                        <td className="cell-main"><FromData text={a.label} /></td>
+                        <td className="fig"><FromData text={a.value} /></td>
                         <td>
-                          {a.why}
-                          {a.apply && <div className="cell-sub"><Icon name="info" size={12} /> {a.apply}</div>}
+                          <FromData text={a.why} />
+                          {a.apply && <div className="cell-sub"><Icon name="info" size={12} /> <FromData text={a.apply} /></div>}
                         </td>
                         <td><EvidenceBadge evidence={a.evidence} /></td>
                       </tr>
@@ -282,45 +284,45 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
             </Section>
 
             {rec.tradeoffs.length > 0 && (
-              <Section title="Trade-offs">
+              <Section title={t("Trade-offs")}>
                 <div className="grid-cards">
-                  {rec.tradeoffs.map((t) => (
-                    <Card key={t.title}>
+                  {rec.tradeoffs.map((item) => (
+                    <Card key={item.title}>
                       <div className="row" style={{ marginBottom: 6 }}>
-                        <strong>{t.title}</strong>
+                        <strong><FromData text={item.title} /></strong>
                         <span className="spacer" />
-                        <EvidenceBadge evidence={t.evidence} />
+                        <EvidenceBadge evidence={item.evidence} />
                       </div>
-                      <div className="small muted">{t.text}</div>
+                      <div className="small muted"><FromData text={item.text} /></div>
                     </Card>
                   ))}
                 </div>
               </Section>
             )}
 
-            <Section title="Apply it">
+            <Section title={t("Apply it")}>
               <Card>
                 {rec.launch.length > 0 && (
                   <>
                     <div className="row" style={{ marginBottom: 8 }}>
-                      <span className="small muted">Starts the engine with these settings</span>
+                      <span className="small muted">{t("Starts the engine with these settings")}</span>
                       <span className="spacer" />
                       <CopyButton text={rec.launch.join("\n")} />
                     </div>
-                    <pre className="console" tabIndex={0} role="region" aria-label="Launch command">{rec.launch.join("\n")}</pre>
+                    <pre className="console" tabIndex={0} role="region" aria-label={t("Launch command")}>{rec.launch.join("\n")}</pre>
                   </>
                 )}
                 <div className="card-foot">
-                  <TextInput label="Profile name" value={profileName} onChange={(e) => setProfileName(e.target.value)} />
+                  <TextInput label={t("Profile name")} value={profileName} onChange={(e) => setProfileName(e.target.value)} />
                   <span className="spacer" />
-                  <Button variant="primary" icon="plus" onClick={() => void createProfile()}>Create profile</Button>
+                  <Button variant="primary" icon="plus" onClick={() => void createProfile()}>{t("Create profile")}</Button>
                 </div>
                 {created && (
                   <div style={{ marginTop: 12 }}>
                     <Notice tone="success">
                       <span className="row" style={{ gap: 8 }}>
-                        Saved as profile <strong>{created}</strong>.
-                        <Button size="sm" icon="profiles" onClick={() => goTo("profiles", selectProfileIntent(created))}>Open {created}</Button>
+                        {rich("Saved as profile {created}.", { created: <strong>{created}</strong> })}
+                        <Button size="sm" icon="profiles" onClick={() => goTo("profiles", selectProfileIntent(created))}>{t("Open {created}", { created })}</Button>
                       </span>
                     </Notice>
                   </div>
@@ -330,7 +332,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
             </Section>
 
             {rec.engine === "llamacpp" && (
-              <Section title="Check it with real runs" hint="Measured, not estimated">
+              <Section title={t("Check it with real runs")} hint={t("Measured, not estimated")}>
                 {modelPath
                   ? <TunePanel
                       goal={rec.goal}
@@ -341,29 +343,29 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
                       agents={many ? agents : null}
                       defaultName={profileName.trim() || rec.profile.name}
                     />
-                  : <Notice>Pick the model file to tune these settings with real runs on this PC.</Notice>}
+                  : <Notice>{t("Pick the model file to tune these settings with real runs on this PC.")}</Notice>}
               </Section>
             )}
 
             {rec.clients.length > 0 && client && (
-              <Section title="Client configs" hint="Same endpoint, same model">
+              <Section title={t("Client configs")} hint={t("Same endpoint, same model")}>
                 <SegmentedControl
-                  label="Client"
+                  label={t("Client")}
                   value={String(clientTab)}
                   onChange={(id) => setClientTab(Number(id))}
-                  options={rec.clients.map((c, i) => ({ id: String(i), label: c.title }))}
+                  options={rec.clients.map((c, i) => ({ id: String(i), label: fromData(c.title) }))}
                 />
                 <div className="stack" style={{ marginTop: 12 }}>
-                  {client.notes.slice(0, 2).map((n) => <Tip key={n} id={`optimize:client:${tipSlug(n)}`} title={n.length > 90 ? `${n.slice(0, 88)}...` : n}>{n}</Tip>)}
+                  {client.notes.slice(0, 2).map((n) => <Tip key={n} id={`optimize:client:${tipSlug(n)}`} title={n.length > 90 ? `${fromData(n).slice(0, 88)}...` : fromData(n)}><FromData text={n} /></Tip>)}
                   {client.files.filter((f) => !["bash", "powershell"].includes(f.language)).map((f) => (
-                    <div className="card code-file" key={f.path_hint} aria-label={`File ${f.path_hint}`}>
+                    <div className="card code-file" key={f.path_hint} aria-label={t("File {path_hint}", { path_hint: f.path_hint })}>
                       <div className="code-head">
                         <Icon name="file" size={15} />
                         <code className="mono">{f.path_hint}</code>
                         <span className="spacer" />
                         <CopyButton text={f.content} />
                       </div>
-                      <pre className="console" tabIndex={0} role="region" aria-label={`Contents of ${f.path_hint}`}>{f.content}</pre>
+                      <pre className="console" tabIndex={0} role="region" aria-label={t("Contents of {path_hint}", { path_hint: f.path_hint })}>{f.content}</pre>
                     </div>
                   ))}
                 </div>
@@ -396,17 +398,17 @@ export default function Optimize() {
   return (
     <div className="page">
       <PageHeader
-        title="Optimize"
-        description="Plan engine settings, build a prompt or check replies locally."
+        title={t("Optimize")}
+        description={t("Plan engine settings, build a prompt or check replies locally.")}
         actions={
           <SegmentedControl<Tab>
-            label="Optimize views"
+            label={t("Optimize views")}
             value={tab}
             onChange={setTab}
             options={[
-              { id: "optimizer", label: "Optimizer", icon: "gauge" },
-              { id: "prompts", label: "Prompt builder", icon: "sparkles" },
-              { id: "responses", label: "Response checks", icon: "check" },
+              { id: "optimizer", label: t("Optimizer"), icon: "gauge" },
+              { id: "prompts", label: t("Prompt builder"), icon: "sparkles" },
+              { id: "responses", label: t("Response checks"), icon: "check" },
             ]}
           />
         }

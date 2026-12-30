@@ -60,6 +60,8 @@ function ScoreBar({ label, value, scale, reference }: { label: string; value: nu
 
 type DiscoverSection = "general" | "specialized" | "mlx";
 
+const sentenceCase = (s: string) => s[0].toUpperCase() + s.slice(1);
+
 export default function Discover() {
   // General chat and coding models (the Model Hub) or single-job models (docs/SPECIALIZED.md).
   const [section, setSection] = useState<DiscoverSection>("general");
@@ -238,7 +240,7 @@ export default function Discover() {
           {t("Strength")}
           <select aria-label={t("Strength")} value={strength} onChange={(e) => setStrength(e.target.value)}>
             <option value="">{t("Any")}</option>
-            {STRENGTHS.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
+            {STRENGTHS.map((s) => <option key={s} value={s}>{sentenceCase(fromData(s))}</option>)}
           </select>
         </label>
         <label className="inline">

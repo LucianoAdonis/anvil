@@ -3,26 +3,27 @@ import { ENGINE_NAMES, GOAL_LABELS, type OptimizeRequest, type Recommendation } 
 import { bytes } from "../../lib/format";
 import { baseName } from "../../lib/prompts";
 import { Button, Card, CardHeader, TableWrap } from "../ui";
+import { t } from "../../lib/i18n";
 
 export interface PlanSnapshot { request: OptimizeRequest; rec: Recommendation }
 
 function fields({ request: input, rec }: PlanSnapshot): [string, string][] {
   const p = rec.profile;
   return [
-    ["Goal", GOAL_LABELS[input.goal]], ["Engine", ENGINE_NAMES[input.engine]],
-    ["Model", baseName(input.model)], ["GGUF file", input.model_path ? baseName(input.model_path) : "None"],
-    ["Requested concurrency", input.agents?.toString() ?? "Goal default"],
-    ["Parallel slots", String(rec.slots)], ["Context per slot", rec.context_per_slot.toLocaleString()],
-    ["Total context", rec.total_context.toLocaleString()], ["KV cache", rec.kv_cache],
-    ["KV per slot", rec.kv_per_slot_bytes != null ? bytes(rec.kv_per_slot_bytes) : "Unknown"],
-    ["Total memory estimate", rec.fit ? bytes(rec.fit.total_bytes) : "Unknown"],
-    ["GPU budget", rec.fit?.vram_bytes != null ? bytes(rec.fit.vram_bytes) : "Unknown"],
-    ["GPU layers", String(p.gpu_layers)], ["CPU expert layers", String(p.cpu_moe ?? "Default")],
-    ["Flash attention", p.flash_attention == null ? "Default" : p.flash_attention ? "On" : "Off"],
-    ["Batch / microbatch", `${p.batch ?? "Default"} / ${p.ubatch ?? "Default"}`],
-    ["Draft model", p.draft_model ? baseName(p.draft_model) : "None"],
-    ["Thinking request", p.thinking], ["Temperature", String(p.temperature ?? "Default")],
-    ["Verification levels", rec.verify_levels.join(", ")],
+    [t("Goal"), t(GOAL_LABELS[input.goal])], [t("Engine"), ENGINE_NAMES[input.engine]],
+    [t("Model"), baseName(input.model)], [t("GGUF file"), input.model_path ? baseName(input.model_path) : t("None")],
+    [t("Requested concurrency"), input.agents?.toString() ?? t("Goal default")],
+    [t("Parallel slots"), String(rec.slots)], [t("Context per slot"), rec.context_per_slot.toLocaleString()],
+    [t("Total context"), rec.total_context.toLocaleString()], [t("KV cache"), rec.kv_cache],
+    [t("KV per slot"), rec.kv_per_slot_bytes != null ? bytes(rec.kv_per_slot_bytes) : t("Unknown")],
+    [t("Total memory estimate"), rec.fit ? bytes(rec.fit.total_bytes) : t("Unknown")],
+    [t("GPU budget"), rec.fit?.vram_bytes != null ? bytes(rec.fit.vram_bytes) : t("Unknown")],
+    [t("GPU layers"), String(p.gpu_layers)], [t("CPU expert layers"), String(p.cpu_moe ?? t("Default"))],
+    [t("Flash attention"), p.flash_attention == null ? t("Default") : p.flash_attention ? t("On") : t("Off")],
+    [t("Batch / microbatch"), `${p.batch ?? t("Default")} / ${p.ubatch ?? t("Default")}`],
+    [t("Draft model"), p.draft_model ? baseName(p.draft_model) : t("None")],
+    [t("Thinking request"), p.thinking], [t("Temperature"), String(p.temperature ?? t("Default"))],
+    [t("Verification levels"), rec.verify_levels.join(", ")],
   ];
 }
 
@@ -35,30 +36,30 @@ export function ComparePlans({ current, pinned, pin }: {
 }) {
   const [changed, setChanged] = useState(true);
   if (!pinned) return <div className="row">
-    <Button size="sm" onClick={() => pin(current)}>Pin recommendation</Button>
-    <span className="small muted">Change the setup to compare plans without creating a profile.</span>
+    <Button size="sm" onClick={() => pin(current)}>{t("Pin recommendation")}</Button>
+    <span className="small muted">{t("Change the setup to compare plans without creating a profile.")}</span>
   </div>;
   const previous = fields(pinned);
   const rows = fields(current).map(([label, value], i) => ({ label, value, before: previous[i][1] }))
     .filter((row) => !changed || row.value !== row.before);
-  return <Card className="stack" as="section" aria-label="Pinned recommendation">
-    <CardHeader title="Compare recommendations" level={2} />
+  return <Card className="stack" as="section" aria-label={t("Pinned recommendation")}>
+    <CardHeader title={t("Compare recommendations")} level={2} />
     <div className="row">
-      <Button size="sm" onClick={() => pin(current)}>Replace pin</Button>
-      <Button size="sm" variant="ghost" onClick={() => pin(null)}>Remove pin</Button>
-      <label className="check"><input type="checkbox" checked={changed} onChange={(e) => setChanged(e.target.checked)} />Show differences only</label>
+      <Button size="sm" onClick={() => pin(current)}>{t("Replace pin")}</Button>
+      <Button size="sm" variant="ghost" onClick={() => pin(null)}>{t("Remove pin")}</Button>
+      <label className="check"><input type="checkbox" checked={changed} onChange={(e) => setChanged(e.target.checked)} />{t("Show differences only")}</label>
     </div>
-    <p className="small muted">Pinned {GOAL_LABELS[pinned.request.goal]} for {baseName(pinned.request.model)}. These plans are recommendations. Actual settings and speed need a benchmark.</p>
+    <p className="small muted">{t("Pinned {goal_labels} for {model}. These plans are recommendations. Actual settings and speed need a benchmark.", { goal_labels: t(GOAL_LABELS[pinned.request.goal]), model: baseName(pinned.request.model) })}</p>
     {rows.length > 0 ? <TableWrap maxHeight={360}>
-      <table aria-label="Recommended setup differences">
-        <thead><tr><th>Setting</th><th>Pinned</th><th>Current</th></tr></thead>
+      <table aria-label={t("Recommended setup differences")}>
+        <thead><tr><th>{t("Setting")}</th><th>{t("Pinned")}</th><th>{t("Current")}</th></tr></thead>
         <tbody>{rows.map(({ label, value, before }) => <tr key={label}>
           <td>{label}</td><td>{before}</td><td>{before === value ? value : <strong>{value}</strong>}</td>
         </tr>)}</tbody>
       </table>
-    </TableWrap> : <p className="small muted">No differences in the displayed settings. Change an input or show all rows.</p>}
+    </TableWrap> : <p className="small muted">{t("No differences in the displayed settings. Change an input or show all rows.")}</p>}
     {!!pinned.rec.warnings.length && <details>
-      <summary>Pinned warnings ({pinned.rec.warnings.length})</summary>
+      <summary>{t("Pinned warnings ({n})", { n: pinned.rec.warnings.length })}</summary>
       <ul>{pinned.rec.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul>
     </details>}
   </Card>;

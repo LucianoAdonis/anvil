@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, ENGINE_NAMES, type BenchResult, type EngineKind, type ShareSubmission } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { Button, Modal, Notice, TextInput } from "../ui";
+import { t } from "../../lib/i18n";
 
 /** Session flag: the user asked not to see the preview again until Anvil restarts. */
 const SKIP_KEY = "anvil.share.skipPreview";
@@ -33,20 +34,20 @@ export function canShare(r: BenchResult): boolean {
 /** The payload as labelled rows, in the order a person reads it. Every field sent is listed. */
 export function shareFields(s: ShareSubmission): [string, string][] {
   const rows: [string, string][] = [
-    ["Model name (public)", s.model],
-    ["Engine", `${ENGINE_NAMES[s.engine as EngineKind] ?? s.engine}${s.engine_version ? ` ${s.engine_version}` : ""}`],
-    ["Run", `${s.run_type ?? "suite"}, suite ${s.suite}`],
-    ["Thinking", s.thinking_observed && s.thinking_observed !== s.thinking ? `requested ${s.thinking}, observed ${s.thinking_observed}` : s.thinking],
-    ["Context and slots", `${s.context ?? "not reported"} context, ${s.parallel ?? "not reported"} slots`],
-    ["Quant and KV cache", `${s.quant ?? "unknown"}, KV ${s.kv_type ?? "unknown"}`],
-    ["Hardware", `${s.hardware.os}; ${s.hardware.cpu}; ${s.hardware.ram_gb} GB RAM; ${s.hardware.gpus.join(", ") || "no GPU"}; ${s.hardware.vram_gb} GB VRAM`],
+    [t("Model name (public)"), s.model],
+    [t("Engine"), `${ENGINE_NAMES[s.engine as EngineKind] ?? s.engine}${s.engine_version ? ` ${s.engine_version}` : ""}`],
+    [t("Run##noun"), `${s.run_type ?? "suite"}, suite ${s.suite}`],
+    [t("Thinking"), s.thinking_observed && s.thinking_observed !== s.thinking ? t("requested {thinking}, observed {thinking_observed}", { thinking: t(s.thinking), thinking_observed: s.thinking_observed }) : s.thinking],
+    [t("Context and slots"), t("{context} context, {parallel} slots", { context: s.context ?? t("not reported"), parallel: s.parallel ?? t("not reported") })],
+    [t("Quant and KV cache"), `${s.quant ?? "unknown"}, KV ${s.kv_type ?? "unknown"}`],
+    [t("Hardware"), `${s.hardware.os}; ${s.hardware.cpu}; ${s.hardware.ram_gb} GB RAM; ${s.hardware.gpus.join(", ") || "no GPU"}; ${s.hardware.vram_gb} GB VRAM`],
   ];
-  if (s.scenarios.length > 0) rows.push(["Speed numbers", `${s.scenarios.map((x) => x.id).join(", ")}: medians of time to first token, prefill, decode and total tok/s, output length, errors`]);
-  if (s.quality) rows.push(["Quality", `${s.quality.passed} of ${s.quality.questions} right, time and tokens (never the questions or answers)`]);
-  if (s.agents) rows.push(["Multi-agent", `${s.agents.levels.map((l) => l.agents).join(", ")} agents: throughput, latency, fairness, cache reuse`]);
-  rows.push(["Validity", s.validity + (s.settings_not_verified ? `, settings not verified (${(s.settings_mismatch ?? []).join(", ")})` : "")]);
-  rows.push(["Result", `${s.result_id}, run at ${s.created_at}, Anvil ${s.anvil_version}`]);
-  rows.push(["Install id", `${s.install_id} (random, made for sharing; the server keeps only a hash of it)`]);
+  if (s.scenarios.length > 0) rows.push([t("Speed numbers"), t("{scenarios}: medians of time to first token, prefill, decode and total tok/s, output length, errors", { scenarios: s.scenarios.map((x) => x.id).join(", ") })]);
+  if (s.quality) rows.push([t("Quality"), t("{passed} of {questions} right, time and tokens (never the questions or answers)", { passed: s.quality.passed, questions: s.quality.questions })]);
+  if (s.agents) rows.push(["Multi-agent", t("{levels} agents: throughput, latency, fairness, cache reuse", { levels: s.agents.levels.map((l) => l.agents).join(", ") })]);
+  rows.push([t("Validity"), s.validity + (s.settings_not_verified ? t(", settings not verified ({settings_mismatch})", { settings_mismatch: (s.settings_mismatch ?? []).join(", ") }) : "")]);
+  rows.push([t("Result"), t("{result_id}, run at {created_at}, Anvil {anvil_version}", { result_id: s.result_id, created_at: s.created_at, anvil_version: s.anvil_version })]);
+  rows.push([t("Install id"), t("{install_id} (random, made for sharing; the server keeps only a hash of it)", { install_id: s.install_id })]);
   return rows;
 }
 
@@ -86,29 +87,30 @@ export default function ShareDialog({ results, onShare, onClose }: { results: Be
 
   return (
     <Modal
-      title={one ? "Share this result?" : `Share ${results.length} results?`}
+      title={one ? t("Share this result?") : t("Share {n} results?", { n: results.length })}
       onClose={onClose}
       width={640}
       footer={
         <>
           {one && (
             <label className="row small" style={{ marginRight: "auto" }}>
-              <input type="checkbox" checked={skip} onChange={(e) => setSkipState(e.target.checked)} /> Do not ask again until Anvil restarts
+              <input type="checkbox" checked={skip} onChange={(e) => setSkipState(e.target.checked)} />{" "}
+              {t("Do not ask again until Anvil restarts")}
             </label>
           )}
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
           <Button variant="primary" icon="share" disabled={!!one && !preview} onClick={confirm} data-autofocus>
-            {one ? "Share" : `Share ${results.length} results`}
+            {one ? t("Share") : t("Share {n} results", { n: results.length })}
           </Button>
         </>
       }
     >
       {error && <Notice tone="error">{error}</Notice>}
-      {one && !preview && !error && <p className="muted">Preparing what would be sent...</p>}
+      {one && !preview && !error && <p className="muted">{t("Preparing what would be sent...")}</p>}
       {shown && (
         <>
-          <p className="muted">This is everything sent to the community list. You can withdraw it later from the result's row.</p>
-          <TextInput label="Public model name" hint="Rename it if the name says more than you want public (a private fine-tune's tag, say)." value={model} onChange={(e) => setModel(e.target.value)} maxLength={200} />
+          <p className="muted">{t("This is everything sent to the community list. You can withdraw it later from the result's row.")}</p>
+          <TextInput label={t("Public model name")} hint={t("Rename it if the name says more than you want public (a private fine-tune's tag, say).")} value={model} onChange={(e) => setModel(e.target.value)} maxLength={200} />
           <table className="share-fields">
             <tbody>
               {shareFields(shown).map(([k, v]) => (
@@ -120,18 +122,18 @@ export default function ShareDialog({ results, onShare, onClose }: { results: Be
             </tbody>
           </table>
           <details>
-            <summary>View raw JSON</summary>
+            <summary>{t("View raw JSON")}</summary>
             <pre className="mono small" style={{ maxHeight: 280, overflow: "auto" }}>{JSON.stringify(shown, null, 2)}</pre>
           </details>
         </>
       )}
       {!one && (
         <>
-          <p>Each result sends its model name, engine and version, run type, thinking state, context, slots, quant, KV cache type, speed or quality numbers, a hardware summary (OS, CPU, RAM, GPUs, VRAM), its id and time, and a random install id the server keeps only as a hash. Share one at a time to see and edit each payload.</p>
+          <p>{t("Each result sends its model name, engine and version, run type, thinking state, context, slots, quant, KV cache type, speed or quality numbers, a hardware summary (OS, CPU, RAM, GPUs, VRAM), its id and time, and a random install id the server keeps only as a hash. Share one at a time to see and edit each payload.")}</p>
           <ul className="small">
             {results.map((r) => (
               <li key={r.id}>
-                {r.model} on {ENGINE_NAMES[r.engine as EngineKind] ?? r.engine}, {r.run_type ?? "suite"}
+                {t("{model} on {engine_names}, {run_type}", { model: r.model, engine_names: ENGINE_NAMES[r.engine as EngineKind] ?? r.engine, run_type: r.run_type ?? t("suite") })}
               </li>
             ))}
           </ul>
