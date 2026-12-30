@@ -15,7 +15,7 @@ import { currentPreset, PresetPicker, PresetsModal, ReadingCard, SetupCard } fro
 import { activeMemories, effectiveSettings, estimateTokens, newId, planRequest, roomForAttachment, titleFrom } from "../lib/chatPrompt";
 import { displayTitle, focusMode, headerControls, lastChat, looksLikePath, modelLabel, resolveAvatars, type HeaderControls } from "../lib/chatView";
 import { readAttachment } from "../lib/attachments";
-import { documentKind, keepStart, pageCount, pagesLabel } from "../lib/documents";
+import { documentKind, keepRelevant, keepStart, pageCount, pagesLabel } from "../lib/documents";
 import { errorText, num } from "../lib/format";
 import { ForNewcomers, useExperience } from "../lib/experience";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
@@ -1098,15 +1098,26 @@ export default function Chat({ onNavigate, active = true }: {
   ) : null;
 
   const cut = tooLong && tooLong.room > 0 ? keepStart(tooLong.file.data, tooLong.room) : "";
+  const replaceLong = (data: string) => { setAttachError(null); setAttachments((prev) => prev.map((a, i) => (i === tooLong?.index ? { ...a, data } : a))); };
+  const keepAboutQuestion = () => {
+    const part = tooLong && keepRelevant(tooLong.file.data, input, tooLong.room);
+    if (part) replaceLong(part);
+    else setAttachError(t("No part of {name} that fits has the words of your question. Use words the document uses, or keep its start.", { name: tooLong?.file.name ?? "" }));
+  };
   const documentNotice = reading ? (
     <p className="small muted" role="status">{t("Reading {reading}…", { reading })}</p>
   ) : tooLong ? (
     <Notice tone="warn">
       {t("{name} is too long for this model: about {tokens} tokens, and it can hold {context} with the reply.", { name: tooLong.file.name, tokens: num(estimateTokens(tooLong.file.data)), context: num(context ?? 0) })}{" "}
       {cut ? (
-        <button type="button" className="link-button" onClick={() => setAttachments((prev) => prev.map((a, i) => (i === tooLong.index ? { ...a, data: cut } : a)))}>
-          {pageCount(cut) > 0 ? t("Keep the first {cut} of {data}", { cut: pageCount(cut), data: pagesLabel(tooLong.file.data) }) : t("Keep the start that fits")}
-        </button>
+        <>
+          {input.trim()
+            ? <button type="button" className="link-button" onClick={keepAboutQuestion}>{t("Keep the parts about my question")}</button>
+            : t("Write your question first to keep the parts about it.")}{" "}
+          <button type="button" className="link-button" onClick={() => replaceLong(cut)}>
+            {pageCount(cut) > 0 ? t("Keep the first {cut} of {data}", { cut: pageCount(cut), data: pagesLabel(tooLong.file.data) }) : t("Keep the start that fits")}
+          </button>
+        </>
       ) : t("Load the model with a longer context, or lower the max tokens in the chat settings.")}
     </Notice>
   ) : plan.droppedFiles.length > 0 ? (

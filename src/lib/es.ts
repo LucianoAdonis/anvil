@@ -874,4 +874,7 @@ export const ES: Record<string, string> = {
   "Downloading {file}, {percent}% of {size}.": "Descargando {file}, {percent}% de {size}.",
   "Engine download": "Descarga del motor",
   "The installation of {kind} did not finish. Try again.": "La instalación de {kind} no terminó. Inténtalo de nuevo.",
+  "Keep the parts about my question": "Dejar solo las partes sobre mi pregunta",
+  "Write your question first to keep the parts about it.": "Escribe primero tu pregunta para dejar solo las partes que tratan de ella.",
+  "No part of {name} that fits has the words of your question. Use words the document uses, or keep its start.": "Ninguna parte de {name} que quepa tiene las palabras de tu pregunta. Usa palabras del documento o deja solo el inicio.",
 };
