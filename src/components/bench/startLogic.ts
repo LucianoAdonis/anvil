@@ -1,4 +1,5 @@
 // Pure parts of "Start a model" on the Benchmarks page: which engine and model count as ready.
+import { t } from "../../lib/i18n";
 import type { EngineKind, EngineRun, EngineStatus } from "../../lib/api";
 
 /** Engines whose models Anvil can load from the Benchmarks page. */
@@ -97,7 +98,7 @@ export function crashedRun(runs: EngineRun[], launchedUrl: string | null, key?: 
   const r = loadRun(runs, launchedUrl, key);
   if (!r || (r.state !== "crashed" && r.state !== "stopped")) return null;
   const last = r.last_lines.filter((l) => l.trim()).slice(-1)[0];
-  return r.note ?? (last ? `llama-server stopped: ${last}` : "llama-server stopped before the model was ready.");
+  return r.note ?? (last ? t("llama-server stopped: {last}", { last }) : t("llama-server stopped before the model was ready."));
 }
 
 /** True while the server Anvil started for this load is still starting by its own account: its
@@ -110,5 +111,5 @@ export function stillStarting(runs: EngineRun[], launchedUrl: string | null, key
 export function elapsedText(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   if (s < 60) return `${s} s`;
-  return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+  return t("{s} min {padStart} s", { s: Math.floor(s / 60), padStart: String(s % 60).padStart(2, "0") });
 }

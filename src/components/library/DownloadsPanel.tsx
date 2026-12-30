@@ -1,9 +1,13 @@
+import { msg, t } from "../../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { api, type DownloadItem, type DownloadState } from "../../lib/api";
 import { bytes, errorText } from "../../lib/format";
 import { Badge, Button, Card, CardHeader, Icon, Notice, ProgressBar, type Tone } from "../ui";
 import RunModelButton from "../engines/RunModelButton";
 
+const LABEL: Record<DownloadState, string> = {
+  queued: msg("queued"), running: msg("running"), paused: msg("paused"), done: msg("done"), failed: msg("failed"), cancelled: msg("cancelled"),
+};
 const TONE: Record<DownloadState, Tone> = {
   queued: "neutral",
   running: "accent",
@@ -15,10 +19,10 @@ const TONE: Record<DownloadState, Tone> = {
 
 export function eta(s: number | null): string {
   if (s == null || !Number.isFinite(s)) return "";
-  if (s < 60) return `${Math.ceil(s)} s left`;
-  if (s < 3600) return `${Math.ceil(s / 60)} min left`;
+  if (s < 60) return t("{s} s left", { s: Math.ceil(s) });
+  if (s < 3600) return t("{s} min left", { s: Math.ceil(s / 60) });
   const h = Math.floor(s / 3600);
-  return `${h} h ${Math.round((s - h * 3600) / 60)} min left`;
+  return t("{h} h {h2} min left", { h, h2: Math.round((s - h * 3600) / 60) });
 }
 
 function fileName(path: string): string {
@@ -71,7 +75,7 @@ export default function DownloadsPanel({ onDone }: { onDone?: (item: DownloadIte
   }
 
   function cancel(i: DownloadItem) {
-    if (!window.confirm(`Cancel ${fileName(i.path)}? The partly downloaded data is deleted.`)) return;
+    if (!window.confirm(t("Cancel {path}? The partly downloaded data is deleted.", { path: fileName(i.path) }))) return;
     void act(() => api.downloadCancel(i.id));
   }
 
@@ -81,14 +85,14 @@ export default function DownloadsPanel({ onDone }: { onDone?: (item: DownloadIte
   return (
     <Card as="section" className="downloads">
       <CardHeader
-        title="Downloads"
+        title={t("Downloads")}
         icon={<span className="stat-icon"><Icon name="download" size={15} /></span>}
         actions={
           items.length > 0 && (
             <>
-              <span className="small muted">{active.length > 0 ? `${active.length} downloading at ${bytes(totalSpeed)}/s` : "Nothing downloading"}</span>
+              <span className="small muted">{active.length > 0 ? t("{active} downloading at {totalSpeed}/s", { active: active.length, totalSpeed: bytes(totalSpeed) }) : t("Nothing downloading")}</span>
               <Button size="sm" variant="ghost" icon="check" onClick={() => void act(() => api.downloadsClearFinished())} disabled={!items.some((i) => ["done", "failed", "cancelled"].includes(i.state))}>
-                Clear finished
+                {t("Clear finished")}
               </Button>
             </>
           )
@@ -96,7 +100,7 @@ export default function DownloadsPanel({ onDone }: { onDone?: (item: DownloadIte
       />
       {error && <Notice tone="error">{error}</Notice>}
       {items.length === 0 ? (
-        <p className="small muted">No downloads. Files you download from Hugging Face are queued here and resume after a restart.</p>
+        <p className="small muted">{t("No downloads. Files you download from Hugging Face are queued here and resume after a restart.")}</p>
       ) : (
         <div className="stack">
           {items.map((i) => {
@@ -109,33 +113,33 @@ export default function DownloadsPanel({ onDone }: { onDone?: (item: DownloadIte
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
                       <strong className="truncate">{name}</strong>
-                      <Badge tone={TONE[i.state]} dot={i.state === "running"}>{i.state}</Badge>
+                      <Badge tone={TONE[i.state]} dot={i.state === "running"}>{t(LABEL[i.state])}</Badge>
                     </div>
-                    <p className="small subtle mono truncate">from {i.repo}</p>
+                    <p className="small subtle mono truncate">{t("from {repo}", { repo: i.repo })}</p>
                   </div>
                   <div className="row" style={{ flexWrap: "nowrap", gap: 4 }}>
                     {live && (
-                      <Button size="sm" variant="ghost" icon="stop" aria-label={`Pause ${name}`} title="Pause" onClick={() => void act(() => api.downloadPause(i.id))} />
+                      <Button size="sm" variant="ghost" icon="stop" aria-label={t("Pause {name}", { name })} title={t("Pause")} onClick={() => void act(() => api.downloadPause(i.id))} />
                     )}
                     {/* The next step after a download: load it. */}
                     {i.state === "done" && /\.gguf$/i.test(name) && (
                       <RunModelButton target={{ path: i.dest, file_name: name, name: null }} label={name} />
                     )}
                     {(i.state === "paused" || i.state === "failed") && (
-                      <Button size="sm" icon="play" aria-label={`Resume ${name}`} onClick={() => void act(() => api.downloadResume(i.id))}>Resume</Button>
+                      <Button size="sm" icon="play" aria-label={t("Resume {name}", { name })} onClick={() => void act(() => api.downloadResume(i.id))}>{t("Resume")}</Button>
                     )}
                     {i.state !== "done" && i.state !== "cancelled" ? (
-                      <Button size="sm" variant="ghost" icon="x" aria-label={`Cancel ${name}`} title="Cancel" onClick={() => cancel(i)} />
+                      <Button size="sm" variant="ghost" icon="x" aria-label={t("Cancel {name}", { name })} title={t("Cancel")} onClick={() => cancel(i)} />
                     ) : (
-                      <Button size="sm" variant="ghost" icon="trash" aria-label={`Remove ${name} from the list`} title="Remove from the list" onClick={() => void act(() => api.downloadRemove(i.id))} />
+                      <Button size="sm" variant="ghost" icon="trash" aria-label={t("Remove {name} from the list", { name })} title={t("Remove from the list")} onClick={() => void act(() => api.downloadRemove(i.id))} />
                     )}
                   </div>
                 </div>
-                <ProgressBar label={`Download of ${name}`} value={frac * 100} max={100} size="lg" tone={i.state === "done" ? "ok" : i.state === "failed" ? "bad" : i.state === "paused" ? "warn" : undefined} />
+                <ProgressBar label={t("Download of {name}", { name })} value={frac * 100} max={100} size="lg" tone={i.state === "done" ? "ok" : i.state === "failed" ? "bad" : i.state === "paused" ? "warn" : undefined} />
                 <p className="small muted num">
                   {i.total > 0 ? `${bytes(i.downloaded)} / ${bytes(i.total)} (${Math.round(frac * 100)}%)` : `${bytes(i.downloaded)}`}
                   {i.state === "running" && i.speed_bps > 0 ? ` · ${bytes(i.speed_bps)}/s · ${eta(i.eta_s)}` : ""}
-                  {i.state === "running" && i.connections > 1 ? ` · ${i.connections} connections` : ""}
+                  {i.state === "running" && i.connections > 1 ? t(" · {connections} connections", { connections: i.connections }) : ""}
                 </p>
                 {i.state === "running" && i.notice && <p className="small" style={{ color: "var(--warn)" }}>{i.notice}</p>}
                 {i.error && <p className="small" style={{ color: "var(--bad)" }}>{i.error}</p>}

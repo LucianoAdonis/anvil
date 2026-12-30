@@ -29,6 +29,13 @@ function used(): Set<string> {
 const FROM_DATA = [
   ...[...readFileSync("crates/anvil-core/src/library/catalog.rs", "utf8").matchAll(/"([A-Z][^"\n]{40,}\.)"/g)].map((m) => m[1]),
   ...[...readFileSync("crates/anvil-core/src/chat_presets.rs", "utf8").matchAll(/builtin\("\w+", "([^"]+)", "([^"]+)"/g)].flatMap((m) => [m[1], m[2]]),
+  // Engine cards: what each engine is, how to connect it and why it suits this PC.
+  ...[/(?:tagline: |"#[0-9a-f]{6}",\s*)"([^"]+)"/g, /"(Detect and connect[^"]+)"/g, /=> \(\d+, "([^"]+)"/g]
+    .flatMap((re) => [...readFileSync("crates/anvil-core/src/engines/catalog.rs", "utf8").split("#[cfg(test)]")[0].matchAll(re)].map((m) => m[1])),
+  "Official CUDA build for your NVIDIA GPU.",
+  ...JSON.parse(readFileSync("data/builds.json", "utf8")).tiers.flatMap((x: { name: string; summary: string }) => [x.name, x.summary]),
+  JSON.parse(readFileSync("data/builds.json", "utf8")).note,
+  ...JSON.parse(readFileSync("data/specialized.json", "utf8")).categories.flatMap((x: { label: string; description: string }) => [x.label, x.description]),
   "valid", "noisy", "invalid", "on", "off", "default", "not recorded",
 ];
 

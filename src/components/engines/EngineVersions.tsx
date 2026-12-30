@@ -1,3 +1,4 @@
+import { rich, t } from "../../lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ENGINE_NAMES, engineMoreApi, type EngineKind, type EngineVersion, type EngineVersions as Versions, type JobProgressEvent, type ReleaseRow } from "../../lib/api";
 import { bytes, date, errorText } from "../../lib/format";
@@ -53,7 +54,7 @@ export default function EngineVersions({ kind, onClose, onChanged }: { kind: Eng
     setJob(null);
     setLine(null);
     if (e.ok) {
-      setMessage(`Downloaded. ${name} still starts the version marked "In use"; press Use to switch.`);
+      setMessage(t("Downloaded. {name} still starts the version marked \"In use\"; press Use to switch.", { name }));
       setPicked([]);
       setTyped("");
     } else if (e.message.startsWith("stopped")) {
@@ -92,14 +93,14 @@ export default function EngineVersions({ kind, onClose, onChanged }: { kind: Eng
   const label = (v: EngineVersion) => `${name} ${v.version}`;
   const use = (v: EngineVersion) => act(async () => {
     await engineMoreApi.versionUse(kind, v.id);
-    return `Anvil starts ${label(v)} from now on. Restart ${name} if it is running.`;
+    return t("Anvil starts {v} from now on. Restart {name} if it is running.", { v: label(v), name });
   });
   const remove = (list: EngineVersion[]) => {
     const what = list.map((v) => v.version).join(", ");
-    if (!window.confirm(`Delete ${name} ${what} from this computer? You can download ${list.length === 1 ? "it" : "them"} again here.`)) return;
+    if (!window.confirm(t("Delete {name} {what} from this computer? You can download that again here.", { name, what }))) return;
     void act(async () => {
       await engineMoreApi.versionsRemove(kind, list.map((v) => v.id));
-      return `Removed ${name} ${what}.`;
+      return t("Removed {name} {what}.", { name, what });
     });
   };
 
@@ -111,7 +112,7 @@ export default function EngineVersions({ kind, onClose, onChanged }: { kind: Eng
   async function download() {
     setError(null);
     setMessage(null);
-    setLine("Starting");
+    setLine(t("Starting"));
     try {
       const id = await engineMoreApi.versionsDownload(kind, wanted);
       const early = ended.current.get(id);
@@ -132,45 +133,45 @@ export default function EngineVersions({ kind, onClose, onChanged }: { kind: Eng
   const working = line !== null;
 
   const footer = working ? (
-    <div className="row" role="status" aria-label={`Downloading ${name}`} style={{ flex: 1, minWidth: 0 }}>
+    <div className="row" role="status" aria-label={t("Downloading {name}", { name })} style={{ flex: 1, minWidth: 0 }}>
       <div className="stack" style={{ gap: 4, flex: 1, minWidth: 0 }}>
-        <ProgressBar label={`Downloading ${name}`} value={null} />
+        <ProgressBar label={t("Downloading {name}", { name })} value={null} />
         <span className="small subtle truncate">{line}</span>
       </div>
-      {job !== null && <Button icon="stop" onClick={() => void api.jobCancel(job)}>Stop</Button>}
+      {job !== null && <Button icon="stop" onClick={() => void api.jobCancel(job)}>{t("Stop")}</Button>}
     </div>
   ) : (
     <>
-      <Button variant="ghost" onClick={onClose}>Close</Button>
+      <Button variant="ghost" onClick={onClose}>{t("Close")}</Button>
       {canDownload && (
         <Button variant="primary" icon="download" disabled={wanted.length === 0 || busy} onClick={() => void download()}>
-          {wanted.length === 0 ? "Download" : `Download ${wanted.length === 1 ? wanted[0] : `${wanted.length} versions`}${size > 0 ? ` (${bytes(size)})` : ""}`}
+          {wanted.length === 0 ? t("Download") : wanted.length === 1 ? t("Download {wanted}", { wanted: wanted[0] }) : t("Download {wanted} versions", { wanted: wanted.length })}{size > 0 && ` (${bytes(size)})`}
         </Button>
       )}
     </>
   );
 
   return (
-    <Modal title={`${name} versions`} onClose={onClose} width={720} footer={footer}>
+    <Modal title={t("{name} versions", { name })} onClose={onClose} width={720} footer={footer}>
       <div className="stack engine-versions">
         {error && <Notice tone="error">{error}</Notice>}
         {message && <Notice tone="success">{message}</Notice>}
 
         <div className="row" style={{ justifyContent: "space-between" }}>
-          <h3>On this PC</h3>
+          <h3>{t("On this PC")}</h3>
           {removable.length > 1 && (
-            <Button size="sm" variant="danger" icon="trash" disabled={busy || working} onClick={() => remove(removable)}>Remove the {removable.length} not in use</Button>
+            <Button size="sm" variant="danger" icon="trash" disabled={busy || working} onClick={() => remove(removable)}>{t("Remove the {removable} not in use", { removable: removable.length })}</Button>
           )}
         </div>
         {!here ? (
-          !error && <SkeletonCards count={1} lines={2} label="Reading versions" />
+          !error && <SkeletonCards count={1} lines={2} label={t("Reading versions")} />
         ) : here.versions.length === 0 ? (
-          <p className="muted small">None yet.</p>
+          <p className="muted small">{t("None yet.")}</p>
         ) : (
           <TableWrap>
             <table>
               <thead>
-                <tr><th>Version</th><th>Where</th><th><span className="sr-only">Actions</span></th></tr>
+                <tr><th>{t("Version")}</th><th>{t("Where")}</th><th><span className="sr-only">{t("Actions")}</span></th></tr>
               </thead>
               <tbody>
                 {here.versions.map((v) => (
@@ -178,14 +179,14 @@ export default function EngineVersions({ kind, onClose, onChanged }: { kind: Eng
                     <td>
                       <div className="cell-flex">
                         <span className="mono cell-main">{v.version}</span>
-                        {v.in_use && <Badge tone="ok" dot>In use</Badge>}
+                        {v.in_use && <Badge tone="ok" dot>{t("In use")}</Badge>}
                       </div>
                     </td>
                     <td className="mono small muted path">{v.dir}</td>
                     <td className="actions">
                       <div className="row">
-                        {!v.in_use && <Button size="sm" icon="check" disabled={busy} aria-label={`Use ${v.version}`} onClick={() => void use(v)}>Use</Button>}
-                        {!v.in_use && v.managed && <Button size="sm" variant="danger" icon="trash" disabled={busy || working} aria-label={`Remove ${v.version}`} onClick={() => remove([v])}>Remove</Button>}
+                        {!v.in_use && <Button size="sm" icon="check" disabled={busy} aria-label={t("Use {version}", { version: v.version })} onClick={() => void use(v)}>{t("Use")}</Button>}
+                        {!v.in_use && v.managed && <Button size="sm" variant="danger" icon="trash" disabled={busy || working} aria-label={t("Remove {version}", { version: v.version })} onClick={() => remove([v])}>{t("Remove")}</Button>}
                       </div>
                     </td>
                   </tr>
@@ -196,26 +197,25 @@ export default function EngineVersions({ kind, onClose, onChanged }: { kind: Eng
         )}
         {kind === "strata" && (
           <p className="small muted">
-            Strata keeps each version it installs, and Anvil can start any of them. In a terminal, <code>strata</code> still starts the newest.
-            Its installer refuses releases older than the newest it has seen, so older ones cannot be downloaded here.
+            {rich("Strata keeps each version it installs, and Anvil can start any of them. In a terminal, {strata} still starts the newest. Its installer refuses releases older than the newest it has seen, so older ones cannot be downloaded here.", { strata: <code>strata</code> })}
           </p>
         )}
 
         {canDownload && (
           <>
             <div className="row" style={{ justifyContent: "space-between" }}>
-              <h3>Download more</h3>
-              <Button size="sm" variant="ghost" icon="refresh" onClick={() => void loadReleases(true)}>Refresh</Button>
+              <h3>{t("Download more")}</h3>
+              <Button size="sm" variant="ghost" icon="refresh" onClick={() => void loadReleases(true)}>{t("Refresh")}</Button>
             </div>
             {releasesError ? (
               <Notice tone="error">{releasesError}</Notice>
             ) : !releases ? (
-              <SkeletonCards count={1} lines={3} label="Reading releases" />
+              <SkeletonCards count={1} lines={3} label={t("Reading releases")} />
             ) : (
               <TableWrap>
                 <table>
                   <thead>
-                    <tr><th>Release</th><th>Date</th><th>Size</th><th><span className="sr-only">Notes</span></th></tr>
+                    <tr><th>{t("Release")}</th><th>{t("Date")}</th><th>{t("Size")}</th><th><span className="sr-only">{t("Notes")}</span></th></tr>
                   </thead>
                   <tbody>
                     {shownReleases.map((r) => {
@@ -228,17 +228,17 @@ export default function EngineVersions({ kind, onClose, onChanged }: { kind: Eng
                                 type="checkbox"
                                 checked={picked.includes(r.tag)}
                                 disabled={got || r.size === null || working}
-                                onChange={(e) => setPicked((p) => (e.target.checked ? [...p, r.tag] : p.filter((t) => t !== r.tag)))}
+                                onChange={(e) => setPicked((p) => (e.target.checked ? [...p, r.tag] : p.filter((tag) => tag !== r.tag)))}
                               />
                               <span className="mono cell-main">{r.tag}</span>
-                              {r.recommended && <Badge tone="accent">{kind === "llamacpp" ? "Recommended" : "Latest"}</Badge>}
-                              {got && <Badge>On this PC</Badge>}
-                              {r.prerelease && kind !== "llamacpp" && <Badge>Pre-release</Badge>}
+                              {r.recommended && <Badge tone="accent">{kind === "llamacpp" ? t("Recommended") : t("Latest")}</Badge>}
+                              {got && <Badge>{t("On this PC")}</Badge>}
+                              {r.prerelease && kind !== "llamacpp" && <Badge>{t("Pre-release")}</Badge>}
                             </label>
                           </td>
                           <td className="small muted">{date(r.published_at)}</td>
-                          <td className="small">{r.size === null ? "No build for this PC" : r.size > 0 ? bytes(r.size) : ""}</td>
-                          <td className="actions"><a href={r.notes_url} target="_blank" rel="noreferrer" aria-label={`Release notes for ${r.tag}`}>Notes</a></td>
+                          <td className="small">{r.size === null ? t("No build for this PC") : r.size > 0 ? bytes(r.size) : ""}</td>
+                          <td className="actions"><a href={r.notes_url} target="_blank" rel="noreferrer" aria-label={t("Release notes for {tag}", { tag: r.tag })}>{t("Notes")}</a></td>
                         </tr>
                       );
                     })}
@@ -247,10 +247,10 @@ export default function EngineVersions({ kind, onClose, onChanged }: { kind: Eng
               </TableWrap>
             )}
             {!showAll && (releases?.length ?? 0) > FIRST && (
-              <button type="button" className="link-button small" onClick={() => setShowAll(true)}>Show all {releases!.length}</button>
+              <button type="button" className="link-button small" onClick={() => setShowAll(true)}>{t("Show all {releases}", { releases: releases!.length })}</button>
             )}
             <label className="field">
-              <span>An older release, by its name</span>
+              <span>{t("An older release, by its name")}</span>
               <input className="mono" value={typed} disabled={working} spellCheck={false} placeholder={kind === "llamacpp" ? "b11541" : releases?.[releases.length - 1]?.tag ?? ""} onChange={(e) => setTyped(e.target.value)} />
             </label>
           </>
@@ -264,18 +264,18 @@ export default function EngineVersions({ kind, onClose, onChanged }: { kind: Eng
               void act(async () => {
                 const n = await engineMoreApi.versionsAddFolder(kind, folder);
                 setFolder("");
-                return `Found ${n} ${n === 1 ? "version" : "versions"} of ${name} in that folder.`;
+                return n === 1 ? t("Found 1 version of {name} in that folder.", { name }) : t("Found {n} versions of {name} in that folder.", { n, name });
               });
             }}
           >
             <label className="field" style={{ flex: 1 }}>
-              <span>A folder where you keep {name} yourself</span>
+              <span>{t("A folder where you keep {name} yourself", { name })}</span>
               <input className="mono" value={folder} spellCheck={false} onChange={(e) => setFolder(e.target.value)} />
             </label>
-            <Button type="submit" icon="folder" disabled={!folder.trim() || busy}>Add folder</Button>
+            <Button type="submit" icon="folder" disabled={!folder.trim() || busy}>{t("Add folder")}</Button>
           </form>
         )}
-        {kind === "llamacpp" && <p className="small muted">Builds you compile or unpack yourself: add their folder in Settings.</p>}
+        {kind === "llamacpp" && <p className="small muted">{t("Builds you compile or unpack yourself: add their folder in Settings.")}</p>}
       </div>
     </Modal>
   );

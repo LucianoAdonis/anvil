@@ -1,3 +1,4 @@
+import { msg, t } from "../../lib/i18n";
 import { useState } from "react";
 import { api, type LibraryFile, type MaintenanceAsset, type MaintenanceReport } from "../../lib/api";
 import { bytes } from "../../lib/format";
@@ -5,9 +6,9 @@ import { Button, Card, CardHeader, Notice } from "../ui";
 import { capacityBytes, groups, guidance, redactedCounts } from "./maintenancePlan";
 import "./maintenance.css";
 
-const sizeLabel = (n: number | null) => n == null ? "Unknown" : bytes(n);
+const sizeLabel = (n: number | null) => n == null ? t("Unknown") : bytes(n);
 const pageSize = 12;
-const filters = ["Review", "Unreviewed", "Backup files", "Excluded entries", ...groups] as const;
+const filters = [msg("Review"), msg("Unreviewed"), msg("Backup files"), msg("Excluded entries"), ...groups] as const;
 type Filter = (typeof filters)[number];
 
 function Budget({ report, partial }: { report: MaintenanceReport; partial: boolean }) {
@@ -18,31 +19,29 @@ function Budget({ report, partial }: { report: MaintenanceReport; partial: boole
     return (
       <div>
         <span className="small muted">{title}</span>
-        <strong title={amount == null ? undefined : amount.toLocaleString() + " bytes"}>{sizeLabel(amount)}</strong>
+        <strong title={amount == null ? undefined : t("{n} bytes", { n: amount.toLocaleString() })}>{sizeLabel(amount)}</strong>
         {delta != null && <span className="small">
-          {delta < 0 ? bytes(-delta) + " short" : partial ? "Total space needed is unknown" :
-            delta === 0 ? "No room for overhead" : bytes(delta) + " left before overhead"}
+          {delta < 0 ? t("{size} short", { size: bytes(-delta) }) : partial ? t("Total space needed is unknown") :
+            delta === 0 ? t("No room for overhead") : t("{size} left before overhead", { size: bytes(delta) })}
         </span>}
       </div>
     );
   }
   return (
-    <section aria-label="Backup capacity" className="stack">
-      <h3>Backup estimate for observed files</h3>
+    <section aria-label={t("Backup capacity")} className="stack">
+      <h3>{t("Backup estimate for observed files")}</h3>
       <div className="maint-metrics" aria-live="polite">
-        {metric("Ordinary copies", report.copy_bytes)}
-        {metric("Preserving hard links", report.linked_bytes)}
+        {metric(t("Ordinary copies"), report.copy_bytes)}
+        {metric(t("Preserving hard links"), report.linked_bytes)}
         <label>
-          <span className="small">Destination free space (GiB)</span>
-          <input value={capacity} placeholder="Optional" inputMode="decimal" maxLength={14}
+          <span className="small">{t("Destination free space (GiB)")}</span>
+          <input value={capacity} placeholder={t("Optional")} inputMode="decimal" maxLength={14}
             aria-invalid={capacity !== "" && free == null} onChange={(e) => setCapacity(e.target.value)} />
         </label>
       </div>
-      {capacity !== "" && free == null && <Notice tone="warn">Enter a nonnegative GiB amount with up to six decimal places.</Notice>}
+      {capacity !== "" && free == null && <Notice tone="warn">{t("Enter a nonnegative GiB amount with up to six decimal places.")}</Notice>}
       <p className="small muted">
-        Plan for {report.files} nonempty regular GGUF files including {report.projectors} projectors.
-        Keep the relative paths. Verify split sets, original sources and any separate links before restoring.
-        These are logical sizes. Allow extra space for filesystem overhead. Use the smaller estimate only if the backup tool and destination preserve hard links.
+        {t("Plan for {files} nonempty regular GGUF files including {projectors} projectors. Keep the relative paths. Verify split sets, original sources and any separate links before restoring. These are logical sizes. Allow extra space for filesystem overhead. Use the smaller estimate only if the backup tool and destination preserve hard links.", { files: report.files, projectors: report.projectors })}
       </p>
     </section>
   );
@@ -60,11 +59,11 @@ function Counts({ report }: { report: MaintenanceReport }) {
   }
   return (
     <details className="small">
-      <summary>Preview redacted counts</summary>
-      <p>Only the counts below will be copied. Flags can overlap.</p>
-      <pre aria-label="Folder check counts">{text}</pre>
-      <Button size="sm" loading={status === "copying"} onClick={() => void copy()}>Copy counts</Button>
-      <span role="status">{status === "copied" ? " Copied." : status === "error" ? " Select the preview to copy it manually." : ""}</span>
+      <summary>{t("Preview redacted counts")}</summary>
+      <p>{t("Only the counts below will be copied. Flags can overlap.")}</p>
+      <pre aria-label={t("Folder check counts")}>{text}</pre>
+      <Button size="sm" loading={status === "copying"} onClick={() => void copy()}>{t("Copy counts")}</Button>
+      <span role="status">{status === "copied" ? t(" Copied.") : status === "error" ? t(" Select the preview to copy it manually.") : ""}</span>
     </details>
   );
 }
@@ -73,14 +72,14 @@ function Asset({ item }: { item: MaintenanceAsset }) {
   return (
     <div className="maint-asset small">
       <strong><bdi dir="ltr">{item.path}</bdi></strong>
-      <span className="muted">{item.include ? "In estimate" : "Excluded"}{item.bytes != null && " · " + bytes(item.bytes)}</span>
+      <span className="muted">{item.include ? t("In estimate") : t("Excluded")}{item.bytes != null && " · " + bytes(item.bytes)}</span>
       {item.flags.map((flag) => {
         const [, title, advice] = guidance[flag];
-        return <p key={flag}><strong>{title}</strong> · {advice}</p>;
+        return <p key={flag}><strong>{t(title)}</strong> · {t(advice)}</p>;
       })}
-      {item.same_as && <p>Same file as <bdi dir="ltr">{item.same_as}</bdi></p>}
-      {item.target && <p>Target name in folder · <bdi dir="ltr">{item.target}</bdi></p>}
-      {item.candidate && <p>Same filename elsewhere · <bdi dir="ltr">{item.candidate}</bdi>. Verify its release and contents before using it.</p>}
+      {item.same_as && <p>{t("Same file as")}{" "}<bdi dir="ltr">{item.same_as}</bdi></p>}
+      {item.target && <p>{t("Target name in folder ·")}{" "}<bdi dir="ltr">{item.target}</bdi></p>}
+      {item.candidate && <p>{t("Same filename elsewhere ·")}{" "}<bdi dir="ltr">{item.candidate}</bdi>{t(". Verify its release and contents before using it.")}</p>}
     </div>
   );
 }
@@ -104,47 +103,47 @@ function Plan({ report, onDownloads }: { report: MaintenanceReport; onDownloads:
   const count = Math.min(limit, visible.length);
   return (
     <div className="stack maint-plan">
-      <p className="small" role="status">{report.visited} entries seen · {report.assets.length} recognized · {flagged.length} to review</p>
+      <p className="small" role="status">{t("{visited} entries seen · {assets} recognized · {flagged} to review", { visited: report.visited, assets: report.assets.length, flagged: flagged.length })}</p>
       {partial && <Notice tone="warn">
-        Partial inventory. {report.limited && "A file, entry or depth limit was reached. "}
-        {report.skipped > 0 && report.skipped + " entries or folders could not be checked. "}
-        Totals cover observed files only. Check access and use a narrower source folder before estimating a full backup.
+        {t("Partial inventory.")}{" "}{report.limited && t("A file, entry or depth limit was reached. ")}
+        {report.skipped > 0 && <>{report.skipped === 1 ? t("1 entry or folder could not be checked.") : t("{n} entries or folders could not be checked.", { n: report.skipped })}{" "}</>}
+        {t("Totals cover observed files only. Check access and use a narrower source folder before estimating a full backup.")}
       </Notice>}
-      {report.other_links > 0 && <Notice>{report.other_links} other links or reparse points were skipped. Review their source folders separately.</Notice>}
+      {report.other_links > 0 && <Notice>{t("{other_links} other links or reparse points were skipped. Review their source folders separately.", { other_links: report.other_links })}</Notice>}
       {!!report.files && <Budget report={report} partial={partial} />}
       {report.assets.length ? (
-        <section aria-label="Review folder entries" className="stack">
+        <section aria-label={t("Review folder entries")} className="stack">
           <div className="maint-actions">
-            <label>Show
-              <select aria-label="Show folder entries" value={filter}
+            <label>{t("Show")}
+              <select aria-label={t("Show folder entries")} value={filter}
                 onChange={(e) => { setFilter(e.target.value as Filter); setLimit(pageSize); }}>
-                {filters.map((v) => <option key={v} value={v}>{v} ({rowsFor(v).length})</option>)}
+                {filters.map((v) => <option key={v} value={v}>{t(v)} ({rowsFor(v).length})</option>)}
               </select>
             </label>
-            {rowsFor("Downloads").length > 0 && <Button size="sm" onClick={onDownloads}>Review downloads</Button>}
+            {rowsFor("Downloads").length > 0 && <Button size="sm" onClick={onDownloads}>{t("Review downloads")}</Button>}
           </div>
           {!!flagged.length && <p className="small muted" role="status">
-            Reviewed {checked.size} of {flagged.length}. Marks are local to this check and do not change files.
+            {t("Reviewed {size} of {flagged}. Marks are local to this check and do not change files.", { size: checked.size, flagged: flagged.length })}
           </p>}
-          {!visible.length && <p>No entries in this view.</p>}
+          {!visible.length && <p>{t("No entries in this view.")}</p>}
           <ul className="maint-list">
             {visible.slice(0, limit).map((item) => (
               <li key={item.path}>
                 <Asset item={item} />
                 {!!item.flags.length && <label className="small">
-                  <input type="checkbox" checked={checked.has(item.path)} aria-label={"Reviewed " + item.path}
+                  <input type="checkbox" checked={checked.has(item.path)} aria-label={t("Reviewed {path}", { path: item.path })}
                     onChange={() => {
                       const next = new Set(checked);
                       if (!next.delete(item.path)) next.add(item.path);
                       setChecked(next);
-                    }} /> Reviewed
+                    }} />{" "}{t("Reviewed")}
                 </label>}
               </li>
             ))}
           </ul>
-          {visible.length > count && <Button size="sm" onClick={() => setLimit(limit + pageSize)}>Show more ({count} of {visible.length})</Button>}
+          {visible.length > count && <Button size="sm" onClick={() => setLimit(limit + pageSize)}>{t("Show more ({count} of {visible})", { count, visible: visible.length })}</Button>}
         </section>
-      ) : <p>No recognized model or recovery entries were seen in this check.</p>}
+      ) : <p>{t("No recognized model or recovery entries were seen in this check.")}</p>}
       <Counts report={report} />
     </div>
   );
@@ -175,11 +174,11 @@ export default function Maintenance({ library, onDownloads }: { library: Library
         setSnapshot({ root: folder, report: data.report, source: library });
       } else {
         setRoot("");
-        setIssue("This folder is unavailable. Choose another source or reload the folder list.");
+        setIssue(t("This folder is unavailable. Choose another source or reload the folder list."));
       }
     } catch {
-      setIssue(folder ? "Could not check this folder. Verify that it exists and that its path is accessible and contains no links." :
-        "Could not read the model folders. Try the desktop app or check access to Settings.");
+      setIssue(folder ? t("Could not check this folder. Verify that it exists and that its path is accessible and contains no links.") :
+        t("Could not read the model folders. Try the desktop app or check access to Settings."));
       if (!folder) { setRoots(null); setRoot(""); }
     } finally {
       setPending(null);
@@ -187,36 +186,34 @@ export default function Maintenance({ library, onDownloads }: { library: Library
   }
 
   return (
-    <Card as="section" className="model-maintenance" aria-label="Model folder check">
-      <CardHeader level={2} title="Check a folder and plan a backup" actions={
+    <Card as="section" className="model-maintenance" aria-label={t("Model folder check")}>
+      <CardHeader level={2} title={t("Check a folder and plan a backup")} actions={
         <Button size="sm" disabled={!!pending} loading={pending === "list"} onClick={() => void inspect(null)}>
-          {roots ? "Reload folders" : "Choose a folder"}
+          {roots ? t("Reload folders") : t("Choose a folder")}
         </Button>
       } />
-      <p className="small muted">Look for model links, interrupted transfers and restore conflicts using filenames and metadata.
-        This check reads no model contents and never follows links, moves files or creates a backup.</p>
+      <p className="small muted">{t("Look for model links, interrupted transfers and restore conflicts using filenames and metadata. This check reads no model contents and never follows links, moves files or creates a backup.")}</p>
       {roots && <>
         <div className="maint-actions">
-          <label>Model folder
-            <select value={root} disabled={!!pending} aria-label="Model folder"
+          <label>{t("Model folder")}
+            <select value={root} disabled={!!pending} aria-label={t("Model folder")}
               onChange={(e) => { setRoot(e.target.value); setSnapshot(null); setIssue(""); }}>
-              <option value="">Choose a source</option>
+              <option value="">{t("Choose a source")}</option>
               {roots.map((name) => <option key={name} value={name}>{name}</option>)}
             </select>
           </label>
           <Button size="sm" disabled={!root || !!pending} loading={pending === "check"} onClick={() => void inspect(root)}>
-            {snapshot ? "Check again" : "Check folder"}
+            {snapshot ? t("Check again") : t("Check folder")}
           </Button>
         </div>
-        <p className="small muted">Default folders may be absent. Choose a direct local path.
-          Checks stop at six levels, 20,000 entries or 2,000 recognized files. Recheck after transfers or folder changes.</p>
-        {!known && <Notice tone="warn">Some configured folders could not be listed. Check paths in Settings. Up to 64 local folders can be listed.</Notice>}
-        {!roots.length && <Notice>No local model folders were available.</Notice>}
+        <p className="small muted">{t("Default folders may be absent. Choose a direct local path. Checks stop at six levels, 20,000 entries or 2,000 recognized files. Recheck after transfers or folder changes.")}</p>
+        {!known && <Notice tone="warn">{t("Some configured folders could not be listed. Check paths in Settings. Up to 64 local folders can be listed.")}</Notice>}
+        {!roots.length && <Notice>{t("No local model folders were available.")}</Notice>}
       </>}
       {issue && <Notice tone="error">{issue}</Notice>}
       {snapshot && root === snapshot.root && (snapshot.source === library ?
         <Plan report={snapshot.report} onDownloads={onDownloads} /> :
-        <Notice tone="warn">The library refreshed. Check again for current file and transfer details.</Notice>)}
+        <Notice tone="warn">{t("The library refreshed. Check again for current file and transfer details.")}</Notice>)}
     </Card>
   );
 }

@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type EndpointKeyEntry } from "../../lib/api";
@@ -33,21 +34,20 @@ export function HfSignIn({ onClose, onSignedIn }: { onClose: () => void; onSigne
   // Outside the Settings form this can open from: a form cannot hold another one.
   return createPortal(
     <Modal
-      title="Sign in to Hugging Face"
+      title={t("Sign in to Hugging Face")}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" form="hf-sign-in" disabled={!token.trim()} loading={busy}>Sign in</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button variant="primary" type="submit" form="hf-sign-in" disabled={!token.trim()} loading={busy}>{t("Sign in")}</Button>
         </>
       }
     >
       <form id="hf-sign-in" className="stack" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); if (token.trim() && !busy) void signIn(); }}>
         <p className="small">
-          Create a token with the Read role at <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noreferrer">huggingface.co/settings/tokens</a>.
-          Anvil keeps it in your system's credential store (an owner-only file on Linux) and sends it only to huggingface.co, to download.
+          {t("Create a token with the Read role at")}{" "}<a href="https://huggingface.co/settings/tokens" target="_blank" rel="noreferrer">huggingface.co/settings/tokens</a>{t(". Anvil keeps it in your system's credential store (an owner-only file on Linux) and sends it only to huggingface.co, to download.")}
         </p>
-        <label>Access token
+        <label>{t("Access token")}
           <input type="password" data-autofocus autoComplete="off" spellCheck={false} placeholder="hf_..." value={token} onChange={(e) => { setToken(e.target.value); setError(null); }} />
         </label>
         {error && <Notice tone="error">{error}</Notice>}
@@ -74,13 +74,13 @@ export function HfAccount() {
   }
 
   return (
-    <div role="group" aria-label="Hugging Face" className="stack" style={{ gap: 8 }}>
+    <div role="group" aria-label={t("Hugging Face")} className="stack" style={{ gap: 8 }}>
       <div className="row" style={{ justifyContent: "space-between" }}>
         <div>
-          <div>Hugging Face</div>
-          <div className="field-hint">{token ? `Signed in with the token ending in ${token.hint.replace(/^\.+/, "")}.` : "Sign in to download gated models, such as Gemma and Llama."}</div>
+          <div>{t("Hugging Face")}</div>
+          <div className="field-hint">{token ? t("Signed in with the token ending in {replace}.", { replace: token.hint.replace(/^\.+/, "") }) : t("Sign in to download gated models, such as Gemma and Llama.")}</div>
         </div>
-        {token ? <Button onClick={() => void signOut()}>Sign out</Button> : <Button onClick={() => setOpen(true)}>Sign in</Button>}
+        {token ? <Button onClick={() => void signOut()}>{t("Sign out")}</Button> : <Button onClick={() => setOpen(true)}>{t("Sign in")}</Button>}
       </div>
       {error && <Notice tone="error">{error}</Notice>}
       {open && <HfSignIn onClose={() => setOpen(false)} onSignedIn={() => { setOpen(false); void reload(); }} />}

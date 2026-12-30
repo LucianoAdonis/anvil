@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useState } from "react";
 import { api, type LibraryFile } from "../../lib/api";
 import { bytes, errorText } from "../../lib/format";
@@ -42,16 +43,16 @@ function missingLabel(row: Split) {
     if (next < index) ranges.push(index === next + 1 ? String(next) : `${next}–${index - 1}`);
     next = index + 1;
   }
-  return `Missing ${row.total - row.indices.size === 1 ? "part" : "parts"} ${ranges.join(", ")}`;
+  return row.total - row.indices.size === 1 ? t("Missing part {ranges}", { ranges: ranges.join(", ") }) : t("Missing parts {ranges}", { ranges: ranges.join(", ") });
 }
 
 function Reveal({ file, short = false }: { file: LibraryFile; short?: boolean }) {
   const [error, setError] = useState("");
   return (
     <>
-      <Button variant="ghost" size="sm" icon="folder" aria-label={short ? undefined : `Show ${file.file_name} in folder`}
+      <Button variant="ghost" size="sm" icon="folder" aria-label={short ? undefined : t("Show {file_name} in folder", { file_name: file.file_name })}
         onClick={() => { setError(""); api.revealPath(file.path).catch((e) => setError(errorText(e))); }}>
-        Show in folder
+        {t("Show in folder")}
       </Button>
       {error && <Notice tone="error">{error}</Notice>}
     </>
@@ -80,32 +81,32 @@ export default function StorageInventory({ files, onSelect }: { files: LibraryFi
   return (
     <>
       {gaps.length > 0 && (
-        <Card as="section" aria-label="Incomplete split models" className="gguf-inventory">
-          <CardHeader title="Incomplete split models" level={2} />
+        <Card as="section" aria-label={t("Incomplete split models")} className="gguf-inventory">
+          <CardHeader title={t("Incomplete split models")} level={2} />
           {gaps.map((row) => (
             <div key={row.example.path} className="card-section">
               <strong>{row.name}</strong>
               <p className="small muted">{row.folder}</p>
               <div className="row">
                 <span className="bad-text">{missingLabel(row)}</span>
-                <span className="small muted">{row.indices.size} of {row.total} present</span>
-                {row.primary && <Button size="sm" onClick={() => onSelect(row.primary!.path)}>Open in Library</Button>}
+                <span className="small muted">{t("{size} of {total} present", { size: row.indices.size, total: row.total })}</span>
+                {row.primary && <Button size="sm" onClick={() => onSelect(row.primary!.path)}>{t("Open in Library")}</Button>}
                 <Reveal file={row.example} short />
               </div>
-              {!row.indices.has(1) && <p className="small muted">The first part is missing. Restore the missing files from the same release beside these parts, then refresh the library.</p>}
+              {!row.indices.has(1) && <p className="small muted">{t("The first part is missing. Restore the missing files from the same release beside these parts, then refresh the library.")}</p>}
             </div>
           ))}
         </Card>
       )}
-      <Card as="section" aria-label="GGUF storage by folder" className="gguf-inventory">
-        <CardHeader title="GGUF storage by folder" level={2} />
-        <p className="small muted">{bytes(total)} in scanned files. This includes projectors and incomplete parts. Linked paths count once.</p>
+      <Card as="section" aria-label={t("GGUF storage by folder")} className="gguf-inventory">
+        <CardHeader title={t("GGUF storage by folder")} level={2} />
+        <p className="small muted">{t("{total} in scanned files. This includes projectors and incomplete parts. Linked paths count once.", { total: bytes(total) })}</p>
         {folders.map(({ root, entries, size, projectors, links }) => (
           <details key={root}>
             <summary>
               <strong>{root}</strong> · {bytes(size)}
-              {!!projectors && <span> · {bytes(projectors)} in projectors</span>}
-              {!!links && <span> · {links} linked {links === 1 ? "path" : "paths"}</span>}
+              {!!projectors && <span>{" "}{t("· {projectors} in projectors", { projectors: bytes(projectors) })}</span>}
+              {!!links && <span> · {links === 1 ? t("1 linked path") : t("{links} linked paths", { links })}</span>}
             </summary>
             <ul>
               {entries.sort((a, b) => b.size - a.size).map((f) => (

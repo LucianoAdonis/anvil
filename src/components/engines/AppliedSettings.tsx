@@ -2,6 +2,8 @@
 // its load log, Ollama /api/ps, LM Studio /api/v1/models) next to the profile Anvil started it
 // with, so Auto values show what the engine chose and a setting it ignored stands out. Open by
 // default for experts, collapsed otherwise; the summary line marks mismatches either way.
+import { msg, t } from "../../lib/i18n";
+import { FromData } from "../../lib/fromData";
 import { useEffect, useState } from "react";
 import { effectiveApi, ENGINE_NAMES, type Applied, type AppliedStatus, type EngineRun } from "../../lib/api";
 import { errorText, modelName } from "../../lib/format";
@@ -9,10 +11,10 @@ import { useExperience } from "../../lib/experience";
 import { Badge, Button, type Tone } from "../ui";
 
 const STATUS: Record<AppliedStatus, { label: string; tone: Tone }> = {
-  applied: { label: "match", tone: "ok" },
-  differs: { label: "mismatch", tone: "warn" },
-  unknown: { label: "not reported", tone: "neutral" },
-  not_applied: { label: "not applied", tone: "neutral" },
+  applied: { label: msg("match"), tone: "ok" },
+  differs: { label: msg("mismatch"), tone: "warn" },
+  unknown: { label: msg("not reported"), tone: "neutral" },
+  not_applied: { label: msg("not applied"), tone: "neutral" },
 };
 
 export default function AppliedSettings({ run }: { run: EngineRun }) {
@@ -35,7 +37,7 @@ export default function AppliedSettings({ run }: { run: EngineRun }) {
     setReloaded(null);
     try {
       const s = await effectiveApi.reload({ key: run.key, profile: null });
-      setReloaded({ ok: true, text: s.note ?? "Loaded again with the profile." });
+      setReloaded({ ok: true, text: s.note ?? t("Loaded again with the profile.") });
       await read();
     } catch (e) {
       setReloaded({ ok: false, text: errorText(e) });
@@ -73,62 +75,62 @@ export default function AppliedSettings({ run }: { run: EngineRun }) {
   return (
     <details className="applied-settings" open={open} onToggle={(ev) => setOpen((ev.currentTarget as HTMLDetailsElement).open)}>
       <summary>
-        What the engine applied{" "}
+        {t("What the engine applied")}{" "}
         {differs > 0 ? (
-          <Badge tone="warn">{differs === 1 ? "1 mismatch" : `${differs} mismatches`}</Badge>
+          <Badge tone="warn">{differs === 1 ? t("1 mismatch") : t("{differs} mismatches", { differs })}</Badge>
         ) : withProfile && rows.some((r) => r.status === "applied") ? (
-          <Badge tone="ok">matches the profile</Badge>
+          <Badge tone="ok">{t("matches the profile")}</Badge>
         ) : null}
-        {vision && <> <Badge tone="accent">vision on</Badge></>}
+        {vision && <> <Badge tone="accent">{t("vision on")}</Badge></>}
       </summary>
       {open && (
         <div className="stack" style={{ gap: 8 }}>
-          {error && <p className="small muted">Could not read the settings from {engine}: {error}</p>}
-          {!data && !error && <p className="small subtle">Reading what {engine} applied...</p>}
+          {error && <p className="small muted">{t("Could not read the settings from {engine}: {error}", { engine, error })}</p>}
+          {!data && !error && <p className="small subtle">{t("Reading what {engine} applied...", { engine })}</p>}
           {data?.summary && <p className="small" role="note">{data.summary}</p>}
           {data && rows.length === 0 && (
-            <p className="small muted">{engine} did not report its settings{model ? ` for ${modelName(model)}` : ""}.</p>
+            <p className="small muted">{t("{engine} did not report its settings", { engine })}{model ? t(" for {model}", { model: modelName(model) }) : ""}.</p>
           )}
           {rows.length > 0 && (
-            <table aria-label={`settings applied by ${run.key}`}>
+            <table aria-label={t("settings applied by {key}", { key: run.key })}>
               <thead>
                 <tr>
-                  <th>Setting</th>
-                  {withProfile && <th>Profile</th>}
+                  <th>{t("Setting")}</th>
+                  {withProfile && <th>{t("Profile")}</th>}
                   <th>{engine}</th>
-                  <th>Status</th>
+                  <th>{t("Status")}</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.setting} data-status={r.status}>
-                    <td>{r.setting}</td>
+                    <td><FromData text={r.setting} /></td>
                     {withProfile && <td className="mono">{r.asked ?? ""}</td>}
                     <td>
-                      <span className="mono">{r.actual ?? "not reported"}</span>
-                      {r.note && <div className="small muted">{r.note}</div>}
+                      <span className="mono">{r.actual ?? t("not reported")}</span>
+                      {r.note && <div className="small muted"><FromData text={r.note} /></div>}
                     </td>
-                    <td><Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge></td>
+                    <td><Badge tone={STATUS[r.status].tone}>{t(STATUS[r.status].label)}</Badge></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
           {data && data.not_applied.length > 0 && (
-            <p className="small muted">Not applied by {engine}: {data.not_applied.join("; ")}.</p>
+            <p className="small muted">{t("Not applied by {engine}: {not_applied}.", { engine, not_applied: data.not_applied.join("; ") })}</p>
           )}
-          {reloaded && <p className={`small${reloaded.ok ? "" : " muted"}`} role="status">{reloaded.ok ? reloaded.text : `Reload failed: ${reloaded.text}`}</p>}
+          {reloaded && <p className={`small${reloaded.ok ? "" : " muted"}`} role="status">{reloaded.ok ? reloaded.text : t("Reload failed: {reloaded}", { reloaded: reloaded.text })}</p>}
           <div className="row" style={{ gap: 8, alignItems: "center" }}>
-            {data && data.sources.length > 0 && <span className="small subtle">Read from {data.sources.join(", ")}.</span>}
-            {!withProfile && data && <span className="small subtle">Started outside Anvil, so there is no profile to compare with.</span>}
+            {data && data.sources.length > 0 && <span className="small subtle">{t("Read from {sources}.", { sources: data.sources.join(", ") })}</span>}
+            {!withProfile && data && <span className="small subtle">{t("Started outside Anvil, so there is no profile to compare with.")}</span>}
             <span className="spacer" />
             {run.engine === "lmstudio" && managed && withProfile && differs > 0 && (
               <Button size="sm" icon="refresh" onClick={() => void reload()} loading={reloading} disabled={reloading || busy}>
-                Reload with this profile
+                {t("Reload with this profile")}
               </Button>
             )}
             <Button size="sm" variant="ghost" icon="refresh" onClick={() => void read()} loading={busy} disabled={busy || reloading}>
-              Read again
+              {t("Read again")}
             </Button>
           </div>
         </div>

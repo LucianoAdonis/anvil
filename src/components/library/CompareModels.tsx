@@ -1,23 +1,24 @@
+import { msg, t } from "../../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { api, modelBytes, type FitEstimate, type GgufInfo, type LibraryFile } from "../../lib/api";
 import { bytes, num, quantOf } from "../../lib/format";
 import { Button, Modal, TableWrap } from "../ui";
 
 export const CACHE_TYPES = ["f16", "q8_0", "q4_0"];
-export const FIT_TEXT = { fits_vram: "Fits GPU", partial_offload: "CPU offload", does_not_fit: "Too large" };
+export const FIT_TEXT = { fits_vram: msg("Fits GPU"), partial_offload: msg("CPU offload"), does_not_fit: msg("Too large") };
 
 function delta(value: number, base: number) {
-  return value === base ? "Same" : `${value > base ? "+" : "−"}${bytes(Math.abs(value - base))}`;
+  return value === base ? t("Same") : `${value > base ? "+" : "−"}${bytes(Math.abs(value - base))}`;
 }
 
 /** Only filenames and the visible numerical estimates go into clipboard notes. */
 function copyText(models: LibraryFile[], fits: (FitEstimate | null)[], context: number, cache: string) {
   return [
-    `GGUF memory estimates, ${context} tokens, ${cache} KV cache, 4 automatic slots sharing the cache`,
+    t("GGUF memory estimates, {context} tokens, {cache} KV cache, 4 automatic slots sharing the cache", { context, cache }),
     ...models.map((m, i) => {
       const file = m.file_name.split(/[\\/]/).pop()?.replace(/[\r\n\t]/g, " ");
       const fit = fits[i];
-      return `${file} · weights ${bytes(modelBytes(m))} · ${fit ? `total ${bytes(fit.total_bytes)} · KV ${bytes(fit.kv_cache_bytes)} · ${FIT_TEXT[fit.verdict]}` : "estimate unavailable"}`;
+      return t("{file} · weights {m} · {verdict}", { file: file ?? "", m: bytes(modelBytes(m)), verdict: fit ? t("total {total_bytes} · KV {kv_cache_bytes} · {verdict}", { total_bytes: bytes(fit.total_bytes), kv_cache_bytes: bytes(fit.kv_cache_bytes), verdict: t(FIT_TEXT[fit.verdict]) }) : t("estimate unavailable") });
     }),
   ].join("\n");
 }
@@ -55,62 +56,62 @@ export default function CompareModels({ models, onClose }: { models: LibraryFile
     const seq = ++copySeq.current;
     try {
       await navigator.clipboard.writeText(copyText(models, fits, context, cache));
-      if (seq === copySeq.current) setCopyStatus("Copied without paths");
+      if (seq === copySeq.current) setCopyStatus(t("Copied without paths"));
     } catch {
-      if (seq === copySeq.current) setCopyStatus("Clipboard unavailable");
+      if (seq === copySeq.current) setCopyStatus(t("Clipboard unavailable"));
     }
   };
   const base = fits[reference];
   const rows: [string, (model: LibraryFile, index: number) => React.ReactNode][] = [
-    ["Architecture", (_, i) => headers[i] === null ? "Header unavailable" : headers[i]?.architecture ?? (headers.length ? "Unknown" : "Reading…")],
-    ["Trained context", (_, i) => {
+    [t("Architecture"), (_, i) => headers[i] === null ? t("Header unavailable") : headers[i]?.architecture ?? (headers.length ? t("Unknown") : t("Reading…"))],
+    [t("Trained context"), (_, i) => {
       const limit = headers[i]?.context_length;
-      return limit ? <>{num(limit)}{context > limit && <div className="bad-text">Above trained context</div>}</> : "Unknown";
+      return limit ? <>{num(limit)}{context > limit && <div className="bad-text">{t("Above trained context")}</div>}</> : t("Unknown");
     }],
-    ["Quantization", (m) => quantOf(m.file_name) ?? "Unknown"],
-    ["Weights on disk", (m) => bytes(modelBytes(m))],
-    ["KV cache", (_, i) => fits[i] ? bytes(fits[i].kv_cache_bytes) : "n/a"],
-    ["Estimated total", (_, i) => fits[i] ? <strong>{bytes(fits[i].total_bytes)}</strong> : fits.length ? "Estimate unavailable" : "Checking…"],
-    ["Total vs reference", (_, i) => i === reference ? "Reference" : base && fits[i] ? delta(fits[i].total_bytes, base.total_bytes) : "n/a"],
-    ["GPU margin", (_, i) => {
+    [t("Quantization"), (m) => quantOf(m.file_name) ?? t("Unknown")],
+    [t("Weights on disk"), (m) => bytes(modelBytes(m))],
+    [t("KV cache"), (_, i) => fits[i] ? bytes(fits[i].kv_cache_bytes) : "n/a"],
+    [t("Estimated total"), (_, i) => fits[i] ? <strong>{bytes(fits[i].total_bytes)}</strong> : fits.length ? t("Estimate unavailable") : t("Checking…")],
+    [t("Total vs reference"), (_, i) => i === reference ? t("Reference") : base && fits[i] ? delta(fits[i].total_bytes, base.total_bytes) : "n/a"],
+    [t("GPU margin"), (_, i) => {
       const fit = fits[i];
-      if (fit?.vram_bytes == null) return "Unknown";
+      if (fit?.vram_bytes == null) return t("Unknown");
       const left = fit.vram_bytes - fit.total_bytes;
-      return `${bytes(Math.abs(left))} ${left >= 0 ? "left" : "over"}`;
+      return left >= 0 ? t("{left} left", { left: bytes(left) }) : t("{left} over", { left: bytes(-left) });
     }],
-    ["Memory fit", (_, i) => fits[i] ? FIT_TEXT[fits[i].verdict] : "n/a"],
+    [t("Memory fit"), (_, i) => fits[i] ? t(FIT_TEXT[fits[i].verdict]) : "n/a"],
   ];
   return (
-    <Modal title="Compare local models" className="gguf-comparison" width={980} onClose={onClose}
+    <Modal title={t("Compare local models")} className="gguf-comparison" width={980} onClose={onClose}
       footer={<>
         <span className="small muted" role="status">{copyStatus}</span>
-        <Button onClick={() => setRevision(revision + 1)} icon="refresh">Refresh</Button>
-        <Button onClick={copy} disabled={!fits.some(Boolean)}>Copy estimates</Button>
-        <Button variant="primary" onClick={onClose}>Done</Button>
+        <Button onClick={() => setRevision(revision + 1)} icon="refresh">{t("Refresh")}</Button>
+        <Button onClick={copy} disabled={!fits.some(Boolean)}>{t("Copy estimates")}</Button>
+        <Button variant="primary" onClick={onClose}>{t("Done")}</Button>
       </>}>
       <div className="stack">
-        <p className="small muted">These are memory estimates for one model at a time, with four automatic slots sharing the cache. No models are loaded. Launch settings stay unchanged.</p>
+        <p className="small muted">{t("These are memory estimates for one model at a time, with four automatic slots sharing the cache. No models are loaded. Launch settings stay unchanged.")}</p>
         <div className="row">
-          <label>Context
+          <label>{t("Context")}
             <select value={context} onChange={(e) => setContext(Number(e.target.value))}>
               {[4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288].map((c) => <option key={c} value={c}>{c / 1024}K</option>)}
             </select>
           </label>
-          <label>KV cache
+          <label>{t(t("KV cache"))}
             <select value={cache} onChange={(e) => setCache(e.target.value)}>
               {CACHE_TYPES.map((k) => <option key={k}>{k}</option>)}
             </select>
           </label>
         </div>
         <TableWrap>
-          <table aria-label="Local GGUF comparison">
+          <table aria-label={t("Local GGUF comparison")}>
             <thead><tr>
-              <th scope="col">Model</th>
+              <th scope="col">{t("Model")}</th>
               {models.map((m, i) => (
                 <th key={m.path} scope="col">
                   <div>{m.file_name}</div>
                   <div className="small muted">{m.repo ?? m.root}</div>
-                  <Button variant="ghost" size="sm" aria-pressed={reference === i} onClick={() => setReference(i)}>{reference === i ? "Reference model" : "Set reference"}</Button>
+                  <Button variant="ghost" size="sm" aria-pressed={reference === i} onClick={() => setReference(i)}>{reference === i ? t("Reference model") : t("Set reference")}</Button>
                 </th>
               ))}
             </tr></thead>
@@ -124,7 +125,7 @@ export default function CompareModels({ models, onClose }: { models: LibraryFile
             </tbody>
           </table>
         </TableWrap>
-        <p className="small muted">Totals include weights, KV cache, estimated overhead and any automatically selected vision projector. GPU margin shows the difference between those totals and estimated usable GPU memory.</p>
+        <p className="small muted">{t("Totals include weights, KV cache, estimated overhead and any automatically selected vision projector. GPU margin shows the difference between those totals and estimated usable GPU memory.")}</p>
       </div>
     </Modal>
   );

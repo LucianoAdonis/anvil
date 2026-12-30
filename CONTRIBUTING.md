@@ -38,7 +38,7 @@ Agent-written code is welcome under the same rules; see [AGENTS.md](AGENTS.md) f
 
 ## Adding or changing a text
 
-The app speaks English and Spanish. The first-run guide, Home, Chat, the menu, the status bar and the glossary are translated; the other pages say that they are still in English. Details in [docs/LANGUAGES.md](docs/LANGUAGES.md). In a translated part, write `t("Your text")` and add its Spanish to `src/lib/es.ts`. `pnpm test` names every text that is missing one.
+The app speaks English and Spanish. The first-run guide, Home, Chat, What runs on my PC, Discover, Models, Engines, the menu, the status bar and the glossary are translated; the other pages say that they are still in English. Details in [docs/LANGUAGES.md](docs/LANGUAGES.md). In a translated part, write `t("Your text")` and add its Spanish to `src/lib/es.ts`. `pnpm test` names every text that is missing one.
 
 ## Publishing news and engine listings
 

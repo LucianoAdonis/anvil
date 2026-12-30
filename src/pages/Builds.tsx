@@ -1,3 +1,5 @@
+import { msg, rich, t } from "../lib/i18n";
+import { FromData, fromData } from "../lib/fromData";
 import BudgetPlanner from "../components/builds/BudgetPlanner";
 // Your build: what to expect. The tier this PC falls in, what people with similar hardware run and
 // how fast (community reports with sources), the most capable model that runs fully on the GPU,
@@ -14,24 +16,24 @@ import { Tip } from "../components/Tip";
 import { useExperience } from "../lib/experience";
 
 const FIT: Record<FitLabel, { tone: Tone; text: string }> = {
-  fits: { tone: "ok", text: "Fits the GPU" },
-  tight: { tone: "warn", text: "Tight fit" },
-  offload: { tone: "warn", text: "Needs RAM offload" },
-  too_big: { tone: "bad", text: "Too big" },
+  fits: { tone: "ok", text: msg("Fits the GPU") },
+  tight: { tone: "warn", text: msg("Tight fit") },
+  offload: { tone: "warn", text: msg("Needs RAM offload") },
+  too_big: { tone: "bad", text: msg("Too big") },
 };
 
 const PLACEMENT: Record<BuildPlacement, string> = {
-  gpu: "All on GPU",
-  moe_offload: "Experts in RAM",
-  layer_offload: "Layers in RAM",
-  cpu: "CPU only",
-  unified: "Unified memory",
+  gpu: msg("All on GPU"),
+  moe_offload: msg("Experts in RAM"),
+  layer_offload: msg("Layers in RAM"),
+  cpu: msg("CPU only"),
+  unified: msg("Unified memory"),
 };
 
 const BASIS: Record<BuildSpeed["basis"], string> = {
-  same_model_this_tier: "reported for this model on this tier",
-  same_model_other_tier: "reported for this model on other builds",
-  tier_similar_placement: "reported for other models in the same placement group on this tier, so only a rough guide",
+  same_model_this_tier: msg("reported for this model on this tier"),
+  same_model_other_tier: msg("reported for this model on other builds"),
+  tier_similar_placement: msg("reported for other models in the same placement group on this tier, so only a rough guide"),
 };
 
 function tps(n: number): string {
@@ -39,7 +41,7 @@ function tps(n: number): string {
 }
 
 function range(lo: number, hi: number): string {
-  return lo === hi ? tps(lo) : `${tps(lo)} to ${tps(hi)}`;
+  return lo === hi ? tps(lo) : t("{low} to {high}", { low: tps(lo), high: tps(hi) });
 }
 
 function gb(bytesN: number): string {
@@ -47,30 +49,30 @@ function gb(bytesN: number): string {
 }
 
 function paramsText(p: BuildPick): string {
-  if (p.params_b == null) return "size unknown";
+  if (p.params_b == null) return t("size unknown");
   const total = p.params_b >= 10 ? p.params_b.toFixed(0) : p.params_b.toFixed(1);
-  return p.active_params_b != null ? `${total}B total, ${p.active_params_b}B active (MoE)` : `${total}B dense`;
+  return p.active_params_b != null ? t("{total}B total, {active_params_b}B active (MoE)", { total, active_params_b: p.active_params_b }) : t("{total}B dense", { total });
 }
 
 function Speed({ s }: { s: BuildSpeed | null }) {
-  if (!s) return <p className="small muted">No community report covers this setup yet.</p>;
+  if (!s) return <p className="small muted">{t("No community report covers this setup yet.")}</p>;
   const sources = s.reports.slice(0, 3);
   return (
     <div className="stack" style={{ gap: 6 }}>
       <div className="row">
-        <Badge tone="accent">Decode {range(s.decode_low, s.decode_high)} tok/s</Badge>
-        {s.prefill_low != null && s.prefill_high != null && <Badge>Prefill {range(s.prefill_low, s.prefill_high)} tok/s</Badge>}
-        <Badge title={s.label === "community report" ? "Not measured by Anvil" : undefined}>{s.label}</Badge>
+        <Badge tone="accent">{t("Decode {decode_high} tok/s", { decode_high: range(s.decode_low, s.decode_high) })}</Badge>
+        {s.prefill_low != null && s.prefill_high != null && <Badge>{t("Prefill {prefill_high} tok/s", { prefill_high: range(s.prefill_low, s.prefill_high) })}</Badge>}
+        <Badge title={s.label === "community report" ? t("Not measured by Anvil") : undefined}>{fromData(s.label)}</Badge>
       </div>
       <p className="small muted">
-        {BASIS[s.basis]}. Sources:{" "}
+        {t("{basis}. Sources:", { basis: t(BASIS[s.basis]) })}{" "}
         {sources.map((r, i) => (
           <span key={`${r.source_url}-${i}`}>
             {i > 0 && "; "}
             <Source url={r.source_url}>{r.setup.split(",")[0]}, {r.date}</Source>
           </span>
         ))}
-        {s.reports.length > sources.length && `; ${s.reports.length - sources.length} more`}.
+        {s.reports.length > sources.length && t("; {sources} more", { sources: s.reports.length - sources.length })}.
       </p>
     </div>
   );
@@ -96,33 +98,33 @@ function PickCard({ title, hint, pick, busy, requested, onDownload, onBenchmark 
         <p className="small subtle">{hint}</p>
       </div>
       {!pick ? (
-        <p className="small muted">Nothing in the Model Hub fits this way.</p>
+        <p className="small muted">{t("Nothing in the Model Hub fits this way.")}</p>
       ) : (
         <div className="stack" style={{ gap: 10 }}>
           <div>
             <h3>{pick.name}</h3>
-            <p className="small muted">{paramsText(pick)}{pick.score != null ? ` · index ${pick.score.toFixed(1)}` : " · not scored on the index"}</p>
+            <p className="small muted">{paramsText(pick)}{pick.score != null ? t(" · index {toFixed}", { toFixed: pick.score.toFixed(1) }) : t(" · not scored on the index")}</p>
           </div>
           <div className="chips">
             <Chip accent>{pick.quant}</Chip>
-            <Badge>{bytes(pick.bytes)}{pick.files.length > 1 ? ` in ${pick.files.length} files` : ""}</Badge>
-            <Badge tone={FIT[pick.fit].tone} dot>{FIT[pick.fit].text}</Badge>
-            {pick.gpu_share < 1 && <Badge>About {Math.round(pick.gpu_share * 100)}% in GPU memory</Badge>}
+            <Badge>{bytes(pick.bytes)}{pick.files.length > 1 ? t(" in {files} files", { files: pick.files.length }) : ""}</Badge>
+            <Badge tone={FIT[pick.fit].tone} dot>{t(FIT[pick.fit].text)}</Badge>
+            {pick.gpu_share < 1 && <Badge>{t("About {gpu_share}% in GPU memory", { gpu_share: Math.round(pick.gpu_share * 100) })}</Badge>}
           </div>
           <Speed s={pick.expected} />
-          {pick.notes.map((n) => <p className="small" key={n}>{n}</p>)}
+          {pick.notes.map((n) => <p className="small" key={n}><FromData text={n} /></p>)}
           <div className="row">
             {pick.downloaded ? (
-              <Badge title="Verify location, size and completeness in Models.">File names found in library</Badge>
+              <Badge title={t("Verify location, size and completeness in Models.")}>{t("File names found in library")}</Badge>
             ) : requested ? (
-              <Badge tone="accent">{requested} · Check Models for progress</Badge>
+              <Badge tone="accent">{t("{requested} · Check Models for progress", { requested })}</Badge>
             ) : (
-              <Button size="sm" icon="download" loading={busy} aria-label={`Download ${pick.name} ${pick.quant}`} onClick={() => onDownload(pick)}>
-                Download
+              <Button size="sm" icon="download" loading={busy} aria-label={t("Download {name} {quant}", { name: pick.name, quant: pick.quant })} onClick={() => onDownload(pick)}>
+                {t("Download")}
               </Button>
             )}
-            <Button size="sm" variant="ghost" icon="benchmarks" aria-label={`Benchmark ${pick.name}`} onClick={() => onBenchmark(pick)}>
-              Benchmark this
+            <Button size="sm" variant="ghost" icon="benchmarks" aria-label={t("Benchmark {name}", { name: pick.name })} onClick={() => onBenchmark(pick)}>
+              {t("Benchmark this")}
             </Button>
           </div>
         </div>
@@ -152,7 +154,7 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
   const download = async (p: BuildPick) => {
     const key = requestKey(p);
     if (busy.has(key) || requests.has(key) || !p.files.length) return;
-    if (p.fit === "too_big" && !window.confirm(p.name + " " + p.quant + " exceeds the selected memory estimate. Download anyway?")) return;
+    if (p.fit === "too_big" && !window.confirm(t("{name} exceeds the selected memory estimate. Download anyway?", { name: p.name + " " + p.quant }))) return;
     setBusy((b) => new Set(b).add(key));
     setError(null);
     let accepted = 0;
@@ -170,22 +172,22 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
           else if (!/already in the download queue$/.test(errorText(e))) throw e;
         }
       }
-      const note = accepted + " requested · " + present + " already present · " + (p.files.length - accepted - present) + " already queued";
+      const note = t("{accepted} requested · {present} already present · {queued} already queued", { accepted, present, queued: p.files.length - accepted - present });
       setRequests((previous) => new Map(previous).set(key, note));
-      toast({ tone: "info", title: p.name + " " + p.quant, text: note + ". Review transfers on the Models page." });
+      toast({ tone: "info", title: p.name + " " + p.quant, text: t("{note}. Review transfers on the Models page.", { note }) });
     } catch (e) {
-      setError("Could not submit the full set for " + p.name + ". Requests accepted so far · " + accepted + ". Review Downloads before retrying. " + errorText(e));
+      setError(t("Could not submit the full set for {name}. Requests accepted so far · {accepted}. Review Downloads before retrying. {why}", { name: p.name, accepted, why: errorText(e) }));
     } finally {
       setBusy((b) => { const n = new Set(b); n.delete(key); return n; });
     }
   };
 
   const benchmark = (p: BuildPick) => {
-    toast({ tone: "info", title: `Load ${p.name} in an engine, then run a suite`, text: p.fit === "offload" ? "For offload, start llama.cpp with --n-cpu-moe and a large -ub (4096) so prompts read fast." : "Thinking off makes runs comparable." });
+    toast({ tone: "info", title: t("Load {name} in an engine, then run a suite", { name: p.name }), text: p.fit === "offload" ? t("For offload, start llama.cpp with --n-cpu-moe and a large -ub (4096) so prompts read fast.") : t("Thinking off makes runs comparable.") });
     onNavigate?.("benchmarks");
   };
 
-  const t = view?.tier;
+  const own = view?.tier;
   const plan = view?.plan;
   const pickProps = (p: BuildPick | null) => ({
     pick: p,
@@ -198,53 +200,53 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
   return (
     <div className="page">
       <PageHeader
-        title="What runs on my PC"
-        description={showGuidance ? "What people with hardware like yours run, how fast it goes, and the biggest model you can push to." : undefined}
+        title={t("What runs on my PC")}
+        description={showGuidance ? t("What people with hardware like yours run, how fast it goes, and the biggest model you can push to.") : undefined}
         actions={
           <label className="inline">
-            Show
-            <select aria-label="Build tier" value={tier} onChange={(e) => { setError(null); setTier(e.target.value); }}>
-              <option value="">This PC</option>
-              {(loaded?.view.tiers ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            {t("Show")}
+            <select aria-label={t("Build tier")} value={tier} onChange={(e) => { setError(null); setTier(e.target.value); }}>
+              <option value="">{t("This PC")}</option>
+              {(loaded?.view.tiers ?? []).map((x) => <option key={x.id} value={x.id}>{fromData(x.name)}</option>)}
             </select>
           </label>
         }
       />
 
       {error && <Notice tone="error">{error}</Notice>}
-      {!view && !error && <SkeletonCards count={3} lines={4} label="Matching your hardware" />}
+      {!view && !error && <SkeletonCards count={3} lines={4} label={t("Matching your hardware")} />}
 
-      {view && t && plan && (
+      {view && own && plan && (
         <div className="stack-lg">
           <Card as="section" aria-labelledby="build-tier">
             <div className="card-head">
               <span className="stat-icon"><Icon name="hardware" size={15} /></span>
-              <h2 id="build-tier">{t.name}</h2>
+              <h2 id="build-tier">{fromData(own.name)}</h2>
               <span style={{ marginLeft: "auto" }}>
-                {view.browsing ? <Badge>Browsing another build</Badge> : <Badge tone={view.matched.exact ? "ok" : "warn"} dot>{view.matched.exact ? "Your tier" : "Nearest tier"}</Badge>}
+                {view.browsing ? <Badge>{t("Browsing another build")}</Badge> : <Badge tone={view.matched.exact ? "ok" : "warn"} dot>{view.matched.exact ? t("Your tier") : t("Nearest tier")}</Badge>}
               </span>
             </div>
-            <p>{t.summary}</p>
-            <p className="small muted">{view.browsing ? `Planned for a typical ${t.name} machine.` : view.matched.reason}</p>
+            <p><FromData text={own.summary} /></p>
+            <p className="small muted">{view.browsing ? t("Planned for a typical {name} machine.", { name: fromData(own.name) }) : <FromData text={view.matched.reason} />}</p>
             <div className="chips" style={{ margin: "8px 0 14px" }}>
-              {t.examples.map((x) => <Chip key={x}>{x}</Chip>)}
+              {own.examples.map((x) => <Chip key={x}>{x}</Chip>)}
             </div>
             <div className="grid-tiles">
-              <Stat label="GPU memory to plan with" value={gb(view.budget.vram_bytes)} hint={view.machine.kind === "apple" || t.kind === "apple" ? "Unified memory: the GPU's default share" : undefined} />
-              <Stat label="RAM for offload" value={gb(view.budget.ram_bytes)} />
-              <Stat label="Reports on this tier" value={t.reports.length} hint={`Data ${view.version}`} />
+              <Stat label={t("GPU memory to plan with")} value={gb(view.budget.vram_bytes)} hint={view.machine.kind === "apple" || own.kind === "apple" ? t("Unified memory: the GPU's default share") : undefined} />
+              <Stat label={t("RAM for offload")} value={gb(view.budget.ram_bytes)} />
+              <Stat label={t("Reports on this tier")} value={own.reports.length} hint={t("Data {version}", { version: view.version })} />
             </div>
-            <BudgetPlanner key={`${t.id}:${view.budget.vram_bytes}:${view.budget.ram_bytes}`} view={view} />
+            <BudgetPlanner key={`${own.id}:${view.budget.vram_bytes}:${view.budget.ram_bytes}`} view={view} />
           </Card>
 
-          <Tip id="builds:note" title="How this page reads these numbers" generic>{view.note}</Tip>
+          <Tip id="builds:note" title={t("How this page reads these numbers")} generic><FromData text={view.note} /></Tip>
 
-          <Section title="Push your limits" hint="Ranked by the Artificial Analysis index; unscored models by size">
+          <Section title={t("Push your limits")} hint={t("Ranked by the Artificial Analysis index; unscored models by size")}>
             <div className="grid-cards">
-              <PickCard title="Runs fully on the GPU" hint="Highest-ranked pick within the GPU weight budget. Context and runtime overhead can change the fit." {...pickProps(plan.full_gpu)} />
+              <PickCard title={t("Runs fully on the GPU")} hint={t("Highest-ranked pick within the GPU weight budget. Context and runtime overhead can change the fit.")} {...pickProps(plan.full_gpu)} />
               <PickCard
-                title="With RAM offload"
-                hint={plan.offload_is_step_up ? "Ranks above the GPU pick. Moving weights to system RAM can reduce speed." : "Bigger, but not higher on the index than the GPU pick."}
+                title={t("With RAM offload")}
+                hint={plan.offload_is_step_up ? t("Ranks above the GPU pick. Moving weights to system RAM can reduce speed.") : t("Bigger, but not higher on the index than the GPU pick.")}
                 {...pickProps(plan.offload)}
               />
             </div>
@@ -252,46 +254,46 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
 
           <BuildEvidence view={view} />
 
-          <Section title="What people report on this tier" hint="Each row as its reporter measured it, with the source">
+          <Section title={t("What people report on this tier")} hint={t("Each row as its reporter measured it, with the source")}>
             <TableWrap>
               <table>
                 <thead>
                   <tr>
-                    <th>Model</th>
-                    <th>Setup</th>
-                    <th>Placement <HelpTip term="offload" /></th>
-                    <th className="num">Decode tok/s</th>
-                    <th className="num">Prefill tok/s</th>
-                    <th>Test</th>
-                    <th>Source</th>
+                    <th>{t("Model")}</th>
+                    <th>{t("Setup")}</th>
+                    <th>{rich("Placement {help}", { help: <HelpTip term="offload" /> })}</th>
+                    <th className="num">{t("Decode tok/s")}</th>
+                    <th className="num">{t("Prefill tok/s")}</th>
+                    <th>{t("Test")}</th>
+                    <th>{t("Source")}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {t.reports.map((r, i) => (
+                  {own.reports.map((r, i) => (
                     <tr key={`${r.source_url}-${i}`}>
                       <td>
                         <div>{r.model}</div>
                         <div className="small muted">{[r.quant, r.engine].filter(Boolean).join(" · ")}</div>
                       </td>
-                      <td className="small">{r.setup}{r.flags && <div className="mono small muted">{r.flags}</div>}</td>
-                      <td><Badge>{PLACEMENT[r.placement]}</Badge></td>
+                      <td className="small" lang="en">{r.setup}{r.flags && <div className="mono small muted">{r.flags}</div>}</td>
+                      <td><Badge>{t(PLACEMENT[r.placement])}</Badge></td>
                       <td className="num">{tps(r.decode_tps)}</td>
                       <td className="num">{r.prefill_tps != null ? tps(r.prefill_tps) : "n/a"}</td>
-                      <td className="small">{r.test}{r.note && <div className="small muted">{r.note}</div>}</td>
+                      <td className="small" lang="en">{r.test}{r.note && <div className="small muted">{r.note}</div>}</td>
                       <td className="small">
                         <Source url={r.source_url} />
                         <div className="muted">{r.date}</div>
-                        {!r.verified && <Badge tone="warn">Snippet only</Badge>}
-                        {r.origin === "reference_pc" && <Badge tone="accent">Anvil reference PC</Badge>}
+                        {!r.verified && <Badge tone="warn">{t("Snippet only")}</Badge>}
+                        {r.origin === "reference_pc" && <Badge tone="accent">{t("Anvil reference PC")}</Badge>}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </TableWrap>
-            <ul className="small" aria-label="Caveats" style={{ marginTop: 12 }}>
-              {t.caveats.map((c) => (
-                <li key={c.text}>{c.text} <Source url={c.source_url}>Source</Source></li>
+            <ul className="small" aria-label={t("Caveats")} style={{ marginTop: 12 }}>
+              {own.caveats.map((c) => (
+                <li key={c.text}><FromData text={c.text} /> <Source url={c.source_url}>{t("Source")}</Source></li>
               ))}
             </ul>
           </Section>
@@ -299,18 +301,18 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
           {view.upgrade && (
             <Card as="section" aria-labelledby="build-upgrade">
               <div className="card-head">
-                <h2 id="build-upgrade">What an upgrade unlocks: {view.upgrade.tier.name}</h2>
+                <h2 id="build-upgrade">{t("What an upgrade unlocks: {name}", { name: fromData(view.upgrade.tier.name) })}</h2>
                 <span style={{ marginLeft: "auto" }}>
-                  <Button size="sm" variant="ghost" onClick={() => setTier(view.upgrade!.tier.id)}>See that build</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setTier(view.upgrade!.tier.id)}>{t("See that build")}</Button>
                 </span>
               </div>
-              <p className="small muted">{view.upgrade.tier.summary}</p>
+              <p className="small muted"><FromData text={view.upgrade.tier.summary} /></p>
               <ul>
-                {view.upgrade.unlocks.map((u) => <li key={u}>{u}</li>)}
+                {view.upgrade.unlocks.map((u) => <li key={u}><FromData text={u} /></li>)}
               </ul>
               {view.upgrade.plan.full_gpu?.expected && (
                 <p className="small muted">
-                  {view.upgrade.plan.full_gpu.name} there: decode {range(view.upgrade.plan.full_gpu.expected.decode_low, view.upgrade.plan.full_gpu.expected.decode_high)} tok/s ({view.upgrade.plan.full_gpu.expected.label}).
+                  {t("{name} there: decode {decode_high} tok/s ({label}).", { name: view.upgrade.plan.full_gpu.name, decode_high: range(view.upgrade.plan.full_gpu.expected.decode_low, view.upgrade.plan.full_gpu.expected.decode_high), label: view.upgrade.plan.full_gpu.expected.label })}
                 </p>
               )}
             </Card>

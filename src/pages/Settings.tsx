@@ -205,7 +205,7 @@ export default function SettingsPage() {
             <label>
               <span>{t("Language")}</span>
               <LanguageSelect />
-              <span className="field-hint">{t("The first-run guide, Home, Chat and the glossary are translated. Other pages are still in English.")}</span>
+              <span className="field-hint">{t("The first-run guide, Home, Chat, What runs on my PC, Discover, Models, Engines and the glossary are translated. Other pages are still in English.")}</span>
             </label>
             <div className="field">
               <span>{t("Theme")}</span>

@@ -1,5 +1,6 @@
 // Move a model to another folder or drive instead of deleting it: pick a disk (or type a
 // folder), see what moves and what it frees, then follow the copy with a Stop button.
+import { t } from "../../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { api, type Disk, type LibraryFile, type MoveOutcome, type ModelMovePlan, type MoveProgress } from "../../lib/api";
 import { bytes, errorText } from "../../lib/format";
@@ -27,13 +28,13 @@ export function defaultFolder(disk: Disk, libraryDir: string, disks: Disk[]): st
   const win = disk.mount.includes("\\") || /^[A-Za-z]:/.test(disk.mount);
   const sep = win ? "\\" : "/";
   const base = disk.mount.endsWith(sep) ? disk.mount : `${disk.mount}${sep}`;
-  return `${base}Anvil${sep}models`;
+  return t("{base}Anvil{sep}models", { base, sep });
 }
 
 /** Short name of a disk for a list row: `E:` on Windows, the volume name elsewhere. */
 export function diskLabel(d: Disk): string {
   if (/^[A-Za-z]:[\\/]?$/.test(d.mount)) return d.mount.slice(0, 2).toUpperCase();
-  if (d.mount === "/") return d.name || "System disk";
+  if (d.mount === "/") return d.name || t("System disk");
   return d.mount.split("/").filter(Boolean).pop() ?? d.mount;
 }
 
@@ -69,13 +70,13 @@ export default function MoveModel({
     setPlan(null);
     setPlanError(null);
     if (!dest.trim()) return;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       api
         .libraryMovePlan(file.path, dest)
         .then((p) => { if (n === seq.current) setPlan(p); })
         .catch((e) => { if (n === seq.current) setPlanError(errorText(e)); });
     }, 250);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [dest, file.path]);
 
   useEffect(() => {
@@ -89,7 +90,7 @@ export default function MoveModel({
         jobRef.current = null;
         setJob(null);
         if (!e.ok) {
-          setError(e.message === "stopped" ? "Stopped. The model is still where it was." : e.message);
+          setError(e.message === "stopped" ? t("Stopped. The model is still where it was.") : e.message);
           return;
         }
         try {
@@ -125,17 +126,17 @@ export default function MoveModel({
 
   return (
     <Modal
-      title={`Move ${file.file_name}`}
+      title={t("Move {file_name}", { file_name: file.file_name })}
       onClose={running ? () => {} : onClose}
       width={600}
       footer={
         running ? (
-          <Button variant="secondary" icon="stop" onClick={() => job !== null && void api.jobCancel(job)}>Stop</Button>
+          <Button variant="secondary" icon="stop" onClick={() => job !== null && void api.jobCancel(job)}>{t("Stop")}</Button>
         ) : (
           <>
-            <Button variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
             <Button variant="primary" icon="folder" disabled={!plan || tooBig} onClick={() => void start()}>
-              {plan?.same_drive ? "Move" : plan ? `Move ${bytes(plan.total_bytes)}` : "Move"}
+              {plan?.same_drive ? t("Move") : plan ? t("Move {total_bytes}", { total_bytes: bytes(plan.total_bytes) }) : t("Move")}
             </Button>
           </>
         )
@@ -143,23 +144,23 @@ export default function MoveModel({
     >
       <div className="stack">
         <p className="small muted" style={{ margin: 0, overflowWrap: "anywhere" }}>
-          Now on {here ? `${diskLabel(here)} (${bytes(here.available_bytes)} free)` : "this disk"}: {file.path}
+          {t("Now on")}{" "}{here ? t("{here} ({available_bytes} free)", { here: diskLabel(here), available_bytes: bytes(here.available_bytes) }) : t("this disk")}: {file.path}
         </p>
         {targets.length > 0 && (
-          <div className="chips" role="group" aria-label="Disks">
+          <div className="chips" role="group" aria-label={t("Disks")}>
             {targets.map((d) => {
               const folder = defaultFolder(d, libraryDir, disks);
               const on = destDisk?.mount === d.mount;
               return (
                 <Button key={d.mount} size="sm" variant={on ? "primary" : "secondary"} aria-pressed={on} disabled={running} onClick={() => setDest(folder)}>
-                  {diskLabel(d)} · {bytes(d.available_bytes)} free{d.mount === here?.mount ? " (here)" : ""}
+                  {t("{d} · {available_bytes} free", { d: diskLabel(d), available_bytes: bytes(d.available_bytes) })}{d.mount === here?.mount ? t(" (here)") : ""}
                 </Button>
               );
             })}
           </div>
         )}
         <label className="field">
-          <span>Folder</span>
+          <span>{t("Folder")}</span>
           <input className="mono" value={dest} disabled={running} onChange={(e) => setDest(e.target.value)} spellCheck={false} />
         </label>
         {planError && <Notice tone="error">{planError}</Notice>}
@@ -167,33 +168,33 @@ export default function MoveModel({
           <div className="stack small">
             <p style={{ margin: 0 }}>
               {plan.same_drive
-                ? `Same drive: the ${plan.items.length === 1 ? "file is" : `${plan.items.length} files are`} renamed into place, instantly.`
-                : `Copies ${plan.items.length === 1 ? "1 file" : `${plan.items.length} files`} (${bytes(plan.total_bytes)}), then removes the originals: frees ${bytes(plan.freed_bytes)}${here ? ` on ${diskLabel(here)}` : ""}. If anything fails or you stop it, the model stays where it is.`}
+                ? plan.items.length === 1 ? t("Same drive: the file is renamed into place, instantly.") : t("Same drive: the {items} files are renamed into place, instantly.", { items: plan.items.length })
+                : (here ? t("Copies {total_bytes} (files: {items}), then removes the originals: frees {freed_bytes} on {here}.", { total_bytes: bytes(plan.total_bytes), items: plan.items.length, freed_bytes: bytes(plan.freed_bytes), here: diskLabel(here) }) : t("Copies {total_bytes} (files: {items}), then removes the originals: frees {freed_bytes}.", { total_bytes: bytes(plan.total_bytes), items: plan.items.length, freed_bytes: bytes(plan.freed_bytes) })) + " " + t("If anything fails or you stop it, the model stays where it is.")}
             </p>
             {plan.items.some((i) => i.action === "copy") && (
-              <p className="muted" style={{ margin: 0 }}>The vision projector is copied, not moved: other models in that folder use it too.</p>
+              <p className="muted" style={{ margin: 0 }}>{t("The vision projector is copied, not moved: other models in that folder use it too.")}</p>
             )}
             {plan.adds_folder && (
               <p className="muted" style={{ margin: 0, overflowWrap: "anywhere" }}>
-                Anvil adds {plan.dest_root} to its model folders, so the model stays in your library. Profiles that use it follow it.
+                {t("Anvil adds {dest_root} to its model folders, so the model stays in your library. Profiles that use it follow it.", { dest_root: plan.dest_root })}
               </p>
             )}
             {plan.leaves_engine_folder && (
-              <Notice tone="warn">This file is in {plan.leaves_engine_folder}'s own folder. After the move, {plan.leaves_engine_folder} no longer sees it; Anvil still does.</Notice>
+              <Notice tone="warn">{t("This file is in {leaves_engine_folder}'s own folder. After the move, {leaves_engine_folder} no longer sees it; Anvil still does.", { leaves_engine_folder: plan.leaves_engine_folder })}</Notice>
             )}
             {plan.linked_elsewhere.length > 0 && (
               <Notice tone="warn">
-                This file is also linked at {plan.linked_elsewhere.join(", ")}. That link keeps its own copy on the old drive, so the space is freed only when you remove it there.
+                {t("This file is also linked at {linked_elsewhere}. That link keeps its own copy on the old drive, so the space is freed only when you remove it there.", { linked_elsewhere: plan.linked_elsewhere.join(", ") })}
               </Notice>
             )}
-            {tooBig && destDisk && <Notice tone="error">{diskLabel(destDisk)} has {bytes(destDisk.available_bytes)} free; this needs {bytes(plan.total_bytes)}.</Notice>}
+            {tooBig && destDisk && <Notice tone="error">{t("{destDisk} has {available_bytes} free; this needs {total_bytes}.", { destDisk: diskLabel(destDisk), available_bytes: bytes(destDisk.available_bytes), total_bytes: bytes(plan.total_bytes) })}</Notice>}
           </div>
         )}
         {running && (
           <div className="stack small">
-            <ProgressBar value={progress?.done ?? null} max={progress?.total || 1} label="Moving the model" />
+            <ProgressBar value={progress?.done ?? null} max={progress?.total || 1} label={t("Moving the model")} />
             <p className="muted" style={{ margin: 0 }}>
-              {progress ? `${bytes(progress.done)} of ${bytes(progress.total)} · ${progress.file}` : "Starting…"}
+              {progress ? t("{done} of {total} · {file}", { done: bytes(progress.done), total: bytes(progress.total), file: progress.file }) : t("Starting…")}
             </p>
           </div>
         )}

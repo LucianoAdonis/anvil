@@ -1,3 +1,4 @@
+import { msg, t } from "../../lib/i18n";
 import { useEffect } from "react";
 import type { EngineKind, UpdateCheck, UpdateState } from "../../lib/api";
 import { checkEngineUpdates, isOutdated, UPDATABLE, useEngineUpdates, VERSIONED } from "../../lib/engineUpdates";
@@ -6,15 +7,15 @@ import { engineMeta } from "../engineMeta";
 import { Badge, Button, Notice, Section, TableWrap, type Tone } from "../ui";
 
 const LABEL: Record<UpdateState, [Tone, string]> = {
-  up_to_date: ["ok", "Up to date"],
-  update_available: ["warn", "Update available"],
-  newer: ["neutral", "Newer than the latest release"],
-  not_installed: ["neutral", "Not installed"],
-  unknown: ["neutral", "Unknown"],
+  up_to_date: ["ok", msg("Up to date")],
+  update_available: ["warn", msg("Update available")],
+  newer: ["neutral", msg("Newer than the latest release")],
+  not_installed: ["neutral", msg("Not installed")],
+  unknown: ["neutral", msg("Unknown")],
 };
 
 function label(c: UpdateCheck): [Tone, string] {
-  return c.state === "update_available" && c.held ? ["neutral", "Older version in use, newer one kept"] : LABEL[c.state];
+  return c.state === "update_available" && c.held ? ["neutral", msg("Older version in use, newer one kept")] : LABEL[c.state];
 }
 
 // Installed versus latest version of each engine, from the shared check (src/lib/engineUpdates.ts).
@@ -32,11 +33,11 @@ export default function EngineUpdates({ onUpdate, onVersions, busy }: {
 
   return (
     <Section
-      title="Engine versions"
-      hint="Checked against each project's official releases"
+      title={t("Engine versions")}
+      hint={t("Checked against each project's official releases")}
       actions={
         <Button size="sm" icon="refresh" onClick={() => void checkEngineUpdates(true)} disabled={checking}>
-          {checking ? "Checking..." : "Check for updates"}
+          {checking ? t("Checking...") : t("Check for updates")}
         </Button>
       }
     >
@@ -47,11 +48,11 @@ export default function EngineUpdates({ onUpdate, onVersions, busy }: {
             <table>
               <thead>
                 <tr>
-                  <th>Engine</th>
-                  <th>Installed</th>
-                  <th>Latest</th>
-                  <th>Status</th>
-                  <th><span className="sr-only">Action</span></th>
+                  <th>{t("Engine")}</th>
+                  <th>{t("Installed")}</th>
+                  <th>{t("Latest")}</th>
+                  <th>{t("Status")}</th>
+                  <th><span className="sr-only">{t("Action")}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -66,27 +67,27 @@ export default function EngineUpdates({ onUpdate, onVersions, busy }: {
                           <span className="cell-main">{c.name}</span>
                         </div>
                       </td>
-                      <td className="mono">{c.installed ?? (c.state === "not_installed" ? "none" : "unknown")}{c.running ? " (running)" : ""}</td>
+                      <td className="mono">{c.installed ?? (c.state === "not_installed" ? t("none") : t("unknown"))}{c.running && <>{" "}{t("(running)")}</>}</td>
                       <td className="mono" title={c.source}>
-                        {c.latest ?? "unknown"}
+                        {c.latest ?? t("unknown")}
                       </td>
                       <td>
-                        <Badge tone={tone} dot={tone !== "neutral"}>{text}</Badge>
+                        <Badge tone={tone} dot={tone !== "neutral"}>{t(text)}</Badge>
                         {c.latest === null && <span className="small subtle"> {c.source}</span>}
                       </td>
                       <td className="actions">
                         <div className="row" style={{ gap: 12 }}>
                           {canUpdate ? (
-                            <Button size="sm" variant="primary" icon="download" disabled={busy?.(c.kind)} onClick={() => onUpdate(c.kind)}>Install {c.latest}</Button>
+                            <Button size="sm" variant="primary" icon="download" disabled={busy?.(c.kind)} onClick={() => onUpdate(c.kind)}>{t("Install {latest}", { latest: c.latest! })}</Button>
                           ) : (
                             (isOutdated(c) || c.state === "unknown") && (
                               <a href={c.release_url} target="_blank" rel="noreferrer">
-                                Release page
+                                {t("Release page")}
                               </a>
                             )
                           )}
                           {onVersions && VERSIONED.includes(c.kind) && (
-                            <Button size="sm" icon="layers" aria-label={`${c.name} versions`} onClick={() => onVersions(c.kind)}>Versions</Button>
+                            <Button size="sm" icon="layers" aria-label={t("{name} versions", { name: c.name })} onClick={() => onVersions(c.kind)}>{t("Versions")}</Button>
                           )}
                         </div>
                       </td>

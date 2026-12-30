@@ -1,3 +1,5 @@
+import { msg, rich, t } from "../../lib/i18n";
+import { fromData } from "../../lib/fromData";
 import { useState } from "react";
 import { buildsApi, type BuildView, type BudgetComparison, type BudgetChoice, type BudgetPlacement } from "../../lib/api";
 import { GIB, bytes, errorText } from "../../lib/format";
@@ -5,19 +7,19 @@ import { Button, TableWrap, Select, TextInput } from "../ui";
 import "./budget.css";
 
 const inputs = [
-  ["gpu_gib", "GPU budget (GiB)"],
-  ["ram_gib", "Total RAM (GiB)"],
-  ["gpu_reserve_gib", "Leave GPU free (GiB)"],
-  ["ram_reserve_gib", "Leave RAM free (GiB)"],
+  ["gpu_gib", msg("GPU budget (GiB)")],
+  ["ram_gib", msg("Total RAM (GiB)")],
+  ["gpu_reserve_gib", msg("Leave GPU free (GiB)")],
+  ["ram_reserve_gib", msg("Leave RAM free (GiB)")],
 ] as const;
-const fitText = { fits: "GPU with headroom", tight: "Tight on GPU", offload: "Uses RAM", too_big: "Too large" };
+const fitText = { fits: msg("GPU with headroom"), tight: msg("Tight on GPU"), offload: msg("Uses RAM"), too_big: msg("Too large") };
 const PAGE = 24;
 function placement(p: BudgetPlacement) {
   return (
     <>
-      <strong>{fitText[p.fit]}</strong>
-      {p.extra_gpu_bytes > 0 && <div className="small subtle">+{bytes(p.extra_gpu_bytes)} GPU for headroom</div>}
-      {p.extra_ram_bytes > 0 && <div className="small subtle">+{bytes(p.extra_ram_bytes)} RAM for offload</div>}
+      <strong>{t(fitText[p.fit])}</strong>
+      {p.extra_gpu_bytes > 0 && <div className="small subtle">{t("+{extra_gpu_bytes} GPU for headroom", { extra_gpu_bytes: bytes(p.extra_gpu_bytes) })}</div>}
+      {p.extra_ram_bytes > 0 && <div className="small subtle">{t("+{extra_ram_bytes} RAM for offload", { extra_ram_bytes: bytes(p.extra_ram_bytes) })}</div>}
     </>
   );
 }
@@ -99,10 +101,9 @@ export default function BudgetPlanner({ view }: { view: BuildView }) {
   });
   return (
     <details className="budget-planner">
-      <summary>Compare memory budgets</summary>
+      <summary>{t("Compare memory budgets")}</summary>
       <p className="small">
-        Use {view.tier.name} as the starting point and try a different budget. On a shared-memory computer, the GPU budget comes out of
-        total RAM. Reserve space for the operating system, context and other work.
+        {t("Use {name} as the starting point and try a different budget. On a shared-memory computer, the GPU budget comes out of total RAM. Reserve space for the operating system, context and other work.", { name: fromData(view.tier.name) })}
       </p>
       <form
         onSubmit={(e) => {
@@ -111,14 +112,14 @@ export default function BudgetPlanner({ view }: { view: BuildView }) {
         }}
       >
         <fieldset disabled={busy}>
-          <legend className="sr-only">Proposed memory budget</legend>
+          <legend className="sr-only">{t("Proposed memory budget")}</legend>
           <div className="budget-inputs">
             {inputs.map(([field, label]) => (
               <TextInput
                 key={field}
                 type="number"
                 required
-                label={label}
+                label={t(label)}
                 min={0}
                 step="any"
                 value={draft[field]}
@@ -129,28 +130,28 @@ export default function BudgetPlanner({ view }: { view: BuildView }) {
           <div className="row">
             <label>
               <input type="checkbox" checked={draft.shared} onChange={(e) => edit({ shared: e.target.checked })} />
-              Shared memory
+              {t("Shared memory")}
             </label>
             <label>
               <input type="checkbox" checked={draft.vision} onChange={(e) => edit({ vision: e.target.checked })} />
-              Include listed vision projectors
+              {t("Include listed vision projectors")}
             </label>
           </div>
           {!!group.length && (
             <div className="row">
               {group.map((c) => (
-                <Button size="sm" key={c.model_id} title="Remove from group" onClick={() => changeGroup(group.filter((r) => r !== c))}>
-                  Remove {c.model_id} {c.quant}
+                <Button size="sm" key={c.model_id} title={t("Remove from group")} onClick={() => changeGroup(group.filter((r) => r !== c))}>
+                  {t("Remove {model_id} {quant}", { model_id: c.model_id, quant: c.quant })}
                 </Button>
               ))}
             </div>
           )}
           <div className="row">
             <Button size="sm" type="submit" variant="primary">
-              {busy ? "Checking…" : group.length > 1 ? `Check ${group.length} together` : "Check model sizes"}
+              {busy ? t("Checking…") : group.length > 1 ? t("Check {group} together", { group: group.length }) : t("Check model sizes")}
             </Button>
             <Button size="sm" variant="ghost" onClick={reset}>
-              Reset to tier
+              {t("Reset to tier")}
             </Button>
           </div>
         </fieldset>
@@ -159,23 +160,22 @@ export default function BudgetPlanner({ view }: { view: BuildView }) {
       {data && (
         <div className="stack">
           <p className="small">
-            Proposed after reservations · {bytes(data.proposed.vram_bytes)} GPU · {bytes(data.proposed.ram_bytes)} RAM for offload
+            {t("Proposed after reservations · {vram_bytes} GPU · {ram_bytes} RAM for offload", { vram_bytes: bytes(data.proposed.vram_bytes), ram_bytes: bytes(data.proposed.ram_bytes) })}
           </p>
           {data.stack && (
             <div role="status" className="budget-total">
-              <strong>Together in memory</strong>
+              <strong>{t("Together in memory")}</strong>
               <div>
-                {bytes(data.stack.resident_bytes)} weights · {bytes(data.stack.disk_bytes)} on disk · {bytes(data.stack.projector_bytes)} in
-                projectors
+                {t("{resident_bytes} weights · {disk_bytes} on disk · {projector_bytes} in projectors", { resident_bytes: bytes(data.stack.resident_bytes), disk_bytes: bytes(data.stack.disk_bytes), projector_bytes: bytes(data.stack.projector_bytes) })}
               </div>
-              <div>Starting budget · {fitText[data.stack.before.fit]}</div>
-              <div>Proposed · {placement(data.stack.after)}</div>
+              <div>{t("Starting budget · {fit}", { fit: t(fitText[data.stack.before.fit]) })}</div>
+              <div>{rich("Proposed · {after}", { after: placement(data.stack.after) })}</div>
             </div>
           )}
           <div className="budget-inputs">
             <TextInput
               type="search"
-              label="Search catalog entries"
+              label={t("Search catalog entries")}
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -183,37 +183,36 @@ export default function BudgetPlanner({ view }: { view: BuildView }) {
               }}
             />
             <Select
-              label="Show catalog entries"
+              label={t("Show catalog entries")}
               value={filter}
               onChange={(e) => {
                 setFilter(e.target.value);
                 setLimit(PAGE);
               }}
             >
-              <option value="all">All sizes</option>
-              <option value="changes">Changed fit</option>
-              <option value="gpu">GPU with headroom</option>
-              <option value="available">Fits with or without offload</option>
+              <option value="all">{t("All sizes")}</option>
+              <option value="changes">{t("Changed fit")}</option>
+              <option value="gpu">{t("GPU with headroom")}</option>
+              <option value="available">{t("Fits with or without offload")}</option>
             </Select>
           </div>
           <div className="small subtle">
-            Select one quant per model, up to four models. This estimate allows 20% GPU headroom or uses up to 70% of offload RAM. Disk-only
-            tables do not count as weights. Engine overhead and KV cache usage vary.
+            {t("Select one quant per model, up to four models. This estimate allows 20% GPU headroom or uses up to 70% of offload RAM. Disk-only tables do not count as weights. Engine overhead and KV cache usage vary.")}
           </div>
           <span className="small" role="status">
-            {rows.length} catalog entries
+            {t("{rows} catalog entries", { rows: rows.length })}
           </span>
           {!!rows.length && (
             <TableWrap>
-              <table aria-label="Catalog memory comparison">
+              <table aria-label={t("Catalog memory comparison")}>
                 <thead>
                   <tr>
-                    <th>Include</th>
-                    <th>Model</th>
-                    <th>Weights</th>
-                    <th>On disk</th>
-                    <th>Starting fit</th>
-                    <th>Proposed fit</th>
+                    <th>{t("Include")}</th>
+                    <th>{t("Model")}</th>
+                    <th>{t("Weights")}</th>
+                    <th>{t("On disk")}</th>
+                    <th>{t("Starting fit")}</th>
+                    <th>{t("Proposed fit")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -225,7 +224,7 @@ export default function BudgetPlanner({ view }: { view: BuildView }) {
                         <td>
                           <input
                             type="checkbox"
-                            aria-label={`Include ${name} ${choice.quant}`}
+                            aria-label={t("Include {name} {quant}", { name, quant: choice.quant })}
                             checked={checked}
                             disabled={busy || (!checked && (!!pick || group.length >= 4))}
                             onChange={() => changeGroup(checked ? group.filter((c) => c !== pick) : [...group, choice])}
@@ -237,10 +236,10 @@ export default function BudgetPlanner({ view }: { view: BuildView }) {
                         </td>
                         <td>
                           {bytes(load.resident_bytes)}
-                          {load.projector_bytes > 0 && <div className="small subtle">Includes {bytes(load.projector_bytes)} projector</div>}
+                          {load.projector_bytes > 0 && <div className="small subtle">{t("Includes {projector_bytes} projector", { projector_bytes: bytes(load.projector_bytes) })}</div>}
                         </td>
                         <td>{bytes(load.disk_bytes)}</td>
-                        <td>{fitText[load.before.fit]}</td>
+                        <td>{t(fitText[load.before.fit])}</td>
                         <td>{placement(load.after)}</td>
                       </tr>
                     );
@@ -251,7 +250,7 @@ export default function BudgetPlanner({ view }: { view: BuildView }) {
           )}
           {rows.length > limit && (
             <Button size="sm" onClick={() => setLimit(limit + PAGE)}>
-              Show more models
+              {t("Show more models")}
             </Button>
           )}
         </div>

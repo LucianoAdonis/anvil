@@ -96,12 +96,15 @@ export const useLangChoice = (): LangChoice => useSyncExternalStore(subscribe, g
 /** The glossary in this language; empty in English. */
 export const glossaryWords = () => terms;
 
-export const msg = (text: string) => text;
+export const msg = <T extends string>(text: T): T => text;
 
 export function t(text: string, values?: Record<string, string | number>): string {
   const s = words[text] ?? text;
   return values ? s.replace(/\{(\w+)\}/g, (all, k: string) => (k in values ? String(values[k]) : all)) : s;
 }
+
+/** Whether the current language has this text. Always true in English. */
+export const hasText = (text: string) => lang === "en" || text in words;
 
 export function rich(text: string, parts: Record<string, ReactNode>): ReactNode {
   const pieces = (words[text] ?? text).split(/\{(\w+)\}/);

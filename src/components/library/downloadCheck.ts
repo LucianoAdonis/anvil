@@ -1,15 +1,16 @@
 // What to say before a download that will not run well here, or will not fit on the disk.
 // Pure, so it can be tested without a page. The fit rule is anvil-core's catalog::fit_label and
 // the disk rule is downloads::check_space (the backend checks again when the download starts).
+import { msg, t } from "../../lib/i18n";
 import type { Disk, FitLabel, HardwareInfo, HfFile, HubEntry, HubQuantFit } from "../../lib/api";
 import { bytes } from "../../lib/format";
 
 /** File-size estimates shared by the catalog and library download rows. */
 export const FIT_BADGE = {
-  fits: { tone: "ok", text: "Likely fits GPU" },
-  tight: { tone: "warn", text: "Tight fit" },
-  offload: { tone: "warn", text: "CPU offload likely" },
-  too_big: { tone: "bad", text: "Likely too large" },
+  fits: { tone: "ok", text: msg("Likely fits GPU") },
+  tight: { tone: "warn", text: msg("Tight fit") },
+  offload: { tone: "warn", text: msg("CPU offload likely") },
+  too_big: { tone: "bad", text: msg("Likely too large") },
 } as const;
 
 /** Memory a model can use on this PC. */
@@ -89,36 +90,36 @@ export function downloadWarning(o: { name: string; bytes: number; transferBytes?
   const reasons: string[] = [];
   let title = "";
   const vram = o.budget ? bytes(o.budget.vramBytes) : null;
-  const gpu = o.budget?.unified ? "GPU share of unified memory" : "GPU memory budget";
+  const gpu = o.budget?.unified ? t("GPU share of unified memory") : t("GPU memory budget");
   const size = o.memoryBytes != null && o.memoryBytes < o.bytes
-    ? `${o.name} is ${bytes(o.bytes)} on disk. The memory estimate uses ${bytes(o.memoryBytes)} after excluding lookup tables.`
-    : `${o.name} is ${bytes(o.bytes)}.`;
+    ? t("{name} is {o} on disk. The memory estimate uses {memoryBytes} after excluding lookup tables.", { name: o.name, o: bytes(o.bytes), memoryBytes: bytes(o.memoryBytes) })
+    : t("{name} is {size}.", { name: o.name, size: bytes(o.bytes) });
   if (o.fit === "offload") {
-    title = "CPU offload likely";
+    title = t("CPU offload likely");
     reasons.push(
       o.budget && o.budget.vramBytes > 0
-        ? `${size} The ${gpu} is ${vram}. Part of the model may run on the CPU, slowing replies.`
-        : `${size} Without GPU memory it may run slowly on the CPU.`,
+        ? t("{size} The {gpu} is {vram}. Part of the model may run on the CPU, slowing replies.", { size, gpu, vram: vram! })
+        : t("{size} Without GPU memory it may run slowly on the CPU.", { size }),
     );
   } else if (o.fit === "too_big") {
-    title = "Likely too large";
+    title = t("Likely too large");
     reasons.push(
       o.budget
-        ? `${size} That exceeds the estimated limit of ${vram} for the GPU plus 70% of ${bytes(o.budget.ramBytes)} ${o.budget.unified ? "remaining shared memory" : "RAM"}.`
-        : `${size} It may exceed this computer's memory.`,
+        ? t("{size} That exceeds the estimated limit of {vram} for the GPU plus 70% of {ramBytes} {unified}.", { size, vram: vram!, ramBytes: bytes(o.budget.ramBytes), unified: o.budget.unified ? t("remaining shared memory") : "RAM" })
+        : t("{size} It may exceed this computer's memory.", { size }),
     );
   }
   const transfer = o.transferBytes ?? o.bytes;
   const extra = Math.max(0, o.extraDiskBytes ?? 0);
   const shortOfDisk = (size: number) => o.disk != null && size + extra + DISK_RESERVE > o.disk.available_bytes;
   if (transfer + extra > 0 && shortOfDisk(transfer) && o.disk) {
-    title ||= "Not enough disk space";
+    title ||= t("Not enough disk space");
     reasons.push(
-      `It needs ${bytes(transfer + extra)} on ${o.disk.mount}, which has ${bytes(o.disk.available_bytes)} free, and Anvil keeps ${bytes(DISK_RESERVE)} spare: the download will not start until there is room.`,
+      t("It needs {extra} on {mount}, which has {available_bytes} free, and Anvil keeps {DISK_RESERVE} spare: the download will not start until there is room.", { extra: bytes(transfer + extra), mount: o.disk.mount, available_bytes: bytes(o.disk.available_bytes), DISK_RESERVE: bytes(DISK_RESERVE) }),
     );
   }
   if (reasons.length === 0) return null;
-  if (extra > 0) reasons.push(`The selected vision projector adds ${bytes(extra)} on disk. The fit estimate covers weights only.`);
+  if (extra > 0) reasons.push(t("The selected vision projector adds {extra} on disk. The fit estimate covers weights only.", { extra: bytes(extra) }));
   const fitProblem = o.fit === "offload" || o.fit === "too_big";
   const smaller =
     (o.others ?? [])

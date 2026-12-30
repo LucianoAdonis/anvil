@@ -1,3 +1,4 @@
+import { msg, rich, t } from "../../lib/i18n";
 import { tokensText } from "../bench/context";
 import { useEffect, useRef, useState } from "react";
 import { api, engineOpsApi, ENGINE_NAMES, type EngineKind, type EngineLocalModel, type LoadOptions } from "../../lib/api";
@@ -10,9 +11,9 @@ import { Badge, Button, Chip, Drawer, EmptyState, Notice, ProgressBar, SkeletonC
 export const MODEL_OPS_KINDS: EngineKind[] = ["lmstudio", "ollama", "llamacpp", "mlxlm"];
 
 const PULL_HINT: Partial<Record<EngineKind, string>> = {
-  lmstudio: "A model key or Hugging Face repo, for example qwen/qwen3-4b",
-  ollama: "A tag from ollama.com/library, for example qwen3:4b",
-  mlxlm: "A Hugging Face MLX repo, for example mlx-community/Qwen3-1.7B-4bit",
+  lmstudio: msg("A model key or Hugging Face repo, for example qwen/qwen3-4b"),
+  ollama: msg("A tag from ollama.com/library, for example qwen3:4b"),
+  mlxlm: msg("A Hugging Face MLX repo, for example mlx-community/Qwen3-1.7B-4bit"),
 };
 
 /** Engines whose Load starts a server Anvil owns (Start and Stop instead of Load and Unload). */
@@ -74,7 +75,7 @@ export default function EngineModels({ kind, onClose, onChanged }: { kind: Engin
     try {
       const job = await engineOpsApi.pull(kind, pullName.trim());
       pullJob.current = job;
-      setPull({ job, model: pullName.trim(), downloaded: null, total: null, status: "Starting" });
+      setPull({ job, model: pullName.trim(), downloaded: null, total: null, status: t("Starting") });
       setPullCommand(null);
       setPullName("");
     } catch (e) { setError(errorText(e)); }
@@ -92,7 +93,7 @@ export default function EngineModels({ kind, onClose, onChanged }: { kind: Engin
         setMessageLine(outcomeLine(out));
       } else {
         const said = outcomeLine(out);
-        setMessageLine({ tone: "success", text: `${out.message}${out.command ? ` (ran: ${out.command})` : ""}`, detail: what === "load" ? said.detail : null });
+        setMessageLine({ tone: "success", text: `${out.message}${out.command ? t(" (ran: {command})", { command: out.command }) : ""}`, detail: what === "load" ? said.detail : null });
       }
       // A server of Anvil's that is starting shows as Starting everywhere until it serves the model.
       if (what === "load") void followOutcome(kind, out);
@@ -111,18 +112,18 @@ export default function EngineModels({ kind, onClose, onChanged }: { kind: Engin
 
   const chat = (models ?? []).filter((m) => !m.embedding);
   const embed = (models ?? []).filter((m) => m.embedding);
-  const loadLabel = STARTS_SERVER.includes(kind) ? "Start" : "Load";
-  const unloadLabel = STARTS_SERVER.includes(kind) ? "Stop" : "Unload";
+  const loadLabel = STARTS_SERVER.includes(kind) ? t("Start") : t("Load");
+  const unloadLabel = STARTS_SERVER.includes(kind) ? t("Stop") : t("Unload");
 
   return (
     <Drawer
-      title={`Models in ${name}`}
-      subtitle={kind === "llamacpp" ? "GGUF files in your library; Start runs llama-server with one"
-        : kind === "mlxlm" ? "MLX folders in your models folder (mlx/); Start runs mlx_lm.server with one"
-        : "Downloaded models; load one to chat or benchmark"}
+      title={t("Models in {name}", { name })}
+      subtitle={kind === "llamacpp" ? t("GGUF files in your library; Start runs llama-server with one")
+        : kind === "mlxlm" ? t("MLX folders in your models folder (mlx/); Start runs mlx_lm.server with one")
+        : t("Downloaded models; load one to chat or benchmark")}
       onClose={onClose}
       width={640}
-      actions={<Button size="sm" icon="refresh" onClick={() => void load()}>Refresh</Button>}
+      actions={<Button size="sm" icon="refresh" onClick={() => void load()}>{t("Refresh")}</Button>}
     >
       <div className="stack">
         {error && <Notice tone="error">{error}</Notice>}
@@ -137,42 +138,42 @@ export default function EngineModels({ kind, onClose, onChanged }: { kind: Engin
         )}
 
         {canPull && (
-          <form className="stack" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (pullName.trim()) void previewPull(); }} aria-label={`Download into ${name}`}>
-            <label>{kind === "mlxlm" ? "Download an MLX model" : "Pull a model"}
-              <input type="text" value={pullName} onChange={(e) => { setPullName(e.target.value); setPullCommand(null); }} placeholder={PULL_HINT[kind]} spellCheck={false} />
+          <form className="stack" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (pullName.trim()) void previewPull(); }} aria-label={t("Download into {name}", { name })}>
+            <label>{kind === "mlxlm" ? t("Download an MLX model") : t("Pull a model")}
+              <input type="text" value={pullName} onChange={(e) => { setPullName(e.target.value); setPullCommand(null); }} placeholder={PULL_HINT[kind] && t(PULL_HINT[kind])} spellCheck={false} />
             </label>
-            {pullCommand && <div className="cmd" title="What Anvil will run">{pullCommand}</div>}
+            {pullCommand && <div className="cmd" title={t("What Anvil will run")}>{pullCommand}</div>}
             <div className="row" style={{ justifyContent: "flex-end" }}>
               {!pullCommand ? (
-                <Button type="submit" icon="download" disabled={!pullName.trim() || !!pull}>Review pull</Button>
+                <Button type="submit" icon="download" disabled={!pullName.trim() || !!pull}>{t("Review pull")}</Button>
               ) : (
-                <Button variant="primary" icon="download" onClick={() => void startPull()} disabled={!!pull}>Pull {pullName.trim()}</Button>
+                <Button variant="primary" icon="download" onClick={() => void startPull()} disabled={!!pull}>{t("Pull {trim}", { trim: pullName.trim() })}</Button>
               )}
             </div>
           </form>
         )}
-        {kind === "llamacpp" && <p className="small muted">Download GGUF files on the Discover page or from Models; they show up here.</p>}
-        {kind === "mlxlm" && <p className="small muted">The whole repo is downloaded on the Downloads page (resumable); Discover lists MLX builds of the hub models. A model shows here once every file is in.</p>}
+        {kind === "llamacpp" && <p className="small muted">{t("Download GGUF files on the Discover page or from Models; they show up here.")}</p>}
+        {kind === "mlxlm" && <p className="small muted">{t("The whole repo is downloaded on the Downloads page (resumable); Discover lists MLX builds of the hub models. A model shows here once every file is in.")}</p>}
 
         {pull && (
           <div className="stack" style={{ gap: 6 }} aria-live="polite">
             <div className="row" style={{ justifyContent: "space-between" }}>
-              <span className="small">Pulling <strong>{pull.model}</strong></span>
-              <Button size="sm" variant="ghost" onClick={() => { void api.jobCancel(pull.job).catch(() => {}); }}>Cancel</Button>
+              <span className="small">{rich("Pulling {pullmodel}", { pullmodel: <strong>{pull.model}</strong> })}</span>
+              <Button size="sm" variant="ghost" onClick={() => { void api.jobCancel(pull.job).catch(() => {}); }}>{t("Cancel")}</Button>
             </div>
-            <ProgressBar label={`Pulling ${pull.model}`} value={pull.downloaded} max={pull.total ?? 1} />
+            <ProgressBar label={t("Pulling {model}", { model: pull.model })} value={pull.downloaded} max={pull.total ?? 1} />
             <span className="small subtle truncate">{pull.status}{pull.total && pull.downloaded != null && pull.total > 1000 ? ` · ${gb(pull.downloaded)} / ${gb(pull.total)}` : ""}</span>
           </div>
         )}
 
         {models === null ? (
-          <SkeletonCards count={2} lines={1} label={`Reading ${name}'s models`} />
+          <SkeletonCards count={2} lines={1} label={t("Reading {name}'s models", { name })} />
         ) : chat.length === 0 ? (
-          <EmptyState icon="models" title={`No ${name} models yet`} compact>
-            {kind === "llamacpp" ? "Download a GGUF file on the Discover page, or add a models folder in Settings." : canPull ? "Type a model name above and pull it." : null}
+          <EmptyState icon="models" title={t("No {name} models yet", { name })} compact>
+            {kind === "llamacpp" ? t("Download a GGUF file on the Discover page, or add a models folder in Settings.") : canPull ? t("Type a model name above and pull it.") : null}
           </EmptyState>
         ) : (
-          <ul className="model-ops-list" aria-label={`${name} models`}>
+          <ul className="model-ops-list" aria-label={t("{name} models", { name })}>
             {chat.map((m) => (
               <li key={m.id} className="model-ops-row" aria-label={m.name}>
                 <div style={{ minWidth: 0, flex: 1 }}>
@@ -180,11 +181,11 @@ export default function EngineModels({ kind, onClose, onChanged }: { kind: Engin
                   <div className="row small subtle" style={{ gap: 6 }}>
                     {m.quantization && <Chip>{m.quantization}</Chip>}
                     {m.size_bytes != null && <span className="num">{gb(m.size_bytes)}</span>}
-                    {m.loaded && m.context_length && <span className="num">{tokensText(m.context_length)} ctx</span>}
+                    {m.loaded && m.context_length && <span className="num">{t("{context_length} ctx", { context_length: tokensText(m.context_length) })}</span>}
                     {!STARTS_SERVER.includes(kind) && m.id !== m.name && <span className="mono truncate">{m.id}</span>}
                   </div>
                 </div>
-                {m.loaded ? <Badge tone="ok" dot>Loaded</Badge> : <Badge>On disk</Badge>}
+                {m.loaded ? <Badge tone="ok" dot>{t("Loaded")}</Badge> : <Badge>{t("On disk")}</Badge>}
                 {m.loaded ? (
                   <Button size="sm" variant="danger" icon="stop" loading={busy === m.id} disabled={busy !== null} onClick={() => void act(m, "unload")}>{unloadLabel}</Button>
                 ) : (
@@ -194,7 +195,7 @@ export default function EngineModels({ kind, onClose, onChanged }: { kind: Engin
             ))}
           </ul>
         )}
-        {embed.length > 0 && <p className="small subtle">{embed.length} embedding model{embed.length === 1 ? "" : "s"} not shown (they cannot chat).</p>}
+        {embed.length > 0 && <p className="small subtle">{embed.length === 1 ? t("1 embedding model") : t("{embed} embedding models", { embed: embed.length })}{" "}{t("not shown (they cannot chat).")}</p>}
       </div>
     </Drawer>
   );

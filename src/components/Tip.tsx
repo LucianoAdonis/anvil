@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import type { ReactNode } from "react";
 import { useExperience } from "../lib/experience";
 import { useTip } from "../lib/tips";
@@ -16,7 +17,7 @@ export function Tip({ id, title, tone = "info", generic = false, children }: { i
       <Icon name={tone === "warn" ? "alert" : "lightbulb"} size={16} />
       <div className="notice-body">{children}</div>
       {dismiss && (
-        <button type="button" className="tip-close" aria-label={`Dismiss tip: ${title}`} title="Dismiss. The lightbulb in the status bar brings it back." onClick={dismiss}>
+        <button type="button" className="tip-close" aria-label={t("Dismiss tip: {title}", { title })} title={t("Dismiss. The lightbulb in the status bar brings it back.")} onClick={dismiss}>
           <Icon name="x" size={14} />
         </button>
       )}

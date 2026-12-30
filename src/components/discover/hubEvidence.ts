@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import type { HubScore, HubView } from "../../lib/api";
 
 /** External links are user-initiated and restricted to the listed publishers.
@@ -23,11 +24,11 @@ export function catalogDate(value: string) {
 /** Mirrors hub::screen::comparable for display and development fixtures.
  * A missing score must never appear as zero, even to screen readers. */
 export function scoreIssue(s: HubScore | null, view: HubView) {
-  if (!s) return "No score supplied";
-  if (!Number.isFinite(s.value) || s.value < 0 || s.value > 100 || !s.variant.trim()) return "Incomplete score or variant";
-  if (!s.index_version.trim() || s.index_version !== view.index.version) return "Different index version";
-  if (!sourceHref(s.source_url, "models")) return "Unrecognized score source";
-  if (!catalogDate(view.updated) || !catalogDate(s.as_of) || s.as_of > view.updated) return "Inconsistent score date";
+  if (!s) return t("No score supplied");
+  if (!Number.isFinite(s.value) || s.value < 0 || s.value > 100 || !s.variant.trim()) return t("Incomplete score or variant");
+  if (!s.index_version.trim() || s.index_version !== view.index.version) return t("Different index version");
+  if (!sourceHref(s.source_url, "models")) return t("Unrecognized score source");
+  if (!catalogDate(view.updated) || !catalogDate(s.as_of) || s.as_of > view.updated) return t("Inconsistent score date");
   return null;
 }
 

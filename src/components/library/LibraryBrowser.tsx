@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { modelBytes, runnableFile, type Disk, type LibraryFile } from "../../lib/api";
 import { bytes, GIB, quantOf } from "../../lib/format";
@@ -36,7 +37,7 @@ export default function LibraryBrowser({ models, disks, budget, selectedPath, on
 
   const change = (key: keyof typeof initial, value: string) => setFilters({ ...filters, [key]: value });
   const terms = filters.query.toLowerCase().replace(/\\/g, "/").split(/\s+/).filter(Boolean);
-  const quants = [...new Set(models.map((m) => quantOf(m.file_name) ?? "Unknown"))].sort();
+  const quants = [...new Set(models.map((m) => quantOf(m.file_name) ?? t("Unknown")))].sort();
   const shown = models.filter((m) => {
     if (filters.quant && filters.quant !== (quantOf(m.file_name) ?? "Unknown")) return false;
     if (filters.limit && Number(filters.limit) >= 0 && modelBytes(m) > Number(filters.limit) * GIB) return false;
@@ -59,68 +60,68 @@ export default function LibraryBrowser({ models, disks, budget, selectedPath, on
       <div className="row">
         <div className="search">
           <Icon name="search" size={16} />
-          <input type="search" aria-label="Search local GGUFs" placeholder="Model, repo or folder" value={filters.query} onChange={(e) => change("query", e.target.value)} />
+          <input type="search" aria-label={t("Search local GGUFs")} placeholder={t("Model, repo or folder")} value={filters.query} onChange={(e) => change("query", e.target.value)} />
         </div>
-        <Button size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>Filters</Button>
+        <Button size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{t("Filters")}</Button>
         {models.length > 1 && (
-          <Button size="sm" aria-pressed={choosing} onClick={() => { setChoosing(!choosing); setPaths([]); }}>{choosing ? "Done" : "Compare"}</Button>
+          <Button size="sm" aria-pressed={choosing} onClick={() => { setChoosing(!choosing); setPaths([]); }}>{choosing ? t("Done") : t("Compare")}</Button>
         )}
       </div>
 
       {expanded && (
         <div className="local-gguf-filters">
-          <label>Sort GGUFs
+          <label>{t("Sort GGUFs")}
             <select value={filters.sort} onChange={(e) => change("sort", e.target.value)}>
-              <option value="">Folder</option>
-              <option value="name">Name</option>
-              <option value="largest">Largest first</option>
-              <option value="smallest">Smallest first</option>
+              <option value="">{t("Folder")}</option>
+              <option value="name">{t("Name")}</option>
+              <option value="largest">{t("Largest first")}</option>
+              <option value="smallest">{t("Smallest first")}</option>
             </select>
           </label>
-          <label>Quantization
+          <label>{t("Quantization")}
             <select value={filters.quant} onChange={(e) => change("quant", e.target.value)}>
-              <option value="">All quants</option>
+              <option value="">{t("All quants")}</option>
               {quants.map((q) => <option key={q}>{q}</option>)}
             </select>
           </label>
-          <label>File status
+          <label>{t("File status")}
             <select value={filters.status} onChange={(e) => change("status", e.target.value)}>
-              <option value="">All files</option>
-              <option value="complete">All parts present</option>
-              <option value="incomplete">Missing parts</option>
-              <option value="linked">Linked files</option>
+              <option value="">{t("All files")}</option>
+              <option value="complete">{t("All parts present")}</option>
+              <option value="incomplete">{t("Missing parts")}</option>
+              <option value="linked">{t("Linked files")}</option>
             </select>
           </label>
-          <label>Max size (GiB)
-            <input type="number" min="0" step="any" placeholder="Any" value={filters.limit} onChange={(e) => change("limit", e.target.value)} />
+          <label>{t("Max size (GiB)")}
+            <input type="number" min="0" step="any" placeholder={t("Any")} value={filters.limit} onChange={(e) => change("limit", e.target.value)} />
           </label>
-          <label>Estimated fit
+          <label>{t("Estimated fit")}
             <select value={filters.fit} disabled={!budget} onChange={(e) => change("fit", e.target.value)}>
-              <option value="">{budget ? "Any fit" : "No memory data"}</option>
-              {Object.entries(FIT_BADGE).map(([key, label]) => <option key={key} value={key}>{label.text}</option>)}
+              <option value="">{budget ? t("Any fit") : t("No memory data")}</option>
+              {Object.entries(FIT_BADGE).map(([key, label]) => <option key={key} value={key}>{t(label.text)}</option>)}
             </select>
           </label>
         </div>
       )}
       {filters.fit && budget && (
-        <p className="small muted">By complete weight size against {bytes(budget.vramBytes)} {budget.unified ? "shared GPU memory" : "GPU memory"} and {bytes(budget.ramBytes)} {budget.unified ? "remaining " : ""}RAM. Open a model to include context and cache.</p>
+        <p className="small muted">{budget.unified ? t("By complete weight size against {vramBytes} shared GPU memory and {ramBytes} remaining RAM. Open a model to include context and cache.", { vramBytes: bytes(budget.vramBytes), ramBytes: bytes(budget.ramBytes) }) : t("By complete weight size against {vramBytes} GPU memory and {ramBytes} RAM. Open a model to include context and cache.", { vramBytes: bytes(budget.vramBytes), ramBytes: bytes(budget.ramBytes) })}</p>
       )}
       {active && (
         <div className="row small muted">
-          <span role="status">{shown.length ? `${shown.length} of ${models.length} models · ${bytes(shown.reduce((sum, f) => sum + modelBytes(f), 0))}` : "No matching GGUFs"}</span>
-          <Button variant="ghost" size="sm" onClick={() => setFilters(initial)}>Clear filters</Button>
+          <span role="status">{shown.length ? t("{shown} of {models} models · {f}", { shown: shown.length, models: models.length, f: bytes(shown.reduce((sum, f) => sum + modelBytes(f), 0)) }) : t("No matching GGUFs")}</span>
+          <Button variant="ghost" size="sm" onClick={() => setFilters(initial)}>{t("Clear filters")}</Button>
         </div>
       )}
       {choosing && (
         <div className="local-gguf-choices">
           <div className="row">
-            <span className="small muted">Pick 2 to {MAX_MODELS} complete models.</span>
-            <Button size="sm" variant="primary" disabled={chosen.length < 2} onClick={() => setComparing(true)}>Compare {chosen.length} models</Button>
+            <span className="small muted">{t("Pick 2 to {MAX_MODELS} complete models.", { MAX_MODELS })}</span>
+            <Button size="sm" variant="primary" disabled={chosen.length < 2} onClick={() => setComparing(true)}>{t("Compare {chosen} models", { chosen: chosen.length })}</Button>
           </div>
           {chosen.map((m) => (
             <div key={m.path} className="row small">
               <span className="truncate" title={m.path}>{m.file_name}</span>
-              <Button size="sm" variant="ghost" icon="x" aria-label={`Remove ${m.file_name} from comparison`} onClick={() => remove(m.path)} />
+              <Button size="sm" variant="ghost" icon="x" aria-label={t("Remove {file_name} from comparison", { file_name: m.file_name })} onClick={() => remove(m.path)} />
             </div>
           ))}
         </div>
@@ -133,7 +134,7 @@ export default function LibraryBrowser({ models, disks, budget, selectedPath, on
           return (
             <div key={f.path} className="local-gguf-item">
               {choosing && runnableFile(f) && (
-                <input type="checkbox" aria-label={`Compare ${f.file_name}`} title={f.path} checked={checked}
+                <input type="checkbox" aria-label={t("Compare {file_name}", { file_name: f.file_name })} title={f.path} checked={checked}
                   disabled={!checked && chosen.length >= MAX_MODELS}
                   onChange={() => checked ? remove(f.path) : setPaths([...chosen.map((m) => m.path), f.path])} />
               )}
@@ -143,9 +144,9 @@ export default function LibraryBrowser({ models, disks, budget, selectedPath, on
                   <span className="repo">{f.repo ?? f.root}</span>
                 </span>
                 {quant && <Chip accent>{quant}</Chip>}
-                {disk && <Chip title={`On ${disk.mount}`}>{diskLabel(disk)}</Chip>}
-                {!runnableFile(f) && <Badge tone="bad">Incomplete: {f.shards ?? 1} of {f.shards_expected} parts</Badge>}
-                <span className="size" title={f.shards && f.shards > 1 ? `${f.shards} parts` : undefined}>{bytes(modelBytes(f))}</span>
+                {disk && <Chip title={t("On {disk}", { disk: disk.mount })}>{diskLabel(disk)}</Chip>}
+                {!runnableFile(f) && <Badge tone="bad">{t("Incomplete: {shards} of {shards_expected} parts", { shards: f.shards ?? 1, shards_expected: f.shards_expected! })}</Badge>}
+                <span className="size" title={f.shards && f.shards > 1 ? t("{shards} parts", { shards: f.shards }) : undefined}>{bytes(modelBytes(f))}</span>
               </button>
             </div>
           );

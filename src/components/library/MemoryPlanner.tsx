@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { api, type FitEstimate } from "../../lib/api";
 import { bytes, num } from "../../lib/format";
@@ -39,16 +40,16 @@ export default function MemoryPlanner({ path, context, cache, trained, onClose, 
   }, [sizes, path]);
 
   return (
-    <Modal title="Compare contexts and caches" width={740} onClose={onClose}>
+    <Modal title={t("Compare contexts and caches")} width={740} onClose={onClose}>
       <div className="stack">
         <p className="small muted">
-          {trained ? `Showing up to the trained context of ${num(trained)} tokens.` : "Trained context is unknown. Check the model card for its limit."}
-          {" "}Each cell estimates total memory with four automatic slots sharing the cache. Choose a cell to update the estimate only. Launch settings stay unchanged.
+          {trained ? t("Showing up to the trained context of {trained} tokens.", { trained: num(trained) }) : t("Trained context is unknown. Check the model card for its limit.")}
+          {" "}{t("Each cell estimates total memory with four automatic slots sharing the cache. Choose a cell to update the estimate only. Launch settings stay unchanged.")}
         </p>
         <TableWrap>
-          <table className="gguf-memory-grid" aria-label="Estimated memory by context and cache">
+          <table className="gguf-memory-grid" aria-label={t("Estimated memory by context and cache")}>
             <thead>
-              <tr><th scope="col">Tokens</th>{CACHE_TYPES.map((type) => <th scope="col" key={type}>{type}</th>)}</tr>
+              <tr><th scope="col">{t("Tokens")}</th>{CACHE_TYPES.map((type) => <th scope="col" key={type}>{type}</th>)}</tr>
             </thead>
             <tbody>
               {sizes.map((size) => (
@@ -60,16 +61,16 @@ export default function MemoryPlanner({ path, context, cache, trained, onClose, 
                       <td key={type}>
                         {fit ? (
                           <Button variant="ghost" aria-pressed={size === context && type === cache}
-                            aria-label={`Use ${num(size)} tokens with ${type}`}
+                            aria-label={t("Use {size} tokens with {type}", { size: num(size), type })}
                             aria-describedby={`fit-${size}-${type}`}
                             onClick={() => onChoose(size, type)}>
                             <span id={`fit-${size}-${type}`}>
                               <strong>{bytes(fit.total_bytes)}</strong>
-                              <span className="small muted">KV {bytes(fit.kv_cache_bytes)}</span>
-                              <Badge tone={fit.verdict === "fits_vram" ? "ok" : fit.verdict === "partial_offload" ? "warn" : "bad"}>{FIT_TEXT[fit.verdict]}</Badge>
+                              <span className="small muted">{t("KV {kv_cache_bytes}", { kv_cache_bytes: bytes(fit.kv_cache_bytes) })}</span>
+                              <Badge tone={fit.verdict === "fits_vram" ? "ok" : fit.verdict === "partial_offload" ? "warn" : "bad"}>{t(FIT_TEXT[fit.verdict])}</Badge>
                             </span>
                           </Button>
-                        ) : <span className="small muted">{fit === null ? "Unavailable" : "Checking…"}</span>}
+                        ) : <span className="small muted">{fit === null ? t("Unavailable") : t("Checking…")}</span>}
                       </td>
                     );
                   })}
@@ -78,7 +79,7 @@ export default function MemoryPlanner({ path, context, cache, trained, onClose, 
             </tbody>
           </table>
         </TableWrap>
-        <span role="status" className="small muted">{Object.keys(results).length} of {sizes.length * CACHE_TYPES.length} checked. Cache support depends on the engine.</span>
+        <span role="status" className="small muted">{t("{results} of {CACHE_TYPES} checked. Cache support depends on the engine.", { results: Object.keys(results).length, CACHE_TYPES: sizes.length * CACHE_TYPES.length })}</span>
       </div>
     </Modal>
   );

@@ -1,3 +1,4 @@
+import { msg, t } from "../../lib/i18n";
 import type { ReactNode } from "react";
 import type { Evidence } from "../../lib/api";
 
@@ -12,13 +13,13 @@ export function Provenance({ kind, title, children }: { kind: ProvenanceKind; ti
 
 /** The evidence behind an Optimize or upgrade-advisor line, one definition for both. */
 export const EVIDENCE: Record<Evidence, { label: string; kind: ProvenanceKind; title: string }> = {
-  measured: { label: "Measured", kind: "measured", title: "Measured on the Anvil author's RTX 5090 PC, not on this PC; the reason gives the date and run count" },
-  estimate: { label: "Estimate", kind: "estimate", title: "Computed from the GGUF header and your hardware" },
-  rule_of_thumb: { label: "Rule of thumb", kind: "estimate", title: "Common practice, not measured on the author's PC" },
-  engine_default: { label: "Engine default", kind: "default", title: "The engine's own default, kept on purpose" },
+  measured: { label: msg("Measured"), kind: "measured", title: msg("Measured on the Anvil author's RTX 5090 PC, not on this PC; the reason gives the date and run count") },
+  estimate: { label: msg("Estimate"), kind: "estimate", title: msg("Computed from the GGUF header and your hardware") },
+  rule_of_thumb: { label: msg("Rule of thumb"), kind: "estimate", title: msg("Common practice, not measured on the author's PC") },
+  engine_default: { label: msg("Engine default"), kind: "default", title: msg("The engine's own default, kept on purpose") },
 };
 
 export function EvidenceTag({ evidence }: { evidence: Evidence }) {
   const e = EVIDENCE[evidence];
-  return <Provenance kind={e.kind} title={e.title}>{e.label}</Provenance>;
+  return <Provenance kind={e.kind} title={t(e.title)}>{t(e.label)}</Provenance>;
 }
