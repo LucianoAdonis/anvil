@@ -66,19 +66,8 @@ Review the [Foundation conditions](https://signpath.org/terms) and the [GitHub p
 - [x] The [release workflow](../.github/workflows/release.yml) builds from source on GitHub-hosted runners.
 - [x] The [v0.11.4 files](releases/0.11.4-verification.md#signing) carry the expected product name and version. The [artifact configurations](../.signpath/artifact-configurations/) restrict the name and version for PE files. The MSI rule checks its summary subject. Verify the MSI product version separately.
 - [ ] **MFA on your GitHub account.** <https://github.com/settings/security>: two-factor authentication must be on. Also turn it on for your SignPath account when you first sign in there. The terms require it for every team member, on both.
-- [ ] **No self-hosted runners.** <https://github.com/LucianoAdonis/anvil/settings/actions/runners> should list none.
-- [ ] **Protect `main` and the release tags** with rulesets. Review changes to the release workflow, scripts and `.signpath/`. These example rules preserve history while allowing normal pushes to `main`.
-
-  ```powershell
-  $repo = "LucianoAdonis/anvil"
-  '{"name":"main","target":"branch","enforcement":"active","conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[{"type":"deletion"},{"type":"non_fast_forward"}]}' |
-    gh api -X POST "repos/$repo/rulesets" --input -
-  '{"name":"release tags","target":"tag","enforcement":"active","conditions":{"ref_name":{"include":["refs/tags/v*"],"exclude":[]}},"rules":[{"type":"deletion"},{"type":"non_fast_forward"},{"type":"update"}]}' |
-    gh api -X POST "repos/$repo/rulesets" --input -
-  ```
-
-  Stricter, and what SignPath's optional `ruleset_constraints` policy can check: add `{"type":"pull_request","parameters":{"required_approving_review_count":0,"dismiss_stale_reviews_on_push":false,"require_code_owner_review":false,"require_last_push_approval":false,"required_review_thread_resolution":false}}` to the `main` rules, so every change, yours included, lands through a pull request. Check the result at <https://github.com/LucianoAdonis/anvil/settings/rules>.
-- [ ] **Actions settings.** <https://github.com/LucianoAdonis/anvil/settings/actions>: pick the strictest approval option for workflows from fork pull requests, so nobody else's pull request runs workflows unseen. Then <https://github.com/LucianoAdonis/anvil/settings/environments>, `release`: limit deployments to selected tags, pattern `v*`, so only release tags can read the signing token.
+- [x] No [self-hosted runners](https://github.com/LucianoAdonis/anvil/settings/actions/runners) registered.
+- [x] [Repository rules](#repository-settings-the-workflows-rely-on) protect `main`, release tags and the signing environment. Recheck the settings before enabling a Windows signer.
 - [ ] **Optional, worth considering: say during first run that update checks are automatic.** The terms ask software that sends data to other systems to describe it in a privacy policy, show it during installation and let users turn it off. Anvil's network calls go to named, public services, are listed in [PRIVACY-AND-SAFETY.md](PRIVACY-AND-SAFETY.md), and the automatic update check can be turned off; the first-run guide links to that list but does not name the update check itself. One more line there would close the gap if SignPath asks.
 
 ### 2. Follow up on the existing application
@@ -125,25 +114,22 @@ gh variable list --repo $repo
 
 `gh secret set` without `--body` reads the value from a prompt, so it stays out of your shell history. The updater key (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) is unchanged.
 
-### 5. Cut a test prerelease
+### 5. Verify the release workflow
 
-Use a prerelease tag on a reviewed commit with a matching version. The workflow publishes prereleases publicly. The stable updater ignores them. For the 0.11.1 candidate, use the following only after the signing account is ready and a public test has been authorized.
+Run `gh workflow run release.yml --ref main` first. This runs CI, version and release notes checks, and the release script tests. It has read-only repository access and skips the draft, deployment, signing and publication jobs.
 
-```powershell
-node scripts/check-version.mjs --tag v0.11.1-sign.1
-git tag v0.11.1-sign.1
-git push origin v0.11.1-sign.1
-```
+For an end-to-end rehearsal, the owner can push a new tag such as `v1.2.3-check.1` for a reviewed `1.2.3` commit on `main`. Verify the tag with `node scripts/check-version.mjs --tag v1.2.3-check.1` first. **The tag is public and permanent.** The workflow leaves the signed files in an unpublished draft. Other prerelease tags such as `-rc.1` publish publicly.
 
-1. When the Windows job reaches "SignPath: sign the binaries (round 1)", approve the request in SignPath (you get an email; the run summary links the request too). Then approve round 2 ("installers") the same way.
-2. When the run is green, download the installers and the CLI from the prerelease and check them:
+1. In Actions, confirm the workflow, commit SHA and tag before approving the `release` deployment. Reject any unexpected request. The Windows and macOS builds wait for this review.
+2. If using SignPath, approve both requests in SignPath, first for binaries and then installers. Keep the request IDs. The [draft check](../scripts/verify-release-draft.mjs) checks the asset inventory, updater key ID, signed version metadata, signature file digests and installer URLs. Still test the actual signatures and installations separately.
+3. For a Windows signing rehearsal, use an authenticated maintainer account to download the draft assets. Substitute the rehearsal tag below.
 
    ```powershell
-   gh release download v0.11.1-sign.1 --repo LucianoAdonis/anvil --pattern '*.exe' --pattern '*.msi' --pattern '*.sig' --pattern latest.json --dir sign-test
+   gh release download v1.2.3-check.1 --repo LucianoAdonis/anvil --pattern '*.exe' --pattern '*.msi' --pattern '*.sig' --pattern latest.json --dir sign-test
    Get-ChildItem sign-test\*.exe, sign-test\*.msi | ForEach-Object { Get-AuthenticodeSignature $_ } | Format-Table Path, Status, @{n='Signer';e={$_.SignerCertificate.Subject}}
    ```
 
-   Every status must be `Valid` with a SignPath Foundation signer. Check the installed `anvil-app.exe` after separate NSIS and MSI installs. Check that the updater selects the correct installer family for each installation and that the installed CLI reports the expected version. Keep the release, tag, digests and both signing request IDs for the audit trail.
+   With SignPath enabled, every status must be `Valid` with a SignPath Foundation signer. Verify the installed app after separate NSIS and MSI installations, the installed CLI version and the installer family selected by each updater. Save the digests and run link. Leave the rehearsal unpublished.
 
 ### 6. After the first signed release
 
@@ -152,13 +138,15 @@ git push origin v0.11.1-sign.1
 
 ## Repository settings the workflows rely on
 
-No file can enforce these; set them once in GitHub (Settings) and keep them:
+Verified on 2026-12-31 in GitHub settings. Check for drift after any settings change.
 
-- [ ] Every signing secret (`TAURI_SIGNING_PRIVATE_KEY` and its password, `APPLE_*`, `SIGNPATH_API_TOKEN`, `AZURE_*`, `ANVIL_SUBMIT_KEY`) lives only in the `release` environment, not at repository level.
-- [ ] The `release` environment allows deployments only from tags matching `v*`, with the owner as required reviewer.
-- [ ] A tag ruleset lets only the owner create, move or delete `v*` tags.
-- [ ] Branch protection on `main` requires CI and "Require review from Code Owners" (`.github/CODEOWNERS` lists `.github/`, the release and signing scripts and `src-tauri/tauri*.json`).
-- [ ] The Claude GitHub App (used by `claude-fix.yml`) has no `workflows` permission, so it cannot change `.github/workflows/`.
+- [Main](https://github.com/LucianoAdonis/anvil/rules/30835924) requires an up-to-date pull request, resolved conversations and all nine GitHub Actions checks. Force pushes and deletion are blocked. Anvil has one maintainer, so independent approval is not required. [CODEOWNERS](../.github/CODEOWNERS) routes reviews. Require a second reviewer when the team can support one.
+- [Only the owner can create version tags](https://github.com/LucianoAdonis/anvil/rules/30835929). A [separate rule](https://github.com/LucianoAdonis/anvil/rules/30835926) prevents everyone, including the owner, from moving or deleting `v*` tags.
+- The [release environment](https://github.com/LucianoAdonis/anvil/settings/environments) accepts only `v*` tags and requires owner approval. The sole maintainer may review their own deployment. Administrator bypass is off. [Fork workflows](https://github.com/LucianoAdonis/anvil/settings/actions) need approval for all external contributors.
+- Keep the updater private key and password, `APPLE_*`, `ANVIL_SUBMIT_KEY` and any future SignPath or Azure signing credentials exclusively in that environment. Use `gh secret set NAME --env release` with a prompt or stdin. Compare `gh secret list --env release` with `gh secret list` to catch repository copies. Keep encrypted recovery copies offline. Replacing the updater key can strand installed versions.
+- [ ] Confirm the Claude GitHub App has no workflow write permission before enabling automated fixes.
+
+The [v0.12.0 run](https://github.com/LucianoAdonis/anvil/actions/runs/52624518221) exercised the protected tag and owner approval. The Mac build succeeded on retry after a runner capacity cancellation. Both platform builds and publication completed. The updater signatures on the published NSIS, MSI and universal Mac archive verified against the same trusted public key as v0.11.4. Windows Authenticode signing remains pending.
 
 ## Troubleshooting
 

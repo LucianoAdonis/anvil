@@ -50,17 +50,17 @@ Identity validation can only be done in the **Azure portal**. Steps 1 to 5 are p
 
   ```powershell
   $repo = "LucianoAdonis/anvil"
-  gh secret set AZURE_CLIENT_ID --repo $repo --body "<application (client) id>"
-  gh secret set AZURE_TENANT_ID --repo $repo --body "<directory (tenant) id>"
-  gh secret set AZURE_SUBSCRIPTION_ID --repo $repo --body "<subscription id>"
+  gh secret set AZURE_CLIENT_ID --repo $repo --env release
+  gh secret set AZURE_TENANT_ID --repo $repo --env release
+  gh secret set AZURE_SUBSCRIPTION_ID --repo $repo --env release
   gh variable set ARTIFACT_SIGNING_ENDPOINT --repo $repo --body "https://eus.codesigning.azure.net"
   gh variable set ARTIFACT_SIGNING_ACCOUNT --repo $repo --body "anvil-signing"
   gh variable set ARTIFACT_SIGNING_PROFILE --repo $repo --body "anvil-public"
   ```
 
-- [ ] **10. Optional: guard the environment.** `gh api -X PUT repos/LucianoAdonis/anvil/environments/release` creates it explicitly; in Settings > Environments > release you can add yourself as a required reviewer, so every signed release waits for your click.
+- [ ] **10. Verify the [release environment protections](SIGNING.md#repository-settings-the-workflows-rely-on).** Require owner review and restrict deployment to release tags.
 - [ ] **11. Choose Azure.** `gh variable set WINDOWS_SIGNING --repo $repo --body azure` (without it the workflow uses SignPath when configured, otherwise builds unsigned).
-- [ ] **12. Test.** Push a prerelease tag (`git tag v0.4.0-rc.1 && git push origin v0.4.0-rc.1`), then check the run log for "Signing" lines and the downloaded installer with the commands in "Check a release".
+- [ ] **12. Test.** Use the [draft-only rehearsal](SIGNING.md#5-verify-the-release-workflow) and verify the Azure publisher on the downloaded installers.
 
 Endpoints (the region you picked in step 3; a mismatch fails with 403):
 
