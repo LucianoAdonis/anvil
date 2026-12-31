@@ -6052,4 +6052,16 @@ export const ES: Record<string, string> = {
   "page {n}": "página {n}",
   "{n} files": "{n} archivos",
   "Change##verb": "Cambiar",
+  // Failed requests, in plain words (errorText).
+  "The engine at {host} took too long to answer. It may be busy.": "El motor en {host} tardó demasiado en responder. Puede estar ocupado.",
+  "{host} took too long to answer. Try again in a moment.": "{host} tardó demasiado en responder. Prueba de nuevo en un momento.",
+  "Nothing answers at {host}. The engine may have stopped.": "Nada responde en {host}. Puede que el motor se haya detenido.",
+  "Could not reach {host}. Check that it is on and in the same network.": "No se pudo llegar a {host}. Revisa que esté encendido y en la misma red.",
+  "Could not reach {host} ({why}). Check your internet connection and try again.": "No se pudo llegar a {host} ({why}). Revisa tu conexión a internet y prueba de nuevo.",
+  "Could not reach {host}. Check your internet connection and try again.": "No se pudo llegar a {host}. Revisa tu conexión a internet y prueba de nuevo.",
+  "{host} has had too many requests from this connection ({code}). Try again in an hour.": "{host} recibió demasiadas solicitudes desde esta conexión ({code}). Prueba de nuevo en una hora.",
+  "{host} does not have this file any more ({code}).": "{host} ya no tiene este archivo ({code}).",
+  "{host} has a problem right now ({code}). Try again later.": "{host} tiene un problema en este momento ({code}). Prueba más tarde.",
+  "{host} refused the request ({code}). A company network, a VPN or a filter can cause this.": "{host} rechazó la solicitud ({code}). Puede ser por la red de la empresa, una VPN o un filtro.",
+  "{host} refused the request ({code}).": "{host} rechazó la solicitud ({code}).",
 };

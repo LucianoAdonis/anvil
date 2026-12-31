@@ -1,0 +1,241 @@
+// Runs the real desktop app on Linux and uses it: every page, a PDF and a folder in Chat, and what a
+// restart must keep. The unit tests replace the Rust side and the browser preview has sample data;
+// this is the only check where the window, the commands and the files on disk work together.
+//
+//   pnpm build && cargo build -p anvil-app --features tauri/custom-protocol
+//   dbus-run-session -- xvfb-run -a node scripts/app-check.mjs [--app PATH] [--out FOLDER]
+//
+// Needs `webkit2gtk-driver` and `xvfb`. No engine, model or download: a small server here answers
+// as llama.cpp would. Everything the app stores goes to a new temporary folder.
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const flag = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
+const APP = resolve(flag("--app") ?? "target/debug/anvil-app");
+const OUT = flag("--out");
+const ENGINE_PORT = 8080; // Where Anvil looks for llama.cpp.
+const DRIVER_PORT = 4445;
+const MODEL = "stand-in";
+const ANSWER = "Refunds are paid within ten days.";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** A one-font PDF with a line of text per page. */
+export function pdf(pages) {
+  const objects = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}] >>`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+  pages.forEach((text, i) => {
+    const stream = `BT /F1 14 Tf 60 700 Td (${text}) Tj ET`;
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+  });
+  let out = "%PDF-1.4\n";
+  const at = objects.map((o, i) => { const from = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return from; });
+  const table = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`;
+  return out;
+}
+
+/** Answers the few addresses Anvil asks llama.cpp, and keeps every chat request. */
+function standIn(requests) {
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => { body += d; }).on("end", () => {
+      const json = (o) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(o)); };
+      if (req.url.includes("/chat/completions")) {
+        const asked = JSON.parse(body);
+        requests.push(asked);
+        const usage = { prompt_tokens: 300, completion_tokens: 8 };
+        if (!asked.stream) return json({ choices: [{ message: { role: "assistant", content: ANSWER }, finish_reason: "stop" }], usage });
+        res.setHeader("content-type", "text/event-stream");
+        for (const w of ANSWER.split(/(?<= )/)) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: w } }] })}\n\n`);
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }], usage })}\n\ndata: [DONE]\n\n`);
+      }
+      if (req.url.startsWith("/health")) return json({ status: "ok" });
+      if (req.url.startsWith("/props")) return json({ default_generation_settings: { n_ctx: 16384 }, total_slots: 1, model_path: `/models/${MODEL}.gguf`, build_info: "b11541", modalities: { vision: false } });
+      if (req.url.startsWith("/v1/models")) return json({ object: "list", data: [{ id: MODEL, object: "model", owned_by: "llamacpp", meta: { n_ctx_train: 16384 } }] });
+      res.statusCode = 404;
+      res.end("{}");
+    });
+  });
+  return new Promise((ok, no) => server.once("error", no).listen(ENGINE_PORT, "127.0.0.1", () => ok(server)));
+}
+
+/** One run of the app, through WebKit's WebDriver. */
+export class Window {
+  static async open() {
+    const w = new Window();
+    const { sessionId } = await w.call("POST", "/session", { capabilities: { alwaysMatch: { "webkitgtk:browserOptions": { binary: APP, args: [] } } } });
+    w.base = `/session/${sessionId}`;
+    await w.until("the menu", () => document.querySelectorAll("nav button").length > 3);
+    await w.js(() => { window.failures = []; addEventListener("error", (e) => window.failures.push(e.message)); addEventListener("unhandledrejection", (e) => window.failures.push(String(e.reason))); });
+    return w;
+  }
+  base = "";
+  async call(method, path, body) {
+    const r = await fetch(`http://127.0.0.1:${DRIVER_PORT}${this.base}${path}`, { method, body: body && JSON.stringify(body) });
+    const { value } = await r.json();
+    if (value?.error) throw new Error(`${value.error}: ${value.message}`);
+    return value;
+  }
+  js(fn, ...args) { return this.call("POST", "/execute/sync", { script: `return (${fn}).apply(null, arguments)`, args }); }
+  async until(what, fn, ...args) {
+    for (let i = 0; i < 60; i++) {
+      if (await this.js(fn, ...args)) return;
+      await sleep(250);
+    }
+    throw new Error(`waited 15 seconds for ${what}`);
+  }
+  /** Press the first visible button with this text or label. */
+  async press(name) {
+    await this.until(`the button "${name}"`, (n) => {
+      const b = [...document.querySelectorAll("button, summary, [role=menuitem]")].find((x) => x.offsetParent && !x.disabled && (x.textContent.trim() === n || x.getAttribute("aria-label") === n));
+      b?.click();
+      return !!b;
+    }, name);
+  }
+  async element(css) { return Object.values(await this.call("POST", "/element", { using: "css selector", value: css }))[0]; }
+  async type(css, text) { await this.call("POST", `/element/${await this.element(css)}/value`, { text }); }
+  text(css = "body") { return this.js((c) => document.querySelector(c)?.innerText ?? "", css); }
+  async picture(name) { if (OUT) writeFileSync(join(OUT, `${name}.png`), Buffer.from(await this.call("GET", "/screenshot"), "base64")); }
+  async close() { await this.call("DELETE", ""); await sleep(1000); }
+}
+
+const need = (ok, what) => { if (!ok) throw new Error(what); };
+
+async function main() {
+  need(existsSync(APP), `no app at ${APP}: build it first (see the top of this file)`);
+  if (OUT) mkdirSync(OUT, { recursive: true });
+  const work = mkdtempSync(join(tmpdir(), "anvil-app-check-"));
+  const home = join(work, "anvil");
+  const shop = join(work, "tea-shop");
+  mkdirSync(join(shop, "docs"), { recursive: true });
+  mkdirSync(home);
+  writeFileSync(join(shop, "README.md"), "# Tea shop\n\nSells tea online.\n");
+  writeFileSync(join(shop, "stock.ts"), "export const countBoxes = () => 3;\n");
+  writeFileSync(join(shop, "prod.env"), "BANK_KEY=never-read-this\n");
+  writeFileSync(join(shop, "docs", "supplier.pdf"), pdf(["Supplier agreement", "Refunds for damaged tea are paid within ten days"]));
+
+  const requests = [];
+  const server = await standIn(requests);
+  const env = { ...process.env, ANVIL_HOME: home, HOME: work, XDG_DATA_HOME: join(work, "data"), XDG_CONFIG_HOME: join(work, "config"), XDG_CACHE_HOME: join(work, "cache"), LANG: "en_US.UTF-8", TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true", LIBGL_ALWAYS_SOFTWARE: "1" };
+  const driver = spawn("WebKitWebDriver", [`--port=${DRIVER_PORT}`], { env, stdio: "ignore" });
+  const gone = new Promise((_, no) => driver.once("error", () => no(new Error("WebKitWebDriver is missing: install webkit2gtk-driver"))));
+  await Promise.race([sleep(1000), gone]);
+
+  let w;
+  let failed = 0;
+  const step = async (name, run) => {
+    const from = Date.now();
+    try {
+      await run();
+      console.log(`ok    ${name} (${((Date.now() - from) / 1000).toFixed(1)} s)`);
+    } catch (e) {
+      failed++;
+      console.log(`FAIL  ${name}: ${e.message}`);
+      await w?.picture(`failed-${failed}`).catch(() => undefined);
+    }
+  };
+  const send = async (text) => {
+    const before = requests.filter((r) => r.stream).length;
+    await w.type(".composer textarea", text);
+    await w.press(await w.js(() => document.documentElement.lang === "es") ? "Enviar" : "Send");
+    for (let i = 0; i < 60 && requests.filter((r) => r.stream).length === before; i++) await sleep(250);
+    need(requests.filter((r) => r.stream).length > before, "no request reached the engine");
+    await w.until("the reply", (a) => [...document.querySelectorAll(".msg.assistant")].pop()?.innerText.includes(a) && !document.querySelector(".composer .btn-danger, .typing"), ANSWER);
+    return requests.filter((r) => r.stream).pop().messages.pop().content;
+  };
+
+  try {
+    await step("the first start shows the guide and finds the engine", async () => {
+      w = await Window.open();
+      await w.until("the guide", () => document.querySelector("[role=dialog]")?.innerText.includes("Welcome to Anvil"));
+      await w.picture("first-start");
+      await w.js(() => [...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.includes("I run llama.cpp myself")).click());
+      await w.until("the model in the status bar", (m) => document.body.innerText.includes(m), MODEL);
+    });
+    await step("every page opens", async () => {
+      const pages = await w.js(() => [...document.querySelectorAll("nav button")].map((b) => b.textContent.trim().replace(/\d+$/, "")).filter(Boolean));
+      need(pages.length >= 15, `only ${pages.length} pages in the menu: ${pages}`);
+      for (const page of pages) {
+        await w.js((p) => [...document.querySelectorAll("nav button")].find((b) => b.textContent.trim().replace(/\d+$/, "") === p).click(), page);
+        await sleep(700);
+        const text = await w.text("main");
+        await w.picture(`page-${page.toLowerCase().replace(/\W+/g, "-")}`);
+        need(text.length > 40 && !/something went wrong|stopped working/i.test(text), `${page} shows: ${text.slice(0, 200)}`);
+      }
+      const failures = await w.js(() => window.failures);
+      need(failures.length === 0, `script errors: ${failures.join("; ")}`);
+    });
+    await step("Chat sends the text of a PDF", async () => {
+      await w.press("Chat");
+      await w.until("the message box", () => !!document.querySelector(".composer textarea"));
+      await w.type("[data-testid=attach-input]", join(shop, "docs", "supplier.pdf"));
+      await w.until("the PDF's pages", () => document.querySelector(".attachments")?.innerText.includes("2 pages"));
+      const sent = await send("How long do refunds take?");
+      need(sent.includes("[Page 2]\nRefunds for damaged tea"), `sent: ${sent.slice(0, 300)}`);
+    });
+    await step("text size and language are changed", async () => {
+      await w.press("Settings");
+      await w.until("the language choice", () => [...document.querySelectorAll("select")].some((s) => [...s.options].some((o) => o.value === "es")));
+      await w.js(() => {
+        const s = [...document.querySelectorAll("select")].find((x) => [...x.options].some((o) => o.value === "es"));
+        s.value = "es";
+        s.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await w.until("Spanish", () => document.documentElement.lang === "es" && document.body.innerText.includes("Ajustes"));
+    });
+    await w.close();
+
+    // The folder window belongs to the system, so the choice is written where Chat keeps it.
+    const saved = readdirSync(join(home, "chats")).find((f) => !f.startsWith("_"));
+    const file = join(home, "chats", saved);
+    const chat = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify({ ...chat, settings: { ...chat.settings, source_folder: shop } }));
+
+    await step("a restart keeps the language and the chat", async () => {
+      w = await Window.open();
+      await w.until("Spanish", () => document.documentElement.lang === "es");
+      need(!(await w.js(() => !!document.querySelector("[role=dialog]"))), "the guide opened again");
+      await w.press("Chat");
+      await w.until("the chat", (a) => document.querySelector(".chat-thread")?.innerText.includes(a), ANSWER);
+      await w.picture("spanish-chat");
+    });
+    await step("Chat answers about a folder, without its keys", async () => {
+      await w.until("the folder", () => /3 archivos/.test(document.querySelector(".source-folder")?.innerText ?? ""));
+      const sent = await send("When are refunds for damaged tea paid?");
+      need(sent.includes("--- docs/supplier.pdf, page 2 ---"), `sent: ${sent.slice(0, 400)}`);
+      need(!JSON.stringify(requests).includes("never-read-this"), "a file with a key was sent");
+      await w.picture("spanish-folder");
+    });
+    await step("Chat can be used with large text in a small window", async () => {
+      await w.js(() => localStorage.setItem("anvil.textSize", "175"));
+      await w.close();
+      w = await Window.open();
+      await w.call("POST", "/window/rect", { width: 900, height: 600 });
+      await w.press("Chat");
+      await w.until("the message box", () => !!document.querySelector(".composer textarea"));
+      await sleep(500);
+      await w.picture("large-text");
+      const seen = await w.js(() => { const b = document.querySelector(".composer textarea"); b.scrollIntoView({ block: "nearest" }); const r = b.getBoundingClientRect(); return [r.top >= 0, r.bottom <= innerHeight, r.width > 80, devicePixelRatio, innerWidth, innerHeight]; });
+      need(seen.slice(0, 3).every(Boolean), `the message box is out of view (${seen})`);
+    });
+    await w?.close().catch(() => undefined);
+    await step("the log has no errors", async () => {
+      const logs = readdirSync(home, { recursive: true }).filter((f) => /\.log$/.test(f)).map((f) => readFileSync(join(home, f), "utf8")).join("\n");
+      need(logs.length > 0, "the app wrote no log");
+      const errors = logs.split("\n").filter((l) => /\[ERROR\]|panicked/.test(l));
+      need(errors.length === 0, errors.slice(0, 5).join("\n"));
+    });
+  } finally {
+    driver.kill();
+    server.close();
+    server.closeAllConnections();
+    if (failed) console.log(`The app's files were kept in ${work}`);
+    else rmSync(work, { recursive: true, force: true });
+  }
+  process.exitCode = failed ? 1 : 0;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main().catch((e) => { console.error(e.message); process.exitCode = 1; });

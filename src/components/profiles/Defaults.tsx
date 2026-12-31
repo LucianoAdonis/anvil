@@ -1,5 +1,5 @@
 import { fromData, FromData } from "../../lib/fromData";
-import { num } from "../../lib/format";
+import { errorText, num } from "../../lib/format";
 import { useMemo, useState } from "react";
 import {
   ENGINE_NAMES,
@@ -208,7 +208,7 @@ export function DefaultDetail({ d, family, status, engines, library, modelPathFo
               </div>
             </Notice>
           ) : (
-            <Notice tone="error">{result.error}</Notice>
+            <Notice tone="error">{errorText(result.error)}</Notice>
           )}
         </div>
       )}
