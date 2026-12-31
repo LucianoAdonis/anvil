@@ -54,8 +54,9 @@ Edit [data/feed.json](data/feed.json) and run `python3 -B scripts/test_site_feed
 Complete the [Windows distribution checklist](docs/licensing/README.md#before-the-next-windows-release) and record the evidence with the release verification.
 
 1. Bump the version in `src-tauri/tauri.conf.json`, `package.json` and the `[workspace.package]` of `Cargo.toml` to the same `x.y.z`, run `cargo check` so `Cargo.lock` follows, and mention `x.y.z` in `.github/release-notes.md`. `node scripts/check-version.mjs` checks the three files (CI runs it on every pull request).
-2. Merge, wait for CI on `main`, then push the tag `vx.y.z`. A tag with a hyphen (`v0.7.0-rc.1`) is a prerelease; its files may carry `0.7.0-rc.1` or the plain `0.7.0`.
-3. `release.yml` runs CI again on the tagged commit and refuses a tag that does not match the version (`check-version.mjs --tag`), before it builds anything. If a later step fails, "Re-run all jobs" picks up the draft release it already made (not on the SignPath path: push a new tag there, see [docs/SIGNING.md](docs/SIGNING.md)).
+2. Merge through a pull request and wait for all nine checks on `main`. Run `gh workflow run release.yml --ref main` for a read-only check of the release version, notes, scripts and cross-platform CI. It creates no tag or draft.
+3. Only the owner can push a `v*` tag. Tag the reviewed commit on `main` once. Release tags cannot be moved or deleted. Use `vx.y.z` for stable releases. An ordinary prerelease such as `v0.7.0-rc.1` is public. Reserve `-check.N` for [draft-only signing rehearsals](docs/SIGNING.md#5-verify-the-release-workflow).
+4. After CI and the tag check, inspect the commit, workflow and signing scripts before approving the `release` deployment in Actions. The official workflow requires the updater key and password, the Community submit key, and Mac signing and notarization credentials. It checks the draft inventory and updater metadata before publication. If a runner fails, rerun the failed jobs against the same draft. For SignPath, check the [signing policy](docs/SIGNING.md) before retrying.
 
 ## Benchmark results
 
