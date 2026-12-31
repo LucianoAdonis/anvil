@@ -13,7 +13,7 @@ Try this when you already run a local model and plan to change the **llama.cpp b
 
 [Measurement details](BENCHMARKS.md#reading-the-numbers-honestly) · [Repeat from the terminal](REPEAT-CLI.md) · [Report an Anvil problem](https://github.com/LucianoAdonis/anvil/issues/new?template=bug_report.yml)
 
-## Share a result if you want to
+For example, a comparison can be inconclusive: the median decode speed improves slightly after the update, but the spread overlaps the baseline and one run warns about background load. In that case, report it as inconclusive rather than faster, and repeat it later under similar conditions before deciding whether to keep the change.  ## Share a result if you want to
 
 Publish in your own words where you normally write, or use the [benchmark submission form](https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml). One public link is enough. You retain control of the conclusion. Mention any relationship to the project. The form is for review. A data pull request has a separate [llmbench protocol](https://github.com/LucianoAdonis/local-llm-benchmarks/blob/main/CONTRIBUTING.md).
 
