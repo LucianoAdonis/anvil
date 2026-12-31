@@ -9,6 +9,8 @@ vi.mock("../lib/api", async (orig) => {
 
 import { api, chatApi, type ChatDelta, type JobDoneEvent } from "../lib/api";
 import * as f from "../test/fixtures";
+import * as attachments from "../lib/attachments";
+import { ScannedPdf } from "../lib/documents";
 import Chat from "./Chat";
 import { setIntent } from "../lib/intents";
 import { modelIntent } from "../lib/nav";
@@ -287,6 +289,33 @@ describe("Chat", () => {
     expect(sys.content).toContain("My GPU is an RTX 5090");
     expect(sys.content).not.toContain("Prefer Python examples.");
     void l;
+  });
+
+  it("attaches a scan as pictures of its pages, and offers the ones that fit the model", async () => {
+    vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: true, context_length: 8192, source: "engine" });
+    const page = (n: number) => ({ kind: "image" as const, name: `bill.pdf, page ${n}`, mime: "image/jpeg", data: "data:image/jpeg;base64,AAAA" });
+    const read = vi.spyOn(attachments, "readAttachment").mockRejectedValue(new ScannedPdf("bill.pdf has no text"));
+    const scan = vi.spyOn(attachments, "readScan").mockResolvedValue({ pages: 12, attachments: Array.from({ length: 10 }, (_, i) => page(i + 1)) });
+    try {
+      render(<Chat />);
+      await ready();
+      await userEvent.upload(screen.getByTestId("attach-input"), new File(["x"], "bill.pdf", { type: "application/pdf" }));
+      expect(await screen.findByRole("button", { name: "Remove bill.pdf, page 10" })).toBeInTheDocument();
+      expect(screen.queryByText("bill.pdf has no text")).toBeNull();
+      await userEvent.type(screen.getByLabelText(/^message/i), "When is it due?");
+      expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+      const keep = screen.getByRole("button", { name: /^Keep the first \d$/ });
+      await userEvent.click(keep);
+      const left = screen.getAllByRole("button", { name: /^Remove bill\.pdf, page/ });
+      expect(left).toHaveLength(Number(/\d/.exec(keep.textContent ?? "")?.[0]));
+      expect(left[0]).toHaveAccessibleName("Remove bill.pdf, page 1");
+      expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+      await userEvent.click(screen.getByRole("button", { name: "Remove all pictures" }));
+      expect(screen.queryByRole("button", { name: /^Remove bill/ })).toBeNull();
+    } finally {
+      read.mockRestore();
+      scan.mockRestore();
+    }
   });
 
   it("offers to keep the part of a long file that fits the model", async () => {

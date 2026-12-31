@@ -69,8 +69,34 @@ export function messageText(m: Pick<StoredMessage, "content" | "attachments">): 
   return [...blocks, m.content].filter((s) => s.trim() !== "").join("\n\n");
 }
 
+/** Width times height of a PNG or JPEG data URL, from its first bytes; null when they do not say. */
+function pixels(url: string): number | null {
+  const base64 = /^data:image\/(?:png|jpeg);base64,([^]{0,4096})/.exec(url)?.[1];
+  if (!base64) return null;
+  let b: string;
+  try {
+    b = atob(base64.slice(0, base64.length - (base64.length % 4)));
+  } catch {
+    return null;
+  }
+  const u16 = (i: number) => b.charCodeAt(i) * 256 + b.charCodeAt(i + 1);
+  if (b.startsWith("\x89PNG")) return (u16(16) * 65536 + u16(18)) * (u16(20) * 65536 + u16(22)) || null;
+  // JPEG: skip its parts until the one that holds the size.
+  for (let i = 2; i + 9 < b.length && b.charCodeAt(i) === 0xff; i += 2 + u16(i + 2)) {
+    const part = b.charCodeAt(i + 1);
+    if (part >= 0xc0 && part <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(part)) return u16(i + 5) * u16(i + 7);
+  }
+  return null;
+}
+
+/** About one token for each 32 by 32 pixels, up to a page of a scan: engines shrink larger ones. */
+export function imageTokens(url: string): number {
+  const n = pixels(url);
+  return n === null ? IMAGE_TOKENS : Math.round(Math.min(1400, Math.max(IMAGE_TOKENS, n / 1024)));
+}
+
 export function messageTokens(m: Pick<StoredMessage, "content" | "attachments">): number {
-  return estimateTokens(messageText(m)) + m.attachments.filter((a) => a.kind === "image").length * IMAGE_TOKENS + 4;
+  return estimateTokens(messageText(m)) + m.attachments.reduce((n, a) => n + (a.kind === "image" ? imageTokens(a.data) : 0), 0) + 4;
 }
 
 /** Tool results of replies older than the newest one with tools are cut to this many characters. */

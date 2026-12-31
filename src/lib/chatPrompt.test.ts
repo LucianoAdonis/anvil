@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMemory, StoredMessage } from "./api";
-import { activeMemories, composeSystemPrompt, effectiveSettings, messageText, planRequest, roomForAttachment, shortWhen, stableStart, titleFrom, toRich, IMAGE_TOKENS } from "./chatPrompt";
+import { activeMemories, composeSystemPrompt, effectiveSettings, messageText, planRequest, imageTokens, roomForAttachment, shortWhen, stableStart, titleFrom, toRich, IMAGE_TOKENS } from "./chatPrompt";
 
 const msg = (role: "user" | "assistant", content: string, extra: Partial<StoredMessage> = {}): StoredMessage => ({
   id: `${role}-${content}`, role, content, reasoning: "", attachments: [], model: null, stats: null, error: null, created_at: "", ...extra,
@@ -139,6 +139,18 @@ describe("chat prompt", () => {
 
     const img = planRequest([msg("user", "", { attachments: [{ kind: "image", name: "i", mime: "image/png", data: "data:image/png;base64,A" }] })], effectiveSettings({}), [], null);
     expect(img.promptTokens).toBeGreaterThanOrEqual(IMAGE_TOKENS);
+  });
+
+  it("counts a picture by its size, between a small one and a page of a scan", () => {
+    const url = (type: string, bytes: number[]) => `data:image/${type};base64,${btoa(String.fromCharCode(...bytes, ...Array(12).fill(0)))}`;
+    // JPEG: a first part of 4 bytes, then the size (1415 high, 1000 wide).
+    const jpeg = (h: number, w: number) => url("jpeg", [0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, 0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255]);
+    expect(imageTokens(jpeg(1415, 1000))).toBe(1382);
+    expect(imageTokens(jpeg(4000, 3000))).toBe(1400);
+    expect(imageTokens(jpeg(100, 100))).toBe(IMAGE_TOKENS);
+    expect(imageTokens(url("png", [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 4, 0, 0, 0, 4, 0]))).toBe(1024);
+    expect(imageTokens("data:image/webp;base64,AAAA")).toBe(IMAGE_TOKENS);
+    expect(imageTokens("data:image/jpeg;base64,!!")).toBe(IMAGE_TOKENS);
   });
 
   it("makes short titles and list times", () => {
