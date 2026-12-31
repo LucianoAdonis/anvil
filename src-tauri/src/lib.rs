@@ -312,6 +312,8 @@ pub fn run() {
             engine_extras::model_pull,
             engine_extras::model_load,
             engine_extras::model_unload,
+            engine_extras::chat_vision_file,
+            engine_extras::chat_model_reload,
             engine_extras::model_run_plan,
             engine_extras::model_run,
             // Chat page: saved chats, folders, memories, images

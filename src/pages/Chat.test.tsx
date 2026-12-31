@@ -7,7 +7,7 @@ vi.mock("../lib/api", async (orig) => {
   return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), chatApi: mockChatApi() };
 });
 
-import { api, chatApi, type ChatDelta, type JobDoneEvent } from "../lib/api";
+import { api, chatApi, type ChatDelta, type DownloadItem, type JobDoneEvent } from "../lib/api";
 import * as f from "../test/fixtures";
 import * as attachments from "../lib/attachments";
 import { ScannedPdf } from "../lib/documents";
@@ -380,6 +380,69 @@ describe("Chat", () => {
     expect(parts[0]).toEqual({ type: "text", text: "Attached file notes.txt:\n```\nalpha\nbeta\n```\n\nWhat is this?" });
     expect(parts[1].type).toBe("image_url");
     expect(parts[1].image_url!.url).toMatch(/^data:image\/png;base64,/);
+  });
+
+  describe("a model without its vision file", () => {
+    const at = "http://127.0.0.1:8080";
+    const file = "C:/Users/me/Anvil/models/unsloth/Coder-GGUF/Coder-Q4_K_M.gguf";
+    const download = { repo: "unsloth/Coder-GGUF", path: "mmproj-F16.gguf", bytes: 900_000_000 };
+    const item = { id: "d1", repo: download.repo, path: download.path, dest: "", total: download.bytes, downloaded: 90_000_000, state: "running" } as unknown as DownloadItem;
+    let queue: (items: DownloadItem[]) => void = vi.fn();
+    const attach = async () => {
+      render(<Chat />);
+      await ready();
+      await userEvent.selectOptions(screen.getByLabelText(/^engine$/i), at);
+      fireEvent.change(screen.getByTestId("attach-input"), { target: { files: [new File([new Uint8Array([137, 80])], "bill.png", { type: "image/png" })] } });
+      await screen.findByText("bill.png");
+    };
+    beforeEach(() => {
+      vi.mocked(api.onDownloads).mockImplementation(async (cb) => { queue = cb; return vi.fn(); });
+      vi.mocked(api.downloadEnqueue).mockResolvedValue(item);
+    });
+
+    it("downloads it, loads the model again and then sends the picture", async () => {
+      vi.mocked(chatApi.visionFile).mockResolvedValue({ model: file, download });
+      await attach();
+      await userEvent.click(await screen.findByRole("button", { name: /^Add it/ }));
+      expect(api.downloadEnqueue).toHaveBeenCalledWith({ repo: download.repo, path: download.path, sha256: null, size: download.bytes });
+      act(() => queue([item]));
+      expect(await screen.findByText(/Downloading mmproj-F16.gguf, 10%.*loads again when it is done/)).toBeInTheDocument();
+      expect(chatApi.modelReload).not.toHaveBeenCalled();
+      vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: true, context_length: 32768, source: "engine" });
+      act(() => queue([{ ...item, state: "done" }]));
+      await waitFor(() => expect(chatApi.modelReload).toHaveBeenCalledWith(at, "local-coder"));
+      await userEvent.type(screen.getByLabelText(/^message/i), "How much is it?");
+      await waitFor(() => expect(screen.getByRole("button", { name: /^send/i })).toBeEnabled());
+      expect(screen.queryByText(/can read pictures|does not read images/)).toBeNull();
+      expect(chatApi.modelReload).toHaveBeenCalledTimes(1);
+    });
+
+    it("says why when the download or the load fails, and does not offer it twice in vain", async () => {
+      vi.mocked(chatApi.visionFile).mockResolvedValue({ model: file, download });
+      await attach();
+      await userEvent.click(await screen.findByRole("button", { name: /^Add it/ }));
+      act(() => queue([{ ...item, state: "failed", error: "No room on the disk" }]));
+      expect(await screen.findByText("No room on the disk")).toBeInTheDocument();
+      expect(chatApi.modelReload).not.toHaveBeenCalled();
+      // The file is here now, and the load is refused; then it loads and still takes no pictures.
+      vi.mocked(chatApi.visionFile).mockResolvedValue({ model: file, download: null });
+      vi.mocked(chatApi.modelReload).mockRejectedValueOnce("the router does not answer");
+      vi.mocked(api.downloadEnqueue).mockResolvedValue({ ...item, id: "d2" });
+      await userEvent.click(screen.getByRole("button", { name: /^Add it/ }));
+      act(() => queue([{ ...item, id: "d2", state: "done" }]));
+      expect(await screen.findByText(/the router does not answer/)).toBeInTheDocument();
+      await userEvent.click(await screen.findByRole("button", { name: "Load the model again" }));
+      expect(await screen.findByText(/does not read images/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Load the model again" })).toBeNull();
+    });
+
+    it("keeps the plain message for a server Anvil did not start", async () => {
+      vi.mocked(chatApi.visionFile).mockResolvedValue(null);
+      await attach();
+      await waitFor(() => expect(chatApi.visionFile).toHaveBeenCalledWith(at, "local-coder"));
+      expect(screen.getByText(/does not read images/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Add it|Load the model again/ })).toBeNull();
+    });
   });
 
   it("refuses unsupported files", async () => {

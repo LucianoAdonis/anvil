@@ -36,6 +36,7 @@ import { ThreadNavigator } from "../components/chat/ThreadNavigator";
 import { CHAT_JOBS, jobOf, needsText, titleText, withJob, type ChatJob } from "../lib/chatJobs";
 import { MessageView } from "../components/chat/MessageView";
 import { LoadModel, StartEngine, loadsOnDemand } from "../components/chat/StartEngine";
+import { useVisionFile } from "../components/chat/useVisionFile";
 import { ChatToolsCard, chatToolServers, skillOffers, type EnabledServer } from "../components/tools/ChatToolsCard";
 
 const FIRST_PROMPTS = [
@@ -342,14 +343,32 @@ export default function Chat({ onNavigate, active = true }: {
   const busy = job !== null;
   const streamingHere = job !== null && job.chatId === chat.id;
 
-  // What the model can do: images and its loaded context.
+  // What the model can do: images and its loaded context. Asked again after a reload here.
+  // The engines are looked at every few seconds; the last answer stays while the same model is
+  // asked about, so what it decides (a notice, Send) does not blink.
+  const [reloads, setReloads] = useState(0);
+  const capsOf = useRef("");
   useEffect(() => {
-    setCaps(null);
+    const of = `${currentEngine?.base_url} ${model}`;
+    if (capsOf.current !== of) setCaps(null);
+    capsOf.current = of;
     if (!currentEngine || !model) return;
     let cancelled = false;
     chatApi.modelCaps(currentEngine.base_url, currentEngine.kind, model).then((c) => { if (!cancelled) setCaps(c); }).catch(() => {});
     return () => { cancelled = true; };
-  }, [currentEngine, model]);
+  }, [currentEngine, model, reloads]);
+
+  const vision = useVisionFile({
+    // Only when a picture is waiting and the engine says the model takes none.
+    wanted: caps?.vision === false && currentEngine?.kind === "llamacpp" && attachments.some((a) => a.kind === "image"),
+    baseUrl: engineUrl, model, busy,
+    seen: async (url) => {
+      const up = (await detect()).some((e) => e.base_url === url && e.models.length > 0);
+      if (up && url !== engineUrl) changeSettings({ engine_url: url });
+      if (up) setReloads((n) => n + 1);
+      return up;
+    },
+  });
 
   const draft: StoredMessage = { id: "draft", role: "user", content: input, reasoning: "", attachments, model: null, stats: null, error: null, created_at: "" };
   const plan = planRequest(editingId ? [...chat.messages.slice(0, Math.max(0, chat.messages.findIndex((m) => m.id === editingId))), draft] : [...chat.messages, draft], eff, memories, context);
@@ -709,7 +728,7 @@ export default function Chat({ onNavigate, active = true }: {
 
   const visionBlocked = attachments.some((a) => a.kind === "image") && caps?.vision === false;
   const waitingFor = attachments.length === 0 ? needsText(input) : undefined;
-  const canSend = !waitingFor && (!!input.trim() || attachments.length > 0) && !!engineUrl && !!model && !busy && !visionBlocked && !reading && !tooLong && !tooManyPictures;
+  const canSend = !waitingFor && (!!input.trim() || attachments.length > 0) && !!engineUrl && !!model && !busy && !visionBlocked && !vision.loading && !reading && !tooLong && !tooManyPictures;
 
   const send = () => {
     if (!canSend) return;
@@ -718,7 +737,7 @@ export default function Chat({ onNavigate, active = true }: {
 
   /** Send a message: what is typed, or a suggested reply that was clicked. */
   const sendText = async (text: string) => {
-    if (!engineUrl || !model || busy || reading || visionBlocked || (!text && attachments.length === 0)) return;
+    if (!engineUrl || !model || busy || reading || visionBlocked || vision.loading || (!text && attachments.length === 0)) return;
     const source = chat.settings.source_folder;
     let parts: ChatAttachment[] = [];
     if (source && text) {
@@ -1117,18 +1136,18 @@ export default function Chat({ onNavigate, active = true }: {
   const lastReplyIdx = chat.messages.reduce((acc, m, i) => (m.role === "assistant" ? i : acc), -1);
   const noEngine = detected && engines.length === 0 && !detectError;
   const noModel = !!currentEngine && loaded.length === 0 && !model;
-  const showStart = chat.messages.length === 0 && (noEngine || noModel);
+  const showStart = chat.messages.length === 0 && !vision.loading && (noEngine || noModel);
   const openEngines = onNavigate ? () => onNavigate("engines") : undefined;
   const engineFound = async () => (await detect()).length > 0;
   const modelLoaded = async () => (await detect()).some((e) => e.base_url === engineUrl && e.models.some((m) => m.loaded && !m.embedding));
 
-  const imageNotice = attachments.some((a) => a.kind === "image") && model ? (
+  const imageNotice = vision.notice ?? (attachments.some((a) => a.kind === "image") && model ? (
     caps?.vision === false ? (
       <Notice tone="warn">{currentEngine ? t("{model} does not read images ({kind} reports it as text only).", { model, kind: ENGINE_NAMES[currentEngine.kind] }) : t("{model} does not read images.", { model })}{" "}{t("Pick a model that reads images, or remove the picture.")}</Notice>
     ) : caps?.vision == null ? (
       <Notice tone="info">{t("Anvil cannot tell whether {model} reads images. If it does not, the engine answers with an error.", { model })}</Notice>
     ) : null
-  ) : null;
+  ) : null);
 
   const picturesNotice = (
     <>

@@ -18,7 +18,7 @@ const CHAT_START_TIMEOUT_MS = 60_000;
 
 /** Wait for a start to be ready by Anvil's run (or, without one, the server and its model), then
  *  for Chat to see it. The error to show, or null when it is up. */
-async function waitForStart(s: StartedEngine, model: string | null, name: string, seen: () => Promise<boolean>): Promise<string | null> {
+export async function waitForStart(s: StartedEngine, model: string | null, name: string, seen: () => Promise<boolean>): Promise<string | null> {
   // This start's own outcome and message (two loads into one router settle apart).
   const settled = await trackStartedDetailed(s, { wantModel: s.engine !== "ollama" && s.engine !== "llamaswap", model: readyModel(s.engine, model, isQuickLaunch(s.profile)), timeoutMs: CHAT_START_TIMEOUT_MS }).done;
   const r = settled.result;
