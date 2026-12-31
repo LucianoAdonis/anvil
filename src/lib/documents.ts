@@ -121,7 +121,16 @@ export function pageText(items: TextItem[]): string {
   return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n");
 }
 
-async function readPdf(data: ArrayBuffer): Promise<string> {
+/** A PDF whose pages are pictures: nothing to take out as text, but a model can look at them. */
+export class ScannedPdf extends Error {}
+
+/** Most pages of a scan sent as pictures, and how wide each one is drawn, in pixels. */
+export const MAX_SCAN_PAGES = 10;
+export const SCAN_WIDTH = 1000;
+
+type Pdf = import("pdfjs-dist").PDFDocumentProxy;
+
+async function withPdf<T>(data: ArrayBuffer, read: (doc: Pdf) => Promise<T>): Promise<T> {
   // Loaded on the first PDF only. The legacy build also runs in the older webviews of macOS and Linux.
   const [pdf, { default: PdfWorker }] = await Promise.all([
     import("pdfjs-dist/legacy/build/pdf.mjs"),
@@ -129,19 +138,12 @@ async function readPdf(data: ArrayBuffer): Promise<string> {
   ]);
   const port = new PdfWorker();
   const worker = pdf.PDFWorker.create({ port });
-  const task = pdf.getDocument({ data, worker, useWasm: false, useSystemFonts: false, disableFontFace: true, stopAtErrors: false, verbosity: 0 });
+  // Scanners also store pages as JBIG2 and JPEG 2000: `pdfDecoders` in vite.config.ts ships the
+  // plain JavaScript decoders, because the window may not compile WebAssembly.
+  const wasmUrl = new URL("pdfjs/", document.baseURI).href;
+  const task = pdf.getDocument({ data, worker, wasmUrl, useWasm: false, useSystemFonts: false, disableFontFace: true, stopAtErrors: false, verbosity: 0 });
   try {
-    const doc = await task.promise;
-    const pages: string[] = [];
-    let size = 0;
-    for (let n = 1; n <= doc.numPages; n++) {
-      const page = await doc.getPage(n);
-      const text = pageText((await page.getTextContent()).items.flatMap((i) => ("str" in i ? [i] : [])));
-      page.cleanup();
-      pages.push(text);
-      if ((size += text.length) > MAX_TEXT) break;
-    }
-    return joinPages(pages);
+    return await read(await task.promise);
   } catch (e) {
     const name = (e as { name?: string } | null)?.name;
     if (name === "PasswordException") throw new Error(t("it is locked with a password. Save a copy without one and attach that"));
@@ -149,6 +151,45 @@ async function readPdf(data: ArrayBuffer): Promise<string> {
   } finally {
     await task.destroy().catch(() => undefined);
     port.terminate();
+  }
+}
+
+const readPdf = (data: ArrayBuffer): Promise<string> => withPdf(data, async (doc) => {
+  const pages: string[] = [];
+  let size = 0;
+  for (let n = 1; n <= doc.numPages; n++) {
+    const page = await doc.getPage(n);
+    const text = pageText((await page.getTextContent()).items.flatMap((i) => ("str" in i ? [i] : [])));
+    page.cleanup();
+    pages.push(text);
+    if ((size += text.length) > MAX_TEXT) break;
+  }
+  return joinPages(pages);
+});
+
+/** The first pages of a scanned PDF as JPEG pictures, and how many pages it has. */
+export async function scanPages(file: File): Promise<{ pictures: string[]; pages: number }> {
+  const data = await file.arrayBuffer();
+  try {
+    return await withPdf(data, async (doc) => {
+      const pictures: string[] = [];
+      for (let n = 1; n <= Math.min(doc.numPages, MAX_SCAN_PAGES); n++) {
+        const page = await doc.getPage(n);
+        const { width, height } = page.getViewport({ scale: 1 });
+        // A page on its side is wider: what counts is the size of its letters.
+        const viewport = page.getViewport({ scale: SCAN_WIDTH / Math.min(width, height) });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.min(Math.round(viewport.height), SCAN_WIDTH * 4);
+        await page.render({ canvas, viewport, background: "white" }).promise;
+        pictures.push(canvas.toDataURL("image/jpeg", 0.85));
+        page.cleanup();
+        canvas.width = canvas.height = 0;
+      }
+      return { pictures, pages: doc.numPages };
+    });
+  } catch (e) {
+    throw new Error(`${file.name}: ${(e as Error).message}`);
   }
 }
 
@@ -253,7 +294,8 @@ export async function readDocument(kind: DocumentKind, file: File): Promise<stri
     throw new Error(t("{name} could not be read. It may be damaged or locked with a password", { name: file.name }));
   }
   if (!text.trim()) {
-    throw new Error(t("{name} has no text in it, only pictures (a scan, for example). Attach a picture of the page to a model that reads images instead", { name: file.name }));
+    if (kind === "pdf") throw new ScannedPdf(t("{name} has no text in it, only pictures of its pages", { name: file.name }));
+    throw new Error(t("{name} has no text in it, only pictures. Save it as PDF and attach that", { name: file.name }));
   }
   return text.slice(0, MAX_TEXT);
 }

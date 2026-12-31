@@ -1406,9 +1406,9 @@ kbd {
 .chat-page .composer { position: sticky; bottom: 0; }
 .composer-editing { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); margin-bottom: 6px; }
 .composer > .notice { margin-bottom: 8px; }
-.attachments { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.attachments { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; max-height: 92px; overflow-y: auto; }
 .attachment { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; padding: 4px 4px 4px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); font-size: 12px; }
-.attachment img { width: 28px; height: 28px; object-fit: cover; border-radius: var(--radius-sm); }
+.attachment img { width: 28px; height: 28px; object-fit: cover; object-position: top; border-radius: var(--radius-sm); }
 .attachment-pages { white-space: nowrap; }
 .attachment button { background: none; border: 0; padding: 3px; border-radius: var(--radius-sm); color: var(--text-3); cursor: pointer; display: grid; place-items: center; }
 .attachment button:hover { color: var(--text); background: var(--surface); }

@@ -3,7 +3,7 @@
 // OpenDocument) become the text in them (documents.ts).
 import { t } from "./i18n";
 import type { ChatAttachment } from "./api";
-import { documentKind, isOldOffice, readDocument } from "./documents";
+import { documentKind, isOldOffice, readDocument, scanPages } from "./documents";
 
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 export const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
@@ -42,6 +42,12 @@ export async function readAttachment(file: File): Promise<ChatAttachment> {
   const text = await file.text();
   if (text.includes("\u0000")) throw new Error(t("{name} looks like a binary file, not text", { name: file.name }));
   return { kind: "text", name: file.name, mime: file.type || "text/plain", data: text };
+}
+
+/** A scanned PDF (`ScannedPdf`) as one picture for each page, at most `MAX_SCAN_PAGES`. */
+export async function readScan(file: File): Promise<{ attachments: ChatAttachment[]; pages: number }> {
+  const { pictures, pages } = await scanPages(file);
+  return { pages, attachments: pictures.map((data, i) => ({ kind: "image", name: t("{name}, page {n}", { name: file.name, n: i + 1 }), mime: "image/jpeg", data })) };
 }
 
 /** Extensions and types the file picker offers. */

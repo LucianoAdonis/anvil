@@ -11,13 +11,13 @@ import { applyPreset, effectiveExtras, mergeSuggestions, parseSuggestionValue, p
 import { ReplySuggestions } from "../components/chat/ReplySuggestions";
 import { refreshEngines, useEngineStatus } from "../lib/engineStatus";
 import { currentPreset, PresetPicker, PresetsModal, ReadingCard, SetupCard } from "../components/chat/ChatPresets";
-import { activeMemories, effectiveSettings, estimateTokens, newId, planRequest, roomForAttachment, titleFrom } from "../lib/chatPrompt";
+import { activeMemories, effectiveSettings, estimateTokens, imageTokens, newId, planRequest, roomForAttachment, titleFrom } from "../lib/chatPrompt";
 import { displayTitle, focusMode, headerControls, lastChat, looksLikePath, modelLabel, resolveAvatars, type HeaderControls } from "../lib/chatView";
-import { readAttachment } from "../lib/attachments";
+import { readAttachment, readScan } from "../lib/attachments";
 import { fromData } from "../lib/fromData";
 import { partsFor, sentTo } from "../lib/sourceFolder";
 import { SourceFolderBar } from "../components/chat/SourceFolder";
-import { documentKind, keepRelevant, keepStart, pageCount, pagesLabel } from "../lib/documents";
+import { documentKind, keepRelevant, keepStart, pageCount, pagesLabel, ScannedPdf } from "../lib/documents";
 import { errorText, num } from "../lib/format";
 import { ForNewcomers, useExperience } from "../lib/experience";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
@@ -697,9 +697,19 @@ export default function Chat({ onNavigate, active = true }: {
   const longest = attachments.reduce((best, a, i) => (a.kind === "text" && a.data.length > (attachments[best]?.data.length ?? 0) ? i : best), -1);
   const tooLong = plan.overflow && longest >= 0 ? { index: longest, file: attachments[longest], room: roomForAttachment(draft, longest, eff, memories, context) ?? 0 } : null;
 
+  // Pictures alone can be too many as well: how many of the first ones fit.
+  const pictures = attachments.filter((a) => a.kind === "image");
+  const tooManyPictures = plan.overflow && longest < 0 && pictures.length > 0 && context !== null;
+  let picturesThatFit = pictures.length;
+  if (tooManyPictures) {
+    let over = plan.promptTokens + eff.max_tokens - context;
+    while (picturesThatFit > 0 && over > 0) over -= imageTokens(pictures[--picturesThatFit].data);
+  }
+  const keepPictures = (n: number) => setAttachments((prev) => prev.filter((a) => a.kind !== "image" || pictures.indexOf(a) < n));
+
   const visionBlocked = attachments.some((a) => a.kind === "image") && caps?.vision === false;
   const waitingFor = attachments.length === 0 ? needsText(input) : undefined;
-  const canSend = !waitingFor && (!!input.trim() || attachments.length > 0) && !!engineUrl && !!model && !busy && !visionBlocked && !reading && !tooLong;
+  const canSend = !waitingFor && (!!input.trim() || attachments.length > 0) && !!engineUrl && !!model && !busy && !visionBlocked && !reading && !tooLong && !tooManyPictures;
 
   const send = () => {
     if (!canSend) return;
@@ -913,12 +923,17 @@ export default function Chat({ onNavigate, active = true }: {
     for (const f of files) {
       if (documentKind(f)) setReading(f.name);
       try {
-        const a = await readAttachment(f);
+        const { read, pages } = await readAttachment(f).then((a) => ({ read: [a], pages: 1 }), async (e) => {
+          if (!(e instanceof ScannedPdf)) throw e;
+          const scan = await readScan(f);
+          return { read: scan.attachments, pages: scan.pages };
+        });
         if (!stillHere()) {
           notify({ tone: "warn", title: t("Attachment skipped"), text: t("The open draft changed while the file was being read.") });
           return;
         }
-        setAttachments((prev) => [...prev, a]);
+        setAttachments((prev) => [...prev, ...read]);
+        if (pages > read.length) notify({ tone: "warn", title: t("Only the first {n} pages are attached", { n: read.length }), text: t("{name} is a scan of {pages} pages. Split it to ask about the others.", { name: f.name, pages }) });
       } catch (e) {
         if (stillHere()) setAttachError(errorText(e));
       } finally {
@@ -1109,11 +1124,25 @@ export default function Chat({ onNavigate, active = true }: {
 
   const imageNotice = attachments.some((a) => a.kind === "image") && model ? (
     caps?.vision === false ? (
-      <Notice tone="warn">{currentEngine ? t("{model} does not read images ({kind} reports it as text only).", { model, kind: ENGINE_NAMES[currentEngine.kind] }) : t("{model} does not read images.", { model })}{" "}{t("Pick a vision model, or remove the image.")}</Notice>
+      <Notice tone="warn">{currentEngine ? t("{model} does not read images ({kind} reports it as text only).", { model, kind: ENGINE_NAMES[currentEngine.kind] }) : t("{model} does not read images.", { model })}{" "}{t("Pick a model that reads images, or remove the picture.")}</Notice>
     ) : caps?.vision == null ? (
       <Notice tone="info">{t("Anvil cannot tell whether {model} reads images. If it does not, the engine answers with an error.", { model })}</Notice>
     ) : null
   ) : null;
+
+  const picturesNotice = (
+    <>
+      {tooManyPictures && (
+        <Notice tone="warn">
+          {t("The pictures need more room than this model has: it can hold {context} tokens with the reply.", { context: num(context) })}{" "}
+          {picturesThatFit > 0
+            ? <button type="button" className="link-button" onClick={() => keepPictures(picturesThatFit)}>{picturesThatFit === 1 ? t("Keep the first one") : t("Keep the first {n}", { n: picturesThatFit })}</button>
+            : t("Load the model with a longer context, or lower the max tokens in the chat settings.")}
+        </Notice>
+      )}
+      {pictures.length > 1 && <p className="small muted">{t("{n} pictures attached.", { n: pictures.length })}{" "}<button type="button" className="link-button" onClick={() => keepPictures(0)}>{t("Remove all pictures")}</button></p>}
+    </>
+  );
 
   const cut = tooLong && tooLong.room > 0 ? keepStart(tooLong.file.data, tooLong.room) : "";
   const replaceLong = (data: string) => { setAttachError(null); setAttachments((prev) => prev.map((a, i) => (i === tooLong?.index ? { ...a, data } : a))); };
@@ -1396,7 +1425,7 @@ export default function Chat({ onNavigate, active = true }: {
             canSend={canSend}
             busy={streamingHere}
             placeholder={model ? t("Message {model}", { model: modelLabel(model) }) : engines.length === 0 ? t("Start an engine to chat") : t("Load a model to chat")}
-            notice={<>{imageNotice}{documentNotice}{jobNotice}</>}
+            notice={<>{imageNotice}{picturesNotice}{documentNotice}{jobNotice}</>}
             locked={!!reading && !!chat.settings.source_folder}
             source={(
               <SourceFolderBar

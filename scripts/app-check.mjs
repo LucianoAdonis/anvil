@@ -1,4 +1,4 @@
-// Runs the real desktop app on Linux and uses it: every page, a PDF and a folder in Chat, and what a
+// Runs the real desktop app on Linux and uses it: every page, a PDF, a scan and a folder in Chat, and what a
 // restart must keep. The unit tests replace the Rust side and the browser preview has sample data;
 // this is the only check where the window, the commands and the files on disk work together.
 //
@@ -23,11 +23,11 @@ const MODEL = "stand-in";
 const ANSWER = "Refunds are paid within ten days.";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** A one-font PDF with a line of text per page. */
+/** A one-font PDF with a line of text per page; a page of null is only a black bar, as a scan. */
 export function pdf(pages) {
   const objects = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}] >>`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
   pages.forEach((text, i) => {
-    const stream = `BT /F1 14 Tf 60 700 Td (${text}) Tj ET`;
+    const stream = text === null ? "60 400 400 200 re f" : `BT /F1 14 Tf 60 700 Td (${text}) Tj ET`;
     objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
   });
   let out = "%PDF-1.4\n";
@@ -53,7 +53,7 @@ function standIn(requests) {
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }], usage })}\n\ndata: [DONE]\n\n`);
       }
       if (req.url.startsWith("/health")) return json({ status: "ok" });
-      if (req.url.startsWith("/props")) return json({ default_generation_settings: { n_ctx: 16384 }, total_slots: 1, model_path: `/models/${MODEL}.gguf`, build_info: "b11541", modalities: { vision: false } });
+      if (req.url.startsWith("/props")) return json({ default_generation_settings: { n_ctx: 16384 }, total_slots: 1, model_path: `/models/${MODEL}.gguf`, build_info: "b11541", modalities: { vision: true } });
       if (req.url.startsWith("/v1/models")) return json({ object: "list", data: [{ id: MODEL, object: "model", owned_by: "llamacpp", meta: { n_ctx_train: 16384 } }] });
       res.statusCode = 404;
       res.end("{}");
@@ -116,6 +116,7 @@ async function main() {
   writeFileSync(join(shop, "stock.ts"), "export const countBoxes = () => 3;\n");
   writeFileSync(join(shop, "prod.env"), "BANK_KEY=never-read-this\n");
   writeFileSync(join(shop, "docs", "supplier.pdf"), pdf(["Supplier agreement", "Refunds for damaged tea are paid within ten days"]));
+  writeFileSync(join(work, "scan.pdf"), pdf([null]));
 
   const requests = [];
   const server = await standIn(requests);
@@ -175,6 +176,21 @@ async function main() {
       await w.until("the PDF's pages", () => document.querySelector(".attachments")?.innerText.includes("2 pages"));
       const sent = await send("How long do refunds take?");
       need(sent.includes("[Page 2]\nRefunds for damaged tea"), `sent: ${sent.slice(0, 300)}`);
+    });
+    await step("Chat sends the pages of a scan as pictures", async () => {
+      await w.type("[data-testid=attach-input]", join(work, "scan.pdf"));
+      await w.until("the scan's page", () => document.querySelector(".attachments img")?.naturalWidth > 0);
+      const dark = await w.js(() => {
+        const [img, c] = [document.querySelector(".attachments img"), document.createElement("canvas")];
+        [c.width, c.height] = [img.naturalWidth, img.naturalHeight];
+        const g = c.getContext("2d");
+        g.drawImage(img, 0, 0);
+        const at = (x, y) => g.getImageData(c.width * x, c.height * y, 1, 1).data[0];
+        return [at(0.4, 0.4), at(0.4, 0.9)];
+      });
+      need(dark[0] < 40 && dark[1] > 215, `the page is drawn wrong: ${dark}`);
+      const parts = await send("What does this say?");
+      need(parts[1]?.image_url?.url.startsWith("data:image/jpeg;base64,"), `sent: ${JSON.stringify(parts).slice(0, 200)}`);
     });
     await step("text size and language are changed", async () => {
       await w.press("Settings");
