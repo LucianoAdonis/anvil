@@ -18,6 +18,11 @@ pnpm test
 pnpm typecheck
 ```
 
+To try the real app on Linux after a change to a page, a command or something kept on disk, run
+`scripts/app-check.mjs`. It takes under a minute and needs `webkit2gtk-driver` and `xvfb`; the
+commands are at the top of the file. It opens every page, sends a PDF and a folder from Chat, and
+checks what a restart keeps, with a small stand-in for llama.cpp and a temporary data folder.
+
 ## How the code is organised
 
 - `crates/anvil-core`: all logic, with unit tests next to it. Parsing and calculation are pure functions; network and process code is a thin layer on top.

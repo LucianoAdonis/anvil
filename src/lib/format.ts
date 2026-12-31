@@ -43,7 +43,31 @@ export function pct(n: number): string {
 export function errorText(e: unknown): string {
   const text = typeof e === "string" ? e : e instanceof Error ? e.message : String(JSON.stringify(e));
   // Rust's name for the kind of error; the sentence after it already says what is wrong.
-  return text.replace(/^invalid input: /, "");
+  return networkError(text.replace(/^invalid input: /, ""));
+}
+
+const LOCAL = /^(?:localhost|127\.|\[::1\]|0\.0\.0\.0)/;
+
+/**
+ * Says what a failed request means and what to do, where Rust names the whole web address and the
+ * library's own words. Keeps the server's name and the cause, which a problem report needs. Pure.
+ */
+function networkError(text: string): string {
+  return text
+    .replace(/(?:http error: )?error sending request for url \(https?:\/\/([^/)\s]+)[^)\s]*\)((?:: [^:]+)*)$/i, (_, host: string, causes: string) => {
+      const why = causes.split(": ").pop()?.trim().slice(0, 80) ?? "";
+      if (/timed out/i.test(causes)) return LOCAL.test(host) ? t("The engine at {host} took too long to answer. It may be busy.", { host }) : t("{host} took too long to answer. Try again in a moment.", { host });
+      if (LOCAL.test(host)) return t("Nothing answers at {host}. The engine may have stopped.", { host });
+      if (/^\d+\.\d+\.\d+\.\d+/.test(host)) return t("Could not reach {host}. Check that it is on and in the same network.", { host });
+      return why ? t("Could not reach {host} ({why}). Check your internet connection and try again.", { host, why }) : t("Could not reach {host}. Check your internet connection and try again.", { host });
+    })
+    .replace(/(?:http error: )?https?:\/\/([^/\s]+)\S* returned (\d{3})\b[^:;]*$/i, (_, host: string, code: string) => {
+      if (code === "429") return t("{host} has had too many requests from this connection ({code}). Try again in an hour.", { host, code });
+      if (code === "404") return t("{host} does not have this file any more ({code}).", { host, code });
+      if (Number(code) >= 500) return t("{host} has a problem right now ({code}). Try again later.", { host, code });
+      if (code === "403") return t("{host} refused the request ({code}). A company network, a VPN or a filter can cause this.", { host, code });
+      return t("{host} refused the request ({code}).", { host, code });
+    });
 }
 
 /** "0.3.31" becomes "v0.3.31"; build tags such as "b11541" stay as they are. */
