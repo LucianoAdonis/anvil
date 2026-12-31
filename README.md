@@ -208,7 +208,9 @@ Sharing is opt-in (Settings). What is sent, how the Convex endpoint protects its
 
 ## Cite Anvil
 
-Copy the installed version’s citation from **Settings → About → Cite this version of Anvil**. For other versions use the [citation metadata](CITATION.cff) and the [release](https://github.com/LucianoAdonis/anvil/releases) you actually used. Author [Luciano Adonis Villarroel](https://orcid.org/0009-0008-8239-8011). When Zenodo has archived that release, cite its **version DOI**. For earlier releases, link the exact GitHub tag.
+For **v0.13.0**, cite [Luciano Adonis Villarroel](https://orcid.org/0009-0008-8239-8011) (2026). *Anvil: A desktop app and CLI for running and benchmarking local language models* (v0.13.0). Zenodo. [https://doi.org/10.5281/zenodo.25834240](https://doi.org/10.5281/zenodo.25834240). [Release verification](docs/releases/0.13.0-verification.md) includes the installer checks and archive details.
+
+Copy the citation for the build you used from **Settings → About → Cite this version of Anvil**. Use that version’s DOI when available or link its exact [GitHub release](https://github.com/LucianoAdonis/anvil/releases). Use the [all-versions DOI](https://doi.org/10.5281/zenodo.25834237) for the project as a whole. See the [citation metadata](CITATION.cff).
 
 A useful benchmark explains what changed. Include your Anvil version, both engine builds, the public model and quantization, context, thinking state, slots, repeats, first-token delay and generation speed. [Try the comparison guide](docs/REPEAT-FIELD-GUIDE.md) and share a public link if you choose. Regressions and unchanged results are welcome.
 
