@@ -5,7 +5,7 @@ import type { PageId } from "../App";
 import { api, ENGINE_NAMES, type EnginePresence, type EngineStatus, type StartedEngine, type UpdateCheck } from "../lib/api";
 import { errorText, runName, version as fmtVersion } from "../lib/format";
 import { refreshEngines, startingLabel, useEngineStatus } from "../lib/engineStatus";
-import { checkEngineUpdates, useEngineUpdates } from "../lib/engineUpdates";
+import { checkEngineUpdates, checkEngineUpdatesOnOpen, useEngineUpdates } from "../lib/engineUpdates";
 import Assets from "../components/dashboard/Assets";
 import RunReview, { Coverage } from "../components/dashboard/RunReview";
 import { activeRun, ambiguousPort, cleanServer, currentTarget, liveServer, modelText, sameLocal } from "../components/dashboard/view";
@@ -135,7 +135,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
   }
 
   // Release checks and local snapshots run independently of the live engine poll.
-  useEffect(() => { void checkEngineUpdates(); }, []);
+  useEffect(checkEngineUpdatesOnOpen, []);
 
   async function stopProfile(server: EngineStatus, owner: StartedEngine) {
     if (unavailable || stopping || privateView || !owner.launch_id || (owner.pid ?? 0) <= 0) return;

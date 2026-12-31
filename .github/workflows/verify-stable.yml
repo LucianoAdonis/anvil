@@ -134,11 +134,35 @@ jobs:
           path: ${{ runner.temp }}/Anvil-after-upgrade.png
           if-no-files-found: error
           retention-days: 7
-      - name: Check launch stability and automatic startup update
+      - name: Check that the first run waits for the welcome guide
+        if: inputs.tag == inputs.latest
+        run: |
+          # Earlier releases checked before presenting the guide.
+          IFS=. read -r major minor _ <<< "${TAG#v}"
+          if (( major == 0 && minor < 13 )); then exit 0; fi
+          export ANVIL_HOME="$RUNNER_TEMP/first-run"
+          mkdir "$ANVIL_HOME"
+          log="$ANVIL_HOME/logs/anvil.log"
+          "$EXE" > "$RUNNER_TEMP/first-run.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          sleep 30
+          kill -0 "$pid"
+          grep -F "Anvil ${TAG#v} starting" "$log"
+          if grep -Eq 'update check:|update .* downloaded' "$log"; then
+            echo "::error::Unexpected update activity before completing setup"
+            exit 1
+          fi
+          kill "$pid"
+          wait "$pid" || true
+          trap - EXIT
+          echo "No update logged in the first 30 seconds before setup."
+      - name: Check launch stability and automatic startup update after setup
         if: inputs.tag == inputs.latest
         run: |
           export ANVIL_HOME="$RUNNER_TEMP/anvil-data"
           mkdir -p "$ANVIL_HOME"
+          printf '%s\n' '{"onboarded":true,"update_checks":true,"experience":"expert","ports":[]}' > "$ANVIL_HOME/settings.json"
           log="$ANVIL_HOME/logs/anvil.log"
           "$EXE" > "$RUNNER_TEMP/anvil-run.log" 2>&1 &
           pid=$!
@@ -233,7 +257,7 @@ jobs:
           # Use the clean runner's default data directory before and after the upgrade.
           $data = Join-Path $env:USERPROFILE 'Anvil'
           New-Item -ItemType Directory -Path $data | Out-Null
-          [IO.File]::WriteAllText((Join-Path $data 'settings.json'), '{"onboarded":true,"experience":"expert","ports":[]}')
+          [IO.File]::WriteAllText((Join-Path $data 'settings.json'), '{"onboarded":true,"update_checks":true,"experience":"expert","ports":[]}')
           $log = Join-Path $data 'logs\anvil.log'
           $installed = $env:TAG.Substring(1)
           $latest = $env:LATEST.Substring(1)

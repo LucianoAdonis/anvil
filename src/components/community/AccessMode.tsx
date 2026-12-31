@@ -8,7 +8,7 @@ export type ReadMode = "live" | "manual" | "bundled";
 function initial(): ReadMode {
   try {
     const value = localStorage.getItem(KEY);
-    return value === "manual" || value === "bundled" ? value : "live";
+    return value === "live" || value === "bundled" ? value : "manual";
   } catch {
     return "bundled";
   }

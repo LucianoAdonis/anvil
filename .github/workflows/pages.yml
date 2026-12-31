@@ -62,12 +62,25 @@ jobs:
       - name: Check the blog pages match their posts
         # site/blog/ and site/es/blog/ are generated from site/blog/posts/ by scripts/site-blog.py.
         run: python3 scripts/site-blog.py --check
+      # This page supplements v0.11.3. Never overwrite it with the next release's notices.
+      - name: Read the original Windows license supplement
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 8eeee1f27fa5545b74133df0f745bb8994068814
+          path: _supplement
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /docs/licensing/
+            /scripts/windows_distribution.py
       - name: Assemble the site
         run: |
           mkdir -p _site/screenshots
           cp -r site/. _site/
           python3 scripts/site_feed.py --revision "$GITHUB_RUN_NUMBER" --out _site
-          python3 scripts/windows_distribution.py stage _site/licenses/windows
+          python3 _supplement/scripts/windows_distribution.py stage _site/licenses/windows
+          echo "c27218e6bd8526eab1d861894e915034f854e659c96285c82ff53107b7496bca  _site/licenses/windows/THIRD-PARTY-NOTICES.txt" | sha256sum --check
+          echo "b9b1001b43707188f58e2c6425a8b1fd78368221ff0c32bfcb5c40a1ed1f8413  _site/licenses/windows/Anvil-windows-source.zip" | sha256sum --check
           # Blog post sources; the generated pages are already in site/blog/ and site/es/blog/.
           rm -rf _site/blog/posts
           # The dataset, offered for download on the simulator page.

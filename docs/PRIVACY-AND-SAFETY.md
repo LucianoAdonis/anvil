@@ -1,6 +1,6 @@
 # What Anvil changes on your PC
 
-Anvil keeps benchmark files in its data folder and interface preferences in the app’s web view. The app has no telemetry or account. Review the automatic and optional requests below. The same lists are in the app under Settings, About, "What Anvil changes on your PC", with the size of each folder.
+Anvil keeps benchmark files in its data folder and interface preferences in the app’s web view. The app has no telemetry or Anvil account. External services can see connection details such as your IP address. Review the automatic and optional requests below. The same lists are in the app under Settings, About, "What Anvil changes on your PC", with the size of each folder.
 
 If anything here disagrees with what the app does, that is a bug: please open an issue.
 
@@ -12,7 +12,7 @@ If anything here disagrees with what the app does, that is a bug: please open an
 - **Official sources only.** Engines and models download from their own GitHub releases, Hugging Face, winget or Homebrew. Anvil never bundles or mirrors them.
 - **You see commands first.** Installers show the exact command before they run. Profiles show the exact engine command line (Profiles, Show advanced options) before you press Start.
 - **No silent elevation.** Anvil never asks for administrator rights on its own. An installer you start (winget, for example) may ask, and you will see its prompt.
-- **Chat stays on this PC.** Chat sends your messages, attachments and memories only to the engine you pick. Links in replies open in your browser only when you click them, and images named in a reply are never loaded. A PDF or Office file you attach is read inside Anvil, and only its text goes to the engine. A folder you ask about is only read, never changed; files that usually hold keys or passwords are skipped, and the parts that fit your question go to the engine with it ([what is read](CHAT.md#what-it-does)). Chats are saved in the Anvil home, nowhere else ([CHAT.md](CHAT.md)).
+- **Chat history is stored locally.** The engine you pick receives your messages, attachments and memories. A remote engine, proxy or online tool can send content off this computer. Links in replies open in your browser only when you click them, and images named in a reply are never loaded. A PDF or Office file you attach is read inside Anvil, and only its text goes to the engine. A folder you ask about is only read, never changed; files that usually hold keys or passwords are skipped, and the parts that fit your question go to the engine with it ([what is read](CHAT.md#what-it-does)). Chats are saved in the Anvil home, nowhere else ([CHAT.md](CHAT.md)).
 - **Engines stay yours.** Anvil reads engine folders to find models. It changes them only when you press a button that says so (see "Outside that folder" below).
 
 ## Files Anvil writes
@@ -82,27 +82,37 @@ window. It reads names only and keeps nothing. It never runs `lms` to check stat
 - **MCP servers** run with your user permissions. Catalog descriptions, folder grants and custom network labels are not an operating system sandbox. A local model can use eligible local reads and named exceptions without a prompt. A named exception can include a tool that writes, executes code or sends data. Review these in **Tools → Review saved access**. Anvil asks for every call when it detects a remote model. A proxy can hide the true destination.
 - **A temporary test file on a drive**, when you run a write speed test on the Hardware page. It is deleted afterwards, whatever happens.
 - **Programs installed by winget or Homebrew**, when you install Ollama or LM Studio.
-- **The web view's own data.** Like any desktop app built on a web view, the window keeps a small cache: on Windows under `%LOCALAPPDATA%\io.github.lucianoadonis.anvil`, on macOS under `~/Library` with the same identifier. It holds window state, feed preferences, history pins, [change plans](CHANGE-PLANS.md), numeric targets, palette favorites, display and Community preferences, Discover requirements and chat archive, branch and bookmark references. Run IDs can contain model names. These items live outside the settings and profiles transfer file. Clearing the web view can erase them and reset Community reading to automatic.
+- **The web view's own data.** Like any desktop app built on a web view, the window keeps a small cache: on Windows under `%LOCALAPPDATA%\io.github.lucianoadonis.anvil`, on macOS under `~/Library` with the same identifier. It holds window state, feed preferences, history pins, [change plans](CHANGE-PLANS.md), numeric targets, palette favorites, display and Community preferences, Discover requirements and chat archive, branch and bookmark references. Run IDs can contain model names. These items live outside the settings and profiles transfer file. Clearing the web view can erase them and reset Community reading to manual.
 
 ## Network calls
+
+**Before connecting.** On a new installation, turn off automatic GitHub checks in the welcome guide before choosing your experience level or skipping the guide. Checks are enabled by default. After setup use **Settings → Privacy and updates** and save the change. You can still check manually. A failed settings read skips that automatic check. The switch does not cancel a request already underway.
+
+**Upgrading.** Your saved update setting and explicit Community reading preference carry forward. With no saved reading preference, v0.13.0 waits for **Fetch shared results**. Choose **Bundled reports only** to keep the Community page offline. Clear remote servers in Settings if you do not want Anvil to probe them.
+
+**Windows setup.** Interactive installers display the [privacy notice and MIT license](licensing/INSTALLATION.txt). Silent installation can skip it. Windows setup may download WebView2 from Microsoft if it is missing. On first run the guide offers the same choice of update behavior after an interactive or silent install.
+
+**Service policies.** See [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) for updates, releases and repository requests, [Hugging Face](https://huggingface.co/privacy) for model services, [Convex](https://www.convex.dev/legal/privacy) for the default Community backend and [Microsoft](https://www.microsoft.com/en-us/privacy/privacystatement) for Windows and WebView2. Your OS, runtime, package managers, custom servers, models and tools can have separate network activity and policies. Check the provider before giving it data. Anvil does not contact Zenodo or ORCID to run a benchmark. Opening a citation link uses your browser.
 
 | Where | When | What is sent |
 |---|---|---|
 | `127.0.0.1` | Always: finding engines on the ports in Settings, and talking to them | Requests to your own engines; nothing leaves the PC |
-| Servers you list in Settings | Only if you add extra servers | The same probes and requests |
-| `huggingface.co` | When you search, open or download a model | Your search text and the files you pick. Signed in, downloads also send your token |
-| `github.com`, `api.github.com` | When you install or update an engine, when the Engines or Dashboard page or an engine's Versions window opens, and for the automatic engine check at start-up and every 6 hours. Turn that check off in Settings, Privacy and updates | Requests for public release lists and files. When `GITHUB_TOKEN` or `GH_TOKEN` is set in the environment, it goes to `api.github.com` with those requests (raising the 60-an-hour limit); Anvil never stores it. When the API limit is used up, the release is read from the github.com release pages instead |
-| `github.com/LucianoAdonis/anvil` | Anvil's own update check, at start-up and every 6 hours. Turn it off in Settings, Privacy and updates; the manual check still works | A request for the public, signed `latest.json` |
+| Servers you list in Settings | Automatic status checks after adding an endpoint, and requests when you use it | Probes, configured credentials and the requests you make. A selected chat engine can receive messages, memories, images, document text, folder excerpts and tool results |
+| `huggingface.co` | On sign-in, search, model lookup or download | Search text and file requests. Sign-in verifies your token. Authenticated downloads send it to Hugging Face |
+| `github.com`, `api.github.com` | Automatic engine checks at startup, every six hours and on Engines or Dashboard when enabled. Also on manual checks, version lookups, installs and updates | Public release and file requests. If set, `GITHUB_TOKEN` or `GH_TOKEN` is used for GitHub API requests. Anvil does not store it |
+| `github.com/LucianoAdonis/anvil` | When enabled at startup and every six hours, or when you check manually | Requests for `latest.json` and a background download of an available app update. Anvil verifies the package signature before installing |
+| Your hosted benchmark provider | When you run a hosted quality or code test | Test prompts or code projects, prior replies and the provider API key. Charges may apply |
 | `raw.githubusercontent.com` | Only when you press Refresh in Discover | A request for the public model lists |
 | `anvil.neorgon.com` | Only when you press **Refresh feed** on Home or Engines | A request for the public [editorial feed](FEED.md) and its previous HTTP ETag if available. Language, hardware, settings and hidden entries stay local. Clicking an article or repository opens it separately in your browser. |
-| The community endpoint (Convex) | Automatic reading on opening Community by default. Manual mode sends the displayed filters only when you request results. Bundled mode reads local reports. Publishing requires sharing to be on and a separate Share action | See [COMMUNITY.md](COMMUNITY.md): model, engine, suite, thinking state, speeds and a hardware summary; never paths, prompts or addresses |
+| The community endpoint (default Convex) | Only on request by default. Automatic mode queries when opened or filtered. Bundled mode reads local reports. Publishing requires enabling sharing and choosing Share | Reads send the displayed server filters. [Published results](COMMUNITY.md) include model, engine, suite, thinking, measurements, hardware and a random install ID hashed by the default server. Typed model filters stay local |
+| Community card links | When you request a [short link](COMMUNITY.md#card-links), open it or delete it | The service stores the rendered card, its displayed fields, time and an install ID hash. Anyone with the link can see the card until deletion |
 | winget, Homebrew | Only when you install Ollama or LM Studio, after Anvil shows the command | Whatever that installer sends |
 | npm registry, PyPI, Docker registries | When you press Install or Test on a tool, or a chat starts one, the first time: npx, uvx or docker fetch the package | Requests for that package |
 | Whatever an MCP server reaches | Only for servers you enable and use: each catalog entry says `local`, `internet` (the sites the agent asks for) or `cloud` (a vendor's API, such as Brave, Tavily, Context7, GitHub) | What the tool call contains, for example a search query or a URL ([TOOLS.md](TOOLS.md)) |
 
 Updates are signed: the app checks the signature against the public key built into it before installing, and never installs without your click.
 
-Offline use: everything except the rows above works with no network. Engines, profiles, chat, benchmarks and the library are all local.
+For offline work, use installed engines and models on this computer. Disable automatic checks, remove remote servers, select bundled reports and leave online tools off.
 
 ## Remove Anvil completely
 

@@ -4,10 +4,12 @@ import catalog from "../../../data/tools.json";
 import ToolServerIcon, { toolLogo } from "./ToolServerIcon";
 
 describe("ToolServerIcon", () => {
-  it("shows the project's logo when a file exists", () => {
-    expect(toolLogo("github")).not.toBeNull();
-    render(<ToolServerIcon id="github" name="GitHub" />);
-    expect(screen.getByRole("img", { name: "GitHub logo" }).querySelector("img")).not.toBeNull();
+  it("uses local tiles for Git and GitHub without bundling their logos", () => {
+    for (const [id, initials] of [["git", "Gi"], ["github", "GH"]]) {
+      expect(toolLogo(id)).toBeNull();
+      render(<ToolServerIcon id={id} name={id} />);
+      expect(screen.getByRole("img", { name: initials + " icon" })).toHaveTextContent(initials);
+    }
   });
 
   it("shows a glyph for function servers and a monogram for restricted brands", () => {

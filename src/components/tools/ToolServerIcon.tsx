@@ -32,6 +32,8 @@ const GLYPHS: Record<string, IconName> = {
 };
 
 const MONOGRAMS: Record<string, { monogram: string; color: string }> = {
+  git: { monogram: "Gi", color: "#a44426" },
+  github: { monogram: "GH", color: "#334155" },
   searxng: { monogram: "SX", color: "#16647a" },
   context7: { monogram: "C7", color: "#17634e" },
   "brave-search": { monogram: "Br", color: "#e8562a" },

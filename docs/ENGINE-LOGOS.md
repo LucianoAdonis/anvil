@@ -1,5 +1,7 @@
 # Engine logos: provenance
 
+**v0.13.0.** The desktop app now uses built-in letter tiles for llama.cpp. No external compatibility logo ships in this category. The website still uses the separate llama.cpp identification mark under the grant below. The source notes below document earlier versions. See the [current inventory](licensing/assets.csv).
+
 The files in `src/assets/engines/` are used only to identify the compatible
 software that Anvil can detect, launch or talk to. Every logo is a trademark of
 its owner. Anvil is not affiliated with, sponsored by or endorsed by any of these
@@ -31,7 +33,7 @@ every file in `src/assets/engines/` by kind id; deleting a file brings the monog
 
 ## Artwork shipped after v0.11.3
 
-The 29 December 2026 review keeps only the llama.cpp identification mark under the [explicit distribution grant](https://github.com/ggml-org/llama-brand/blob/9e91eb167731ae69a3f2108b3b577b6baf32dede/BRAND-USAGE.md). LM Studio uses letters because the smallest tiles cannot guarantee its spacing and legibility requirements. Ollama and Msty also use letters. Other products use Anvil’s own letters or glyphs. A project code license or an official download alone does not establish logo permission. See the [current file list](licensing/assets.csv).
+The 29 December 2026 review kept only the llama.cpp identification mark under the [explicit distribution grant](https://github.com/ggml-org/llama-brand/blob/9e91eb167731ae69a3f2108b3b577b6baf32dede/BRAND-USAGE.md). LM Studio uses letters because the smallest tiles cannot guarantee its spacing and legibility requirements. Ollama and Msty also use letters. Other products use Anvil’s own letters or glyphs. A project code license or an official download alone does not establish logo permission. See the [current file list](licensing/assets.csv).
 
 ## Historical sources for v0.11.3
 

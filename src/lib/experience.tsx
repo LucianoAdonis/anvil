@@ -65,7 +65,7 @@ function writeCache(level: Experience) {
  * turns on "Show advanced options by default" (once, when the level changes to expert), so
  * profiles open with raw arguments and the command preview; turning it off later sticks.
  */
-export async function saveExperience(patch: { experience?: Experience; onboarded?: boolean }): Promise<void> {
+export async function saveExperience(patch: { experience?: Experience; onboarded?: boolean; update_checks?: boolean }): Promise<void> {
   const s = await api.settingsGet();
   const next: Settings = { ...s, ...patch };
   if (patch.experience === "expert" && s.experience !== "expert") next.show_advanced = true;
@@ -94,7 +94,7 @@ export interface ExperienceState {
   /** Apply a level everywhere at once and save it. */
   setLevel: (level: Experience) => Promise<void>;
   /** The guide was finished or skipped, with the level it asked when there is one. */
-  finishGuide: (level?: Experience | null) => Promise<void>;
+  finishGuide: (level?: Experience | null, updateChecks?: boolean) => Promise<void>;
   /** Hide the one-time prompt for this session without answering (the guide just closed). */
   deferAsk: () => void;
 }
@@ -111,6 +111,14 @@ function stateFor(level: Experience, ready: boolean, rest: Pick<ExperienceState,
   };
 }
 
+function completeGuide(level?: Experience | null, updateChecks?: boolean) {
+  return saveExperience({
+    onboarded: true,
+    ...(level ? { experience: level } : {}),
+    ...(updateChecks === undefined ? {} : { update_checks: updateChecks }),
+  });
+}
+
 // Without a provider (page tests render pages alone) everything shows, as for a newcomer, and
 // saving still goes to settings.
 const OUTSIDE: ExperienceState = stateFor("new", true, {
@@ -118,7 +126,7 @@ const OUTSIDE: ExperienceState = stateFor("new", true, {
   onboarded: false,
   shouldAsk: false,
   setLevel: (level) => saveExperience({ experience: level }).catch(() => {}),
-  finishGuide: (level) => saveExperience(level ? { experience: level, onboarded: true } : { onboarded: true }).catch(() => {}),
+  finishGuide: (level, checks) => completeGuide(level, checks).catch(() => {}),
   deferAsk: () => {},
 });
 
@@ -160,12 +168,12 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
     }
   }, [notify]);
 
-  const finishGuide = useCallback(async (level?: Experience | null) => {
+  const finishGuide = useCallback(async (level?: Experience | null, updateChecks?: boolean) => {
     setDeferred(true);
-    setLoaded((prev) => ({ chosen: level ?? prev?.chosen ?? null, onboarded: true }));
-    if (level) writeCache(level);
     try {
-      await saveExperience(level ? { experience: level, onboarded: true } : { onboarded: true });
+      await completeGuide(level, updateChecks);
+      setLoaded((prev) => ({ chosen: level ?? prev?.chosen ?? null, onboarded: true }));
+      if (level) writeCache(level);
     } catch (e) {
       // Closing still works; the guide may show again next time, and this says why.
       notify({ title: t("Could not save that the guide was finished"), text: t("It may open again next time. {why}", { why: errorText(e) }), tone: "bad" });

@@ -1,0 +1,42 @@
+{
+  "public/fonts/d-din/COPYING.txt": {
+    "sha256": "59e505e11e6da3ac3020eb6b4163f4d0382524183db660bf52a08234c764b2e5",
+    "review": "D-DIN under OFL-1.1, reserved names apply"
+  },
+  "public/fonts/d-din/D-DIN-Bold.woff2": {
+    "sha256": "9007288706aafe9616f96be4e856fe91722056c40ea579bbfcd95993a6e82e34",
+    "review": "D-DIN under OFL-1.1, reserved names apply"
+  },
+  "public/fonts/d-din/D-DIN.woff2": {
+    "sha256": "41b210fad6e9eaa120e032bb945a2e4cf30dece4de3657ec0dc42732ba472740",
+    "review": "D-DIN under OFL-1.1, reserved names apply"
+  },
+  "public/fonts/d-din/D-DINCondensed-Bold.woff2": {
+    "sha256": "ba78aaedb4ff282c63c1aa5e35a5fcfff69b1a349bba6dc7c040631069b4bc29",
+    "review": "D-DIN under OFL-1.1, reserved names apply"
+  },
+  "public/fonts/d-din/D-DINCondensed.woff2": {
+    "sha256": "662bb4d950dbe9772c180362867645a5100ee98599495354d006d84063dd1f96",
+    "review": "D-DIN under OFL-1.1, reserved names apply"
+  },
+  "public/fonts/d-din/README.md": {
+    "sha256": "e94ffe426366f6c977df8dab9fd8e2b95b93a3914638f1f022fb25421ada5f63",
+    "review": "D-DIN under OFL-1.1, reserved names apply"
+  },
+  "cargo:webview2-com-sys@0.39.1/x64/WebView2LoaderStatic.lib": {
+    "sha256": "89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8",
+    "review": "Microsoft.Web.WebView2 1.0.3800.47 static loader, separate SDK license and notice"
+  },
+  "cargo:windows_x86_64_msvc@0.53.1/lib/windows.0.53.0.lib": {
+    "sha256": "34b8a86432177dc82c1fe0d34a941502e27a3b3f36bd7e54d6b96a70530bb285",
+    "review": "windows-rs MSVC import library, MIT selected from MIT OR Apache-2.0"
+  },
+  "docs/licensing/upstream/webview2-license.txt": {
+    "sha256": "9995174528dba139ca753d02d8667dbec49f65ab17e65c643a914f2b58cfb4a2",
+    "review": "Microsoft.Web.WebView2 1.0.3800.47 SDK terms"
+  },
+  "docs/licensing/upstream/webview2-notice.txt": {
+    "sha256": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90",
+    "review": "Microsoft.Web.WebView2 1.0.3800.47 SDK terms"
+  }
+}

@@ -20,6 +20,18 @@ describe("Settings", () => {
     expect(await screen.findByText(/kept in C:\/Users\/me\/Anvil/)).toBeInTheDocument();
   });
 
+  it("copies the installed release and public author identifier without local data", async () => {
+    const user = userEvent.setup();
+    render(<SettingsPage />);
+    await user.click(await screen.findByText("Cite this version of Anvil"));
+    await user.click(screen.getByRole("button", { name: "Copy citation" }));
+    const text = await navigator.clipboard.readText();
+    expect(text).toContain("https://github.com/LucianoAdonis/anvil/releases/tag/v0.1.0");
+    expect(text).toContain("https://orcid.org/0009-0008-8239-8011");
+    expect(text).not.toMatch(/C:\/|models|Users|127\.0/);
+    expect(api.settingsSave).not.toHaveBeenCalled();
+  });
+
   it("opens the logs folder and writes a diagnostics file", async () => {
     render(<SettingsPage />);
     expect(await screen.findByText(/Logs and crash notes: C:\\Users\\me\\Anvil\\logs/)).toBeInTheDocument();

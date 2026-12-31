@@ -282,7 +282,6 @@ function Shell() {
   const lang = useLang();
   useLongWorkNotifications();
   const updates = useUpdates();
-  useEffect(() => (import.meta.env.DEV ? undefined : startEngineUpdateChecks()), []);
   const [page, setPage] = useState<PageId>(() => previewStart().page ?? "home");
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -317,6 +316,7 @@ function Shell() {
   const [palette, setPalette] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
   const [onboarding, setOnboarding] = useState(false);
+  const [initialChecks, setInitialChecks] = useState<boolean>();
   // Where a paused guide picks up (a guide button opened a page), and where the open one started.
   const [guidePaused, setGuidePaused] = useState<GuidePoint | null>(null);
   const [guideStart, setGuideStart] = useState<GuidePoint | null>(null);
@@ -342,7 +342,10 @@ function Shell() {
         setTheme(previewStart().theme ?? parseTheme(s.theme));
         // First run: the guide opens once. In browser preview only on request (#onboarding).
         const preview = !!window.__ANVIL_PREVIEW__;
-        if (preview ? window.location.hash.includes("onboarding") : !s.onboarded) openGuide();
+        if (preview ? window.location.hash.includes("onboarding") : !s.onboarded) {
+          setInitialChecks(s.update_checks !== false);
+          openGuide();
+        }
       })
       .catch((e) => setSettingsError(errorText(e)))
       // A settings file that was reset, skipped profiles or results, a crash last time. Asked
@@ -626,7 +629,11 @@ function Shell() {
       {onboarding && (
         <Onboarding
           startAt={guideStart ?? undefined}
-          onClose={() => setOnboarding(false)}
+          initialChecks={initialChecks}
+          onClose={() => {
+            setInitialChecks(undefined);
+            setOnboarding(false);
+          }}
           onNavigate={(p, resume, intent) => {
             goTo(p as PageId, intent);
             setGuidePaused(resume ?? null);
@@ -650,16 +657,22 @@ function Shell() {
   );
 }
 
+// Defer both schedules until the first-run choice has been saved.
+function ScheduledShell() {
+  const { onboarded } = useExperience();
+  const auto = !import.meta.env.DEV && onboarded;
+  useEffect(() => (auto ? startEngineUpdateChecks() : undefined), [auto]);
+  return <UpdatesProvider auto={auto}><Shell /></UpdatesProvider>;
+}
+
 export default function App() {
   return (
-    <UpdatesProvider>
-      <ToastProvider>
-        <TipsProvider>
-          <ExperienceProvider>
-            <Shell />
-          </ExperienceProvider>
-        </TipsProvider>
-      </ToastProvider>
-    </UpdatesProvider>
+    <ToastProvider>
+      <TipsProvider>
+        <ExperienceProvider>
+          <ScheduledShell />
+        </ExperienceProvider>
+      </TipsProvider>
+    </ToastProvider>
   );
 }

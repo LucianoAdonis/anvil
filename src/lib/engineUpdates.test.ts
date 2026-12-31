@@ -6,7 +6,7 @@ vi.mock("./api", async (orig) => {
 });
 
 import { api, type UpdateCheck } from "./api";
-import { CHECK_INTERVAL_MS, FIRST_CHECK_MS, outdated, startEngineUpdateChecks } from "./engineUpdates";
+import { CHECK_INTERVAL_MS, FIRST_CHECK_MS, checkEngineUpdatesOnOpen, outdated, startEngineUpdateChecks } from "./engineUpdates";
 import { settings, updates } from "../test/fixtures";
 
 describe("engine updates", () => {
@@ -29,6 +29,18 @@ describe("engine updates", () => {
     stop();
     await vi.advanceTimersByTimeAsync(CHECK_INTERVAL_MS);
     expect(api.engineUpdates).toHaveBeenCalledTimes(2);
+  });
+
+  it("honors opt-out on page visits and skips timer checks on settings errors", async () => {
+    vi.mocked(api.settingsGet)
+      .mockResolvedValueOnce({ ...settings, update_checks: false })
+      .mockRejectedValueOnce(new Error("unavailable"));
+    const leave = checkEngineUpdatesOnOpen();
+    const stop = startEngineUpdateChecks();
+    await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+    expect(api.engineUpdates).not.toHaveBeenCalled();
+    leave();
+    stop();
   });
 
   it("does not check when automatic checks are off", async () => {

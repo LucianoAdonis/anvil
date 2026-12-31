@@ -27,7 +27,7 @@ def verify(name, data, expected):
 def stage(out, cache=None):
     # No credentials, no execution or unpacking. Require the exact upstream bytes.
     files = {name: (DOCS / name).read_bytes() for name in
-             (NOTICE, "windows-sources.json", "windows.csv", "assets.csv", "README.md")}
+             (NOTICE, "windows-sources.json", "windows.csv", "assets.csv", "reviewed-inputs.json", "INSTALLATION.txt", "README.md")}
     for name, source in json.loads(files["windows-sources.json"]).items():
         if cache:
             data = (cache / name).read_bytes()

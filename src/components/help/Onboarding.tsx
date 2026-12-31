@@ -1,5 +1,5 @@
 import { msg, rich, t } from "../../lib/i18n";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, runnableFile, ENGINE_NAMES, type EngineInstall, type EngineStatus, type HardwareInfo, type LibraryFile, type SuggestedEntry } from "../../lib/api";
 import RunModelButton from "../engines/RunModelButton";
 import { activeDownload, downloadLine, InstallEngineButton, queueFirstModel, useDownloads } from "./firstSteps";
@@ -9,7 +9,7 @@ import { glossaryEntry } from "../../lib/glossary";
 import { modelIntent } from "../../lib/nav";
 import { pickFirstModel, recommendEngine, summarizeMachine } from "../../lib/recommend";
 import { setupRunning, startSetup, useSetup } from "../../lib/setupAll";
-import { Badge, Button, Icon, Modal, Notice, Skeleton } from "../ui";
+import { Badge, Button, Icon, Modal, Notice, Skeleton, Toggle } from "../ui";
 import { GlossaryEntryView } from "./GlossaryEntryView";
 import { HelpContext, useHelp } from "./HelpContext";
 import { HelpTip } from "./HelpTip";
@@ -44,7 +44,9 @@ export interface GuidePoint {
  * It only reads (hardware, engines, suggestions) until the person presses a button that says what
  * it does.
  */
-export function Onboarding({ onClose, onNavigate, startAt }: {
+export function Onboarding({ onClose, onNavigate, startAt, initialChecks }: {
+  /** Supplied only on first run. Reopening the guide keeps the current preference. */
+  initialChecks?: boolean;
   onClose: () => void;
   /** Open a page. With a point, the guide can be picked up there (the shell offers it). */
   onNavigate: (page: string, resume?: GuidePoint, intent?: string) => void;
@@ -52,6 +54,8 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
   startAt?: GuidePoint;
 }) {
   const experience = useExperience();
+  const [checks, setChecks] = useState(initialChecks);
+  const savingLevel = useRef<Promise<void> | null>(null);
   const help = useHelp();
   const resumeLevel: GuideLevel | null = startAt && experience.chosen && experience.chosen !== "expert" ? experience.chosen : null;
   const [path, setPath] = useState<GuideLevel | null>(resumeLevel);
@@ -84,7 +88,8 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
   const helpInGuide = useMemo(() => ({ ...help, openGlossary: (id?: string) => (id ? setTerm(id) : help.openGlossary?.()) }), [help]);
 
   async function finish(then?: string) {
-    await experience.finishGuide(path);
+    await savingLevel.current;
+    await experience.finishGuide(path, checks);
     onClose();
     if (then && live) onNavigate(then, undefined, modelIntent({ engine_url: live.engine.base_url, model: live.model.id }));
     else if (then) onNavigate(then);
@@ -92,21 +97,23 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
 
   /** Open a page and keep the place: the shell offers "Back to the guide". */
   async function pause(page: string) {
-    await experience.finishGuide(path);
+    await savingLevel.current;
+    await experience.finishGuide(path, checks);
     onClose();
     onNavigate(page, { step });
   }
 
   async function choose(next: Experience) {
     if (next === "expert") {
-      await experience.finishGuide("expert");
+      await savingLevel.current;
+      await experience.finishGuide("expert", checks);
       onClose();
       return;
     }
     setShowSetup(false);
     setPath(next);
     setStep(1);
-    void experience.setLevel(next);
+    savingLevel.current = experience.setLevel(next);
   }
 
   async function queueDownload(entry: SuggestedEntry) {
@@ -258,6 +265,14 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
           <div className="stack onboarding-body">
             {/* Both words, so people find it whichever language the guide opened in. */}
             <label className="guide-language"><Icon name="globe" size={15} /><span>Language · Idioma</span><LanguageSelect /></label>
+            {checks !== undefined && (
+              <Toggle
+                label={t("Check GitHub for Anvil and engine updates automatically")}
+                hint={t("At startup, every 6 hours and when viewing engine updates. Change this in Settings. Sharing results is off by default.")}
+                checked={checks}
+                onChange={(e) => setChecks(e.target.checked)}
+              />
+            )}
             <p className="lead">{t("Use a model you already run or set up your first one. How much should Anvil explain?")}</p>
             <div className="stack" role="group" aria-label={t("Your experience with local models")}>
               {EXPERIENCE_CHOICES.map((c, i) => (

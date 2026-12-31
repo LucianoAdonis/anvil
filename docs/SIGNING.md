@@ -1,6 +1,8 @@
-# Signing Anvil's Windows releases with SignPath Foundation
+# Windows code signing
 
-**Recommendation for Chile, reviewed 2026-12-27.** Follow up on the existing [SignPath Foundation](https://signpath.org/) application. The [public policy](../CODE_SIGNING_POLICY.md) records that Anvil applied. The repository has no active Windows signer. Windows builds remain unsigned. The separate updater signature is already in use.
+**Status on 31 December 2026.** Windows builds remain unsigned. Defer another SignPath request while Anvil builds [independent evidence of use](GROWTH.md#when-to-revisit-signing). Keep the signer unconfigured and the [public policy](../CODE_SIGNING_POLICY.md) explicit. The setup steps below are conditional on acceptance.
+
+Options reviewed for Chile on 27 December 2026. Recheck availability and pricing before purchase.
 
 | Option | Fit for Anvil |
 |---|---|
@@ -59,30 +61,22 @@ Review the [Foundation conditions](https://signpath.org/terms) and the [GitHub p
 
 - [x] Original Anvil code is [MIT licensed](../LICENSE).
 - [x] Verified the [v0.11.4 Windows payloads, notices and source archives](releases/0.11.4-verification.md#licensing-and-package-integrity). Repeat the [distribution checks](licensing/README.md) on each release.
-- [ ] Confirm how the Foundation treats the linked WebView2 loader, system libraries, bundled font and remaining artwork. Check each component against its open-source and commercial dual-licensing conditions.
+- [x] Removed the last four third-party compatibility marks from the desktop assets. The [reviewed inputs](licensing/reviewed-inputs.json) lock the font files, WebView2 terms and native libraries.
+- [ ] Before a future application, request guidance about the prebuilt WebView2 loader, Windows import library, toolchain payloads, font and screenshots. A license file or matching hash alone cannot establish eligibility.
 - [x] Already released in the form to be signed, and the download page describes what it does: [releases](https://github.com/LucianoAdonis/anvil/releases), [landing page](https://anvil.neorgon.com/).
-- [x] The [Code signing policy](../CODE_SIGNING_POLICY.md) identifies the team, planned attribution and privacy practices. The README and home page link to it.
-- [ ] Use **Code signing policy** as the link text on download and release pages. The v0.11.4 notes link to the policy under “Windows signing is pending”. Keep the pending status visible until signing is verified.
+- [x] The [Code signing policy](../CODE_SIGNING_POLICY.md) identifies the team and automatic traffic. The v0.13.0 candidate links it as **Code signing policy** on the English home page, all download routes, README and release notes.
 - [x] The [release workflow](../.github/workflows/release.yml) builds from source on GitHub-hosted runners.
 - [x] The [v0.11.4 files](releases/0.11.4-verification.md#signing) carry the expected product name and version. The [artifact configurations](../.signpath/artifact-configurations/) restrict the name and version for PE files. The MSI rule checks its summary subject. Verify the MSI product version separately.
-- [ ] **MFA on your GitHub account.** <https://github.com/settings/security>: two-factor authentication must be on. Also turn it on for your SignPath account when you first sign in there. The terms require it for every team member, on both.
+- [x] GitHub MFA verified for the sole maintainer. Require MFA before granting any signing service role.
 - [x] No [self-hosted runners](https://github.com/LucianoAdonis/anvil/settings/actions/runners) registered.
 - [x] [Repository rules](#repository-settings-the-workflows-rely-on) protect `main`, release tags and the signing environment. Recheck the settings before enabling a Windows signer.
-- [ ] **Optional, worth considering: say during first run that update checks are automatic.** The terms ask software that sends data to other systems to describe it in a privacy policy, show it during installation and let users turn it off. Anvil's network calls go to named, public services, are listed in [PRIVACY-AND-SAFETY.md](PRIVACY-AND-SAFETY.md), and the automatic update check can be turned off; the first-run guide links to that list but does not name the update check itself. One more line there would close the gap if SignPath asks.
+- [x] The candidate discloses automatic requests during interactive Windows setup and offers an opt-out in the welcome guide. Verify both installers and the guide before publication.
 
-### 2. Follow up on the existing application
+### 2. Revisit when there is new evidence
 
-- [ ] Gather links to [independent use and contributions](GROWTH.md#when-to-revisit-signing), versioned third-party notices and the [Windows payload review](licensing/README.md). Keep release automation and maintainer examples separate from independent evidence.
+Project visibility remains a barrier. Keep the original correspondence private. A Zenodo archive, ORCID, badges, maintainer reports, downloads by CI and automated directory listings do not demonstrate independent use. Gather public links to outside comparisons, repeat use, issues and contributions. See the [pilot](GROWTH.md) for the evidence log. There is no promised threshold or acceptance date.
 
-- [ ] Locate the original [application](https://signpath.org/apply) receipt, date or case ID before considering another submission. Keep account details private. Confirm the single-maintainer approval arrangement and include these project details if requested.
-  - Project: **Anvil**, <https://github.com/LucianoAdonis/anvil>, license **MIT**.
-  - One line on what it does: "A desktop app and CLI that installs local LLM engines, manages GGUF models and benchmarks them."
-  - Download page: <https://github.com/LucianoAdonis/anvil/releases> (and <https://anvil.neorgon.com/>).
-  - Code signing policy: <https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md>.
-  - Build system: GitHub Actions on GitHub-hosted runners, workflow `.github/workflows/release.yml`.
-  - What is signed: the Windows NSIS and MSI installers, the app exe inside them and the CLI exe (all built from this repository; no third-party binaries are signed).
-  - Team: you (`LucianoAdonis`) as author, reviewer and approver.
-- [ ] Wait for SignPath's answer; they may ask for changes or reject at their discretion.
+Before any new request recheck the [terms](https://signpath.org/terms), ask whether the solo approver arrangement and reviewed components qualify, and include versioned notices, source and installer verification. Use the existing case if possible. Do not activate a signing token until accepted.
 
 ### 3. Set up the SignPath project (after acceptance)
 
@@ -133,7 +127,7 @@ For an end-to-end rehearsal, the owner can push a new tag such as `v1.2.3-check.
 
 ### 6. After the first signed release
 
-- [ ] Update the status and attribution in [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md), this guide, the README and release notes to name the verified publisher.
+- [ ] After verifying the publisher, include “Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)”. Update the status and attribution in [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md), this guide, the README and release notes to name the verified publisher.
 - [ ] Set `data-windows-signing="signpath"` in `site/index.html`. Regenerate the Spanish page with `python3 -B scripts/site-es.py`.
 
 ## Repository settings the workflows rely on
@@ -146,7 +140,7 @@ Verified on 2026-12-31 in GitHub settings. Check for drift after any settings ch
 - Keep the updater private key and password, `APPLE_*`, `ANVIL_SUBMIT_KEY` and any future SignPath or Azure signing credentials exclusively in that environment. Use `gh secret set NAME --env release` with a prompt or stdin. Compare `gh secret list --env release` with `gh secret list` to catch repository copies. Keep encrypted recovery copies offline. Replacing the updater key can strand installed versions.
 - [ ] Confirm the Claude GitHub App has no workflow write permission before enabling automated fixes.
 
-The [v0.12.0 run](https://github.com/LucianoAdonis/anvil/actions/runs/52624518221) exercised the protected tag and owner approval. The Mac build succeeded on retry after a runner capacity cancellation. Both platform builds and publication completed. The updater signatures on the published NSIS, MSI and universal Mac archive verified against the same trusted public key as v0.11.4. Windows Authenticode signing remains pending.
+The [v0.12.0 run](https://github.com/LucianoAdonis/anvil/actions/runs/52624518221) exercised the protected tag and owner approval. The Mac build succeeded on retry after a runner capacity cancellation. Both platform builds and publication completed. The updater signatures on the published NSIS, MSI and universal Mac archive verified against the same trusted public key as v0.11.4. The Windows files were unsigned.
 
 ## Troubleshooting
 

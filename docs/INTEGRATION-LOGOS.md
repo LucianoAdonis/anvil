@@ -1,5 +1,7 @@
 # Integration logos: provenance
 
+**v0.13.0.** The desktop app now uses built-in letter tiles for curl. No external compatibility logo ships in this category. The source notes below document earlier versions. See the [current inventory](licensing/assets.csv).
+
 The Integrations page shows one tile per tool it can configure. `src/components/IntegrationIcon.tsx`
 picks up `src/assets/integrations/<tool id>.svg` or `.png` and shows it on the same light, neutral
 tile the engine logos use (see `docs/ENGINE-LOGOS.md`). A tool without a file keeps its lettered
@@ -20,7 +22,7 @@ Rules, the same as for engine logos:
 
 ## Artwork shipped after v0.11.3
 
-The 29 December 2026 review keeps only the unaltered curl symbol under the [curl logo guidelines](https://curl.se/logo/). Even the Python symbol with an adjusted SVG view box now uses initials. Other products use Anvil’s own letters or glyphs. A project code license or an official download alone does not establish logo permission. See the [current file list](licensing/assets.csv).
+The 29 December 2026 review kept only the unaltered curl symbol under the [curl logo guidelines](https://curl.se/logo/). Even the Python symbol with an adjusted SVG view box now uses initials. Other products use Anvil’s own letters or glyphs. A project code license or an official download alone does not establish logo permission. See the [current file list](licensing/assets.csv).
 
 ## Historical sources for v0.11.3
 

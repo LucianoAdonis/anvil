@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkMark, checkNpm, checkModules, licenseChoice, licenseFiles, record, requireText } from "./license-audit.mjs";
+import { checkInputs, checkMark, checkNpm, checkModules, licenseChoice, licenseFiles, record, requireText } from "./license-audit.mjs";
 
 const fixture = t => {
   const dir = mkdtempSync(join(tmpdir(), "anvil-license-"));
@@ -81,6 +81,14 @@ test("pdf.js files that are not shipped need no notice, and a new version needs 
   for (const name of ["LICENSE", "wasm/LICENSE_QCMS", "wasm/LICENSE_QUICKJS", "standard_fonts/LICENSE_FOXIT", "wasm/qcms_bg.wasm"]) writeFileSync(join(dir, name), "fixture");
   assert.deepEqual(licenseFiles(dir, "npm:pdfjs-dist@6.5.438").map(t => t.name), ["LICENSE", "wasm/LICENSE_QCMS", "upstream/pdfjs.txt"]);
   assert.throws(() => licenseFiles(dir, "npm:pdfjs-dist@6.5.439"), /Review prebuilt file/);
+});
+
+test("refreshing snapshots cannot silently bless changed native code, terms or fonts", () => {
+  const pin = { "loader.lib": { sha256: "a".repeat(64), review: "fixture" } };
+  const good = ["loader.lib", "a".repeat(64)];
+  checkInputs(new Map([good]), pin);
+  for (const entries of [[], [["loader.lib", "b".repeat(64)]], [good, ["extra.woff2", "a".repeat(64)]]])
+    assert.throws(() => checkInputs(new Map(entries), pin), /Review native/);
 });
 
 test("a new or edited logo needs a permission review even in update mode", () => {

@@ -200,17 +200,25 @@ Tests never start engines or download models; they use fixtures. A real end-to-e
 
 Everything Anvil writes lives in `~/Anvil`: `settings.json`, `profiles/*.toml`, `results/*.json` (schema `anvil-result/1`), `models/`, `engines/`, `exports/`, and `logs/` (`anvil.log`, rotated at 5 MB, plus a `crash-*.txt` note for every crash). Set `ANVIL_HOME` to move it, or put an empty `portable.flag` file next to the Anvil program to keep everything in an `AnvilData` folder beside it (portable mode).
 
-No telemetry, no account, and no network call you did not cause: every folder, every network call and how to uninstall cleanly are in [docs/PRIVACY-AND-SAFETY.md](docs/PRIVACY-AND-SAFETY.md) (also in the app: Settings, About). Automatic update checks can be turned off in Settings.
+Anvil has no telemetry or Anvil account. Automatic GitHub checks start after the welcome guide and can download updates in the background. Turn them off there or in Settings → Privacy and updates. Community waits for a request by default. Configured servers receive probes, and remote engines and tools can receive content. See [Privacy and safety](docs/PRIVACY-AND-SAFETY.md) for controls, service policies and removal instructions.
 
 ## Community results
 
 Sharing is opt-in (Settings). What is sent, how the Convex endpoint protects itself, and what "only from the app" can and cannot guarantee: [docs/COMMUNITY.md](docs/COMMUNITY.md). Plans: [ROADMAP.md](ROADMAP.md).
 
+## Cite Anvil
+
+For **v0.13.0**, cite [Luciano Adonis Villarroel](https://orcid.org/0009-0008-8239-8011) (2026). *Anvil: A desktop app and CLI for running and benchmarking local language models* (v0.13.0). Zenodo. [https://doi.org/10.5281/zenodo.25834240](https://doi.org/10.5281/zenodo.25834240). [Release verification](docs/releases/0.13.0-verification.md) includes the installer checks and archive details.
+
+Copy the citation for the build you used from **Settings → About → Cite this version of Anvil**. Use that version’s DOI when available or link its exact [GitHub release](https://github.com/LucianoAdonis/anvil/releases). Use the [all-versions DOI](https://doi.org/10.5281/zenodo.25834237) for the project as a whole. See the [citation metadata](CITATION.cff).
+
+A useful benchmark explains what changed. Include your Anvil version, both engine builds, the public model and quantization, context, thinking state, slots, repeats, first-token delay and generation speed. [Try the comparison guide](docs/REPEAT-FIELD-GUIDE.md) and share a public link if you choose. Regressions and unchanged results are welcome.
+
 ## Releases and signing
 
-Pushing a `v*` tag runs [the release workflow](.github/workflows/release.yml). It builds both Windows installers, the universal Mac app and the standalone tools. The in-app updater reads `latest.json` at startup and every six hours and verifies the signature on the downloaded update. Official Mac releases require Developer ID signing and notarization.
+Pushing a `v*` tag runs [the release workflow](.github/workflows/release.yml). It builds both Windows installers, the universal Mac app and the standalone tools. When enabled, the in-app updater reads `latest.json` at startup and every six hours and verifies the signature on the downloaded update. Official Mac releases require Developer ID signing and notarization.
 
-- Windows signing: [Code signing policy](CODE_SIGNING_POLICY.md). Windows releases are meant to be signed through the SignPath Foundation program (free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)); that is not active yet, so today's Windows builds are unsigned. Setup and the owner checklist: [docs/SIGNING.md](docs/SIGNING.md). Azure Artifact Signing stays wired as an alternative for regions where it is offered: [docs/WINDOWS-SIGNING.md](docs/WINDOWS-SIGNING.md).
+- Windows installers and CLI are unsigned. SmartScreen may warn about an unknown publisher. Check the release digest before opening a file. See the [Code signing policy](CODE_SIGNING_POLICY.md) and [owner checklist](docs/SIGNING.md).
 - macOS signing, notarization, and building and testing on a Mac: [docs/MACOS.md](docs/MACOS.md).
 - Updater key: `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets; the public half is in `src-tauri/tauri.conf.json`. Losing the private key means installed copies can no longer update, so keep an offline backup. The key was replaced on 2026-12-05 (new key id 81EA82381CD76F13) because the original was lost; 0.4.x copies trust the old key and need one manual install of 0.5.0.
 - Edit the [glyph](assets/anvil-mark.svg), [favicon](assets/favicon.svg) or [app icon](assets/anvil-icon.svg) in `assets/`. Run `python scripts/brand.py` to render the website and desktop assets. To regenerate the app icon set, run `pnpm tauri icon assets/anvil-icon-1024.png` and remove the generated `android/` and `ios/` folders. This overwrites `icon.icns`, so finish on macOS with [`bash scripts/macos-icon.sh`](scripts/macos-icon.sh) to restore the larger mark on its white Dock tile. For a Mac-only change, run just the last command.
