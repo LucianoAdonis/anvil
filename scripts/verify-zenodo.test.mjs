@@ -23,6 +23,13 @@ test("identifies the version DOI for GitHub release metadata", () => {
   assert.throws(() => expectedCitation(cff, "0.0.0"), /version/);
 });
 
+test("accepts Zenodo's MIT identifier without accepting different licenses", () => {
+  const withLicense = (id) => ({ ...record, metadata: { ...record.metadata, license: { id } } });
+  assert.equal(verifyRecord(withLicense("mit-license"), expected), "https://doi.org/" + record.doi);
+  for (const id of ["MIT-0", "mit-license-other", null, 123])
+    assert.throws(() => verifyRecord(withLicense(id), expected), /MIT license/);
+});
+
 test("also recognizes the nested InvenioRDM export", () => {
   const metadata = {
     ...record.metadata, version, resource_type: { id: "software" }, license: undefined,

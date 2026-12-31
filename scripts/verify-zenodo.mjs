@@ -32,7 +32,9 @@ export function verifyRecord(record, expected) {
   if (m.title !== title) problems.push("software title");
   if ((m.resource_type?.type ?? m.resource_type?.id) !== "software") problems.push("software type");
   const license = m.license?.id ?? m.rights?.[0]?.id;
-  if (license?.toUpperCase() !== "MIT") problems.push("MIT license");
+  // Zenodo's GitHub import can report MIT as "mit-license".
+  if (typeof license !== "string" || !["mit", "mit-license"].includes(license.toLowerCase()))
+    problems.push("MIT license");
   const match = (value) => value === orcid || value === "https://orcid.org/" + orcid;
   if (!m.creators?.some((c) => match(c.orcid) || c.person_or_org?.identifiers?.some(
     (id) => id.scheme === "orcid" && match(id.identifier),
