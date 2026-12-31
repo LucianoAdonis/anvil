@@ -1385,6 +1385,7 @@ export default function Chat({ onNavigate, active = true }: {
               <SourceFolderBar
                 path={chat.settings.source_folder ?? null}
                 away={engineUrl ? sentTo(engineUrl, currentEngine?.models.some((m) => m.id === model && m.remote) ?? false) : null}
+                explain={!chat.messages.some((m) => m.attachments.some((a) => a.from_folder))}
                 onChange={(path) => changeSettings({ source_folder: path })}
               />
             )}

@@ -4,7 +4,7 @@
 import { t, useLang } from "../../lib/i18n";
 import { lazy, memo, Suspense } from "react";
 import type { ChatAvatar, ChatStats, Delivery, StoredMessage } from "../../lib/api";
-import { num, seconds, tps } from "../../lib/format";
+import { errorText, num, seconds, tps } from "../../lib/format";
 import { hardBreaks, modelLabel } from "../../lib/chatView";
 import { Icon } from "../ui";
 import { AvatarView } from "./Avatar";
@@ -98,7 +98,7 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
         </div>
       )}
       {st && !holding && <ContextLine stats={st} />}
-      {m.error && !holding && <p className="error">{m.error}</p>}
+      {m.error && !holding && <p className="error">{errorText(m.error)}</p>}
     </>
   );
   return (

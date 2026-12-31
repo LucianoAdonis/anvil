@@ -347,6 +347,7 @@ impl Index {
         if wanted.is_empty() {
             return vec![];
         }
+        let about_tests = ["test", "tests", "prueba"].iter().any(|w| wanted.contains_key(*w));
         struct Hit<'a> {
             part: Part<'a>,
             counts: HashMap<String, f64>,
@@ -368,7 +369,7 @@ impl Index {
                 total += 1.0;
                 length += n;
                 for w in &in_path {
-                    *counts.entry(w.clone()).or_default() += 1.5;
+                    *counts.entry(w.clone()).or_default() += 3.0;
                 }
                 if counts.is_empty() {
                     continue;
@@ -380,22 +381,34 @@ impl Index {
             }
         }
         let average = (length / total.max(1.0)).max(1.0);
+        let weight = |w: &str| {
+            let n = having.get(w).copied().unwrap_or_default();
+            wanted[w] * (1.0 + (total - n + 0.5) / (n + 0.5)).ln()
+        };
         let mut out: Vec<Part> = hits
             .into_iter()
             .map(|h| {
                 let mut p = h.part;
-                p.score = h
-                    .counts
-                    .iter()
-                    .map(|(w, n)| {
-                        let h_n = having[w];
-                        let rarity = (1.0 + (total - h_n + 0.5) / (h_n + 0.5)).ln();
-                        wanted[w] * rarity * n * 2.2 / (n + 1.2 * (0.25 + 0.75 * h.length / average))
-                    })
-                    .sum();
+                let sum: f64 = h.counts.iter().map(|(w, n)| weight(w) * n * 2.2 / (n + 1.2 * (0.25 + 0.75 * h.length / average))).sum();
+                p.score = sum * kind_of(files[p.file].0, about_tests);
                 p
             })
             .collect();
+        // A file with several good parts is more likely about the question than one with a lucky line.
+        let mut of_file: HashMap<usize, Vec<f64>> = HashMap::new();
+        for p in &out {
+            of_file.entry(p.file).or_default().push(p.score);
+        }
+        for scores in of_file.values_mut() {
+            scores.sort_by(|a, b| b.total_cmp(a));
+            scores.truncate(4);
+        }
+        for p in &mut out {
+            let scores = &of_file[&p.file];
+            if p.score >= scores[0] * 0.6 {
+                p.score += (scores.iter().sum::<f64>() - p.score).max(0.0) / 6.0;
+            }
+        }
         out.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.file.cmp(&b.file)).then(a.at.cmp(&b.at)));
         out
     }
@@ -533,8 +546,24 @@ const STOP: &[&str] = &[
     "these", "those", "with", "from", "have", "has", "was", "were", "be", "by", "an", "or", "as", "at", "me", "my", "you", "your", "we", "our", "its", "there", "about", "tell", "please", "show",
     "explai", "find", "any", "all", "not", "file", "files", "folder", "projec", "el", "la", "los", "las", "un", "una", "de", "del", "en", "es", "son", "que", "como", "donde", "cuando", "cual",
     "quien", "por", "para", "con", "sin", "se", "su", "sus", "lo", "le", "mi", "tu", "al", "esta", "este", "esto", "estos", "estas", "hay", "tiene", "hace", "dime", "sobre", "archiv", "carpet",
+    "happen", "kind", "kinds", "work", "works", "use", "used", "uses", "need", "needed", "get", "gets", "then", "than", "if", "will", "am", "so", "into",
     "proyec", "favor", "puedes", "puede", "muestr", "explic",
 ];
+
+/// Tests and tables of data repeat a project's words without explaining them, so they count for less.
+fn kind_of(path: &str, about_tests: bool) -> f64 {
+    let path = path.to_lowercase();
+    let name = path.rsplit('/').next().unwrap_or(&path);
+    let test = name.contains(".test.") || name.contains(".spec.") || name.starts_with("test_") || name.contains("_test.") || path.split('/').rev().skip(1).any(|d| matches!(d, "test" | "tests" | "__tests__" | "fixtures"));
+    let data = matches!(name.rsplit('.').next(), Some("json" | "csv" | "tsv" | "xml" | "jsonl" | "svg"));
+    if data {
+        0.6
+    } else if test && !about_tests {
+        0.7
+    } else {
+        1.0
+    }
+}
 
 /// Letters without their accent, for the languages people here are likely to write in.
 fn plain(c: char) -> char {
@@ -712,6 +741,18 @@ mod tests {
         // By the exact name, and in a language with accents.
         assert_eq!(i.search("where is count_boxes used", "", 4_000, false).sources.len(), 2);
         assert_eq!(i.search("what does countBoxes do", "", 4_000, false).sources.len(), 2);
+    }
+
+    #[test]
+    fn a_file_about_the_question_beats_a_test_or_data_that_repeats_it() {
+        let (_t, root) = folder(&[
+            ("docs/refunds.md", "# Refunds\n\nA refund goes back to the card within five days.\n"),
+            ("src/refunds.test.ts", "refund(card);\nrefund(card);\nrefund(card);\n"),
+            ("data/orders.json", "{\"refund\": \"card\", \"card\": \"refund\"}\n"),
+        ]);
+        let i = open(&root, None);
+        assert_eq!(i.search("how does a refund reach the card?", "", 4_000, false).sources[0].path, "docs/refunds.md");
+        assert_eq!(i.search("which test covers a refund to the card?", "", 4_000, false).sources[0].path, "src/refunds.test.ts");
     }
 
     #[test]

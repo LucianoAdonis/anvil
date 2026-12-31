@@ -142,7 +142,7 @@ export default function DownloadsPanel({ onDone }: { onDone?: (item: DownloadIte
                   {i.state === "running" && i.connections > 1 ? t(" · {connections} connections", { connections: i.connections }) : ""}
                 </p>
                 {i.state === "running" && i.notice && <p className="small" style={{ color: "var(--warn)" }}>{i.notice}</p>}
-                {i.error && <p className="small" style={{ color: "var(--bad)" }}>{i.error}</p>}
+                {i.error && <p className="small" style={{ color: "var(--bad)" }}>{errorText(i.error)}</p>}
               </div>
             );
           })}

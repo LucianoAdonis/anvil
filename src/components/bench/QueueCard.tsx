@@ -1,5 +1,6 @@
 // The benchmark queue on the Benchmarks page: runs added from the form, run one after another
 // (on any mix of engines), now or from a set time. The queue itself lives in lib/benchQueue.
+import { errorText } from "../../lib/format";
 import { fromData } from "../../lib/fromData";
 import { useEffect, useState } from "react";
 import type { RunTypeInfo } from "../../lib/api";
@@ -72,7 +73,7 @@ export default function QueueCard({ runTypes, manualRunning, onOpenResult }: { r
           </>
         }
       />
-      {q.error && <p role="alert">{q.error}</p>}
+      {q.error && <p role="alert">{errorText(q.error)}</p>}
       {!active && pending > 0 && <QueuePlanner plan={q} pending={pending} />}
       {(q.loadedOnly || q.stopOnIssue) && <p className="small subtle">{[q.loadedOnly && t("Loaded models only"), q.stopOnIssue && t("Pause on failure or skip")].filter(Boolean).join(" · ")}</p>}
       <ol className="queue-list">

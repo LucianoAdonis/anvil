@@ -8,10 +8,12 @@ import { t } from "../../lib/i18n";
 import { openSource } from "../../lib/sourceFolder";
 import { Icon, Notice } from "../ui";
 
-export function SourceFolderBar({ path, away, onChange }: {
+export function SourceFolderBar({ path, away, explain, onChange }: {
   path: string | null;
   /** Where the parts are sent when that is not this PC; "" for a hosted model (`sentTo`). */
   away: string | null;
+  /** Say how it works: before the first message about a folder. */
+  explain: boolean;
   onChange: (path: string | null) => void;
 }) {
   const [summary, setSummary] = useState<SourceSummary | null>(null);
@@ -68,7 +70,7 @@ export function SourceFolderBar({ path, away, onChange }: {
       {error ? <Notice tone="error">{t("{name} cannot be read: {error}", { name, error: fromData(error) })}</Notice>
         : summary?.files === 0 ? <Notice tone="warn">{t("Anvil found no text or documents in this folder.")}</Notice>
         : away !== null ? <Notice tone="warn">{away ? t("This engine is not on this PC. The parts of your files that fit each question are sent to {away}.", { away }) : t("This model runs on its maker's servers. The parts of your files that fit each question are sent there.")}</Notice>
-        : <p className="small muted">{t("Each message goes with the parts of these files that fit its words. Anvil only reads them.")}</p>}
+        : explain && <p className="small muted">{t("Each message goes with the parts of these files that fit its words. Anvil only reads them.")}</p>}
     </div>
   );
 }

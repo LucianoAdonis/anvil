@@ -192,7 +192,7 @@ export function TryTools({ rows, revision, busy }: { rows: AccessRow[]; revision
     </Modal>}
     {last && <p className="small muted">{run.running ? t("Running") : t("Last tryout")}{" · "}{last}</p>}
     <ToolCalls events={run.events} onDecide={run.running ? run.decide : undefined} live={run.running} />
-    {run.error && <Notice tone="error">{run.error}</Notice>}
+    {run.error && <Notice tone="error">{errorText(run.error)}</Notice>}
     {run.done?.outcome && <div className="card" aria-label={t("Answer")}>
       <p style={{ whiteSpace: "pre-wrap" }}>{run.done.outcome.answer}</p>
       <p className="small muted">{run.done.outcome.steps === 1 ? t("{steps} step", { steps: run.done.outcome.steps }) : t("{steps} steps", { steps: run.done.outcome.steps })}{" · "}{run.done.outcome.reason === "max_steps" ? t("stopped at the step limit") : run.done.outcome.reason}</p>
