@@ -214,10 +214,13 @@ describe("Onboarding", () => {
 
   it("can be skipped at once, and downloads nothing", async () => {
     const onClose = vi.fn();
-    render(<Onboarding onClose={onClose} onNavigate={vi.fn()} />);
+    render(<Onboarding initialChecks onClose={onClose} onNavigate={vi.fn()} />);
+    const toggle = screen.getByLabelText(/Check GitHub for Anvil/i);
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
     await userEvent.click(screen.getByRole("button", { name: /skip the guide/i }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(api.settingsSave).toHaveBeenCalledWith(expect.objectContaining({ onboarded: true }));
+    expect(api.settingsSave).toHaveBeenCalledWith(expect.objectContaining({ onboarded: true, update_checks: false }));
     expect(api.downloadEnqueue).not.toHaveBeenCalled();
   });
 });

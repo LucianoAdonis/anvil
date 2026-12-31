@@ -211,6 +211,8 @@ export const results: BenchResult[] = [
 ];
 
 export const settings: Settings = {
+  onboarded: true,
+  update_checks: true,
   model_dirs: ["D:/models"],
   extra_endpoints: [],
   ports: [1234, 1235, 8080, 8081, 11434, 9931],

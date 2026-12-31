@@ -190,8 +190,8 @@ the expected rows.
 **Community page access** in Settings or Community takes effect immediately and is saved on this device. It is separate from sharing.
 
 - **Bundled reports only** reads the reports included with Anvil. Opening or filtering Community makes no server request. Following a cited link still opens that website.
-- **Only fetch when I ask** shows the server filter values before a request. Typing a model name stays local. A successful fetch replaces the previously loaded shared results. A failed fetch leaves the old rows visible.
-- **Fetch shared results automatically** is the default. Visiting Community or changing a server filter requests matching results. Use **Refresh shared results** to replace the accumulated rows.
+- **Only fetch when I ask** is the default from v0.13.0. It shows the server filter values before a request. Typing a model name stays local. A successful fetch replaces the previously loaded shared results. A failed fetch leaves the old rows visible.
+- **Fetch shared results automatically** is optional. An explicit saved choice is preserved across upgrades. Visiting Community or changing a server filter requests matching results. Use **Refresh shared results** to replace the accumulated rows.
 
 **Evidence filters** operate on the rows already loaded. Context, slot and quant filters exclude rows with unknown values for a requested field. The observed thinking option accepts a single recorded on or off state. Hiding warnings also removes mixed observations, conflicts, incomplete samples, reported request failures and snippets. A lack of shared warnings does not establish independent verification.
 

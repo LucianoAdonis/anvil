@@ -1,7 +1,7 @@
 import { msg, t } from "../../lib/i18n";
 import { useEffect } from "react";
 import type { EngineKind, UpdateCheck, UpdateState } from "../../lib/api";
-import { checkEngineUpdates, isOutdated, UPDATABLE, useEngineUpdates, VERSIONED } from "../../lib/engineUpdates";
+import { checkEngineUpdates, checkEngineUpdatesOnOpen, isOutdated, UPDATABLE, useEngineUpdates, VERSIONED } from "../../lib/engineUpdates";
 import EngineIcon from "../EngineIcon";
 import { engineMeta } from "../engineMeta";
 import { Badge, Button, Notice, Section, TableWrap, type Tone } from "../ui";
@@ -27,9 +27,7 @@ export default function EngineUpdates({ onUpdate, onVersions, busy }: {
 }) {
   const { checks, error, checking } = useEngineUpdates();
 
-  useEffect(() => {
-    void checkEngineUpdates();
-  }, []);
+  useEffect(checkEngineUpdatesOnOpen, []);
 
   return (
     <Section

@@ -1,5 +1,7 @@
 # Tool server logos: provenance
 
+**v0.13.0.** The desktop app now uses built-in letter tiles for Git and GitHub. No external compatibility logo ships in this category. The source notes below document earlier versions. See the [current inventory](licensing/assets.csv).
+
 Every card in the Tools catalog has a mark on the left. `src/components/tools/ToolServerIcon.tsx`
 picks one of three, by server id (`data/tools.json`):
 
@@ -20,7 +22,7 @@ endorsed by any of these projects or companies; a logo only identifies the tool 
 
 ## Artwork shipped after v0.11.3
 
-The 29 December 2026 review keeps only the unmodified Git and GitHub marks for the corresponding integrations. The notices include the Git credit and Octicons license. Context7 and SearXNG now use initials. Other products use Anvil’s own letters or glyphs. A project code license or an official download alone does not establish logo permission. See the [current file list](licensing/assets.csv).
+The 29 December 2026 review kept only the unmodified Git and GitHub marks for the corresponding integrations. The notices include the Git credit and Octicons license. Context7 and SearXNG now use initials. Other products use Anvil’s own letters or glyphs. A project code license or an official download alone does not establish logo permission. See the [current file list](licensing/assets.csv).
 
 ## Historical sources for v0.11.3
 

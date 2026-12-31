@@ -24,6 +24,10 @@ OUT = ROOT / "site" / "es" / "index.html"
 
 # (English, Spanish). Order matters only where one string contains another: longer first.
 TEXT: list[tuple[str, str]] = [
+    ('Anvil checks GitHub for updates by default and can download an update in the background. Turn checks off in Settings. From v0.13.0 you can also opt out in the welcome guide, and Community waits for you to fetch results unless you chose automatic access.',
+     'Por defecto, Anvil busca actualizaciones en GitHub y puede descargarlas en segundo plano. Puedes desactivar las búsquedas en Ajustes. Desde la versión 0.13.0 también puedes hacerlo en la guía de bienvenida. Comunidad espera a que solicites resultados, salvo que hayas elegido el acceso automático.'),
+    ('Publishing a benchmark? Include your Anvil version and both engine builds. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CITATION.cff">Cite Anvil</a> · <a href="https://orcid.org/0009-0008-8239-8011">Author ORCID</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md">How to report a comparison</a>',
+     '¿Publicas un benchmark? Incluye la versión de Anvil y las dos versiones del motor. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CITATION.cff">Cita Anvil</a> · <a href="https://orcid.org/0009-0008-8239-8011">ORCID del autor</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md#en-español">Cómo publicar una comparación</a>'),
     # Editorial feed. scripts/site_feed.py fills the lists at publish time.
     (">From Anvil<", ">Desde Anvil<"),
     (">News and articles<", ">Novedades y artículos<"),
@@ -242,8 +246,8 @@ TEXT: list[tuple[str, str]] = [
      'Los logos son marcas de sus dueños y aparecen solo para identificar el software. Anvil no está afiliado a estos proyectos ni cuenta con su respaldo. Fuentes: <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/ENGINE-LOGOS.md">origen de los logos</a>.'),
     # Privacy
     ("How to keep your chats local", "Cómo mantener tus chats en tu equipo"),
-    ("Choose a model running on your computer and leave online tools off. Remote engines receive your messages, and online tools may send data to other services. Benchmark sharing is optional.",
-     "Elige un modelo que corra en tu equipo y deja desactivadas las herramientas en línea. Los motores remotos reciben tus mensajes y las herramientas en línea pueden enviar datos a otros servicios. Compartir benchmarks es opcional."),
+    ("Choose a model running on your computer and leave online tools off. Remote engines can receive messages and document excerpts. Online tools can send data to other services. Benchmark sharing is optional.",
+     "Elige un modelo que corra en tu equipo y deja desactivadas las herramientas en línea. Los motores remotos pueden recibir mensajes y fragmentos de documentos. Las herramientas en línea pueden enviar datos a otros servicios. Compartir benchmarks es opcional."),
     ('<span class="badge ok">Stored locally</span>', '<span class="badge ok">Datos guardados en tu equipo</span>'),
     ("<li>Prompts, replies, chats and memories</li>", "<li>Prompts, respuestas, chats y memorias</li>"),
     ("<li>Chat attachments and folder paths</li>", "<li>Adjuntos de los chats y rutas de carpetas</li>"),
@@ -270,10 +274,10 @@ TEXT: list[tuple[str, str]] = [
     ("<h3>Build from source</h3>", "<h3>Compila desde el código</h3>"),
     ("Rust, Node and pnpm. Works on Windows and macOS; Linux compiles in CI but is untested.", "Rust, Node y pnpm. Funciona en Windows y macOS; en Linux compila en CI, pero no está probado."),
     (">Build instructions</a>", ">Instrucciones de compilación</a>"),
-    ('The Mac app is signed and notarized. Windows signing is pending, so SmartScreen may show a warning. See the <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">code signing policy</a> to check your download before opening it.',
-     'La app para Mac está firmada y notarizada. La firma para Windows está pendiente, así que SmartScreen puede mostrar una advertencia. Consulta la <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">política de firma de código</a> para verificar tu descarga antes de abrirla.'),
-    ('Windows builds are code-signed. Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>, so the installer shows "SignPath Foundation" as the publisher. Read the <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>. The macOS app is signed and notarized by Apple.',
-     'Las versiones para Windows tienen firma de código. Firma de código gratuita de <a href="https://about.signpath.io">SignPath.io</a>, certificado de <a href="https://signpath.org">SignPath Foundation</a>, así que el instalador muestra "SignPath Foundation" como editor. Revisa la <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">política de firma de código</a>. La app para macOS está firmada y notarizada por Apple.'),
+    ('The Mac app is signed and notarized. Windows downloads are unsigned. SmartScreen may show a warning. See the <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">Code signing policy</a> to check your download before opening it.',
+     'La app para Mac está firmada y notarizada. Las descargas para Windows no están firmadas. SmartScreen puede mostrar una advertencia. Consulta la <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">política de firma de código (Code signing policy)</a> para verificar tu descarga antes de abrirla.'),
+    ('Windows builds are code-signed. Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>, so the installer shows "SignPath Foundation" as the publisher. Read the <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>. The macOS app uses Developer ID signing and Apple notarization.',
+     'Las versiones para Windows tienen firma de código. Firma de código gratuita de <a href="https://about.signpath.io">SignPath.io</a>, certificado de <a href="https://signpath.org">SignPath Foundation</a>, así que el instalador muestra "SignPath Foundation" como editor. Revisa la <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">política de firma de código</a>. La app para macOS se firma con Developer ID y Apple la notariza.'),
     # FAQ
     ('<h2 id="faq-title">Questions</h2>', '<h2 id="faq-title">Preguntas</h2>'),
     ('Something missing? Read the <a href="https://github.com/LucianoAdonis/anvil/tree/main/docs" data-open-docs>documentation</a> or <a href="https://github.com/LucianoAdonis/anvil/issues">ask on GitHub</a>.',
@@ -311,7 +315,7 @@ TEXT: list[tuple[str, str]] = [
     ('data-open-docs>Documentation</a>', 'data-open-docs>Documentación</a>'),
     ('<a href="simulator/">Speed simulator</a>', '<a href="simulator/">Simulador de velocidad (en inglés)</a>'),
     ('/releases">Releases</a>', '/releases">Versiones</a>'),
-    ('CODE_SIGNING_POLICY.md">Code signing policy</a>', 'CODE_SIGNING_POLICY.md">Política de firma de código</a>'),
+    ('CODE_SIGNING_POLICY.md">Code signing policy</a>', 'CODE_SIGNING_POLICY.md">Política de firma de código (Code signing policy)</a>'),
     ('/issues">Report a problem</a>', '/issues">Reportar un problema</a>'),
     # Docs dialog (the documents themselves are in English, so the dialog says so)
     ('<h2 id="docs-title">Documentation</h2>', '<h2 id="docs-title">Documentación</h2>'),

@@ -92,12 +92,12 @@ features = ["build"]
 version = "2"
 
 [target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies.zbus]
-version = "6.9"
+version = "6.10"
 default-features = false
 features = ["default-rt", "proxy"]
 
 [target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies.zruntime]
-version = "0.2"
+version = "0.3"
 default-features = false
 features = ["helper"]
 

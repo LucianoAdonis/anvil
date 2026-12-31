@@ -41,6 +41,21 @@ describe("updates", () => {
     expect(api.checkForUpdates).not.toHaveBeenCalled();
   });
 
+  it("rechecks the preference each time and skips requests on read failure or opt-out", async () => {
+    vi.useFakeTimers();
+    const saved = await api.settingsGet();
+    vi.mocked(api.settingsGet)
+      .mockRejectedValueOnce(new Error("settings unavailable"))
+      .mockResolvedValueOnce({ ...saved, onboarded: false })
+      .mockResolvedValueOnce(saved)
+      .mockResolvedValueOnce({ ...saved, update_checks: false });
+    render(<UpdatesProvider auto><UpdateButton /></UpdatesProvider>);
+    await act(async () => { await vi.advanceTimersByTimeAsync(CHECK_INTERVAL_MS); });
+    expect(api.checkForUpdates).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * CHECK_INTERVAL_MS); });
+    expect(api.checkForUpdates).toHaveBeenCalledTimes(1);
+  });
+
   it("checks again every 6 hours", async () => {
     vi.useFakeTimers();
     render(<UpdatesProvider auto><UpdateButton /></UpdatesProvider>);

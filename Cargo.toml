@@ -3,7 +3,7 @@ resolver = "3"
 members = ["src-tauri", "crates/anvil-core", "crates/anvil-cli"]
 
 [workspace.package]
-version = "0.12.0"
+version = "0.13.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/LucianoAdonis/anvil"
@@ -33,8 +33,8 @@ panic = "abort"
 # Keep function names so crash-note backtraces can be read (14-5).
 strip = "debuginfo"
 
-# Temporary desktop backports for RUSTSEC-2026-0724. Remove per plugin as
-# its published version moves to zbus >= 6.9. See vendor/README.md.
+# Temporary desktop backports for RUSTSEC-2026-0724 and RUSTSEC-2026-0740. Remove per plugin as
+# its published version moves to zbus >= 6.10. See vendor/README.md.
 [patch.crates-io]
 tauri-plugin-notification = { path = "vendor/tauri-plugin-notification" }
 tauri-plugin-opener = { path = "vendor/tauri-plugin-opener" }

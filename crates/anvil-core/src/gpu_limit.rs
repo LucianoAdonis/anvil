@@ -173,7 +173,8 @@ mod metal {
     type MsgSendVoid = unsafe extern "C" fn(*mut c_void, *mut c_void);
 
     unsafe fn sym(handle: *mut c_void, name: &CStr) -> Option<*mut c_void> {
-        let p = dlsym(handle, name.as_ptr());
+        // SAFETY: the caller supplies a live dlopen handle and CStr is NUL-terminated.
+        let p = unsafe { dlsym(handle, name.as_ptr()) };
         (!p.is_null()).then_some(p)
     }
 
