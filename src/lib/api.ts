@@ -3528,6 +3528,14 @@ export interface ChatImportOutcome {
   renamed: number;
 }
 
+/** The file a running model needs before it reads pictures (anvil-core `library::vision`). */
+export interface VisionFile {
+  /** The model it belongs to, as a path. */
+  model: string;
+  /** What to download; null when it is beside the model already and only a reload is missing. */
+  download: { repo: string; path: string; bytes: number } | null;
+}
+
 export interface ModelCaps {
   /** true: takes images; false: the engine says it does not; null: unknown. */
   vision: boolean | null;
@@ -3654,6 +3662,10 @@ export const chatApi = {
   exportChats: (ids: string[] | null, format: ChatExportFormat) => invoke<ChatExportOutcome>("chats_export", { ids, format }),
   importChats: (text: string) => invoke<ChatImportOutcome>("chats_import", { text }),
   modelCaps: (baseUrl: string, engine: EngineKind, model: string) => invoke<ModelCaps>("chat_model_caps", { baseUrl, engine, model }),
+  /** For a model Anvil started; null when there is no such file, or none Anvil knows. */
+  visionFile: (baseUrl: string, model: string) => invoke<VisionFile | null>("chat_vision_file", { baseUrl, model }),
+  /** Stop the run that serves the model and start it again from the same profile. */
+  modelReload: (baseUrl: string, model: string) => invoke<StartedEngine>("chat_model_reload", { baseUrl, model }),
   stream: (req: ChatStreamRequest) => invoke<number>("chat_stream", { req }),
   /** Presets offered (built-ins not hidden, then the user's), hidden built-ins and app defaults. */
   presets: () => invoke<ChatPresetView>("chat_presets"),

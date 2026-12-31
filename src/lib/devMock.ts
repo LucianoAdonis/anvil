@@ -540,6 +540,8 @@ name = "${profiles[0]?.name ?? "x"}"
     case "chat_memory_delete": previewLibrary = { ...previewLibrary, memories: previewLibrary.memories.filter((x) => x.id !== args?.id) }; return previewLibrary;
     case "chats_export": return { path: `C:/Users/you/Anvil/exports/anvil-chats-20261130-120000.${args?.format === "json" ? "json" : "md"}`, text: "", chats: previewChats.length };
     case "chats_import": return { chats: 0, folders: 0, memories: 0, renamed: 0 };
+    case "chat_vision_file": return null;
+    case "chat_model_reload": return { profile: "llamacpp-quick", engine: "llamacpp", base_url: args?.baseUrl, pid: null, command: [], not_applied: [], reused: true, note: null };
     case "chat_model_caps": return { vision: /vl|vision/i.test(String(args?.model ?? "")) ? true : false, context_length: 131072, source: "engine" };
     case "chat_stream": {
       const job = nextJob++;

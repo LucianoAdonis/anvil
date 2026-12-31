@@ -92,7 +92,7 @@ pub(crate) fn fix_contexts(state: &AppState, detected: &mut [anvil_core::engines
 }
 
 /// The model file a llama.cpp profile names: its path, or a library file by that name.
-fn model_path(p: &Profile, files: &[anvil_core::library::scan::LibraryFile]) -> Option<String> {
+pub(crate) fn model_path(p: &Profile, files: &[anvil_core::library::scan::LibraryFile]) -> Option<String> {
     if Path::new(&p.model).is_file() {
         return Some(p.model.clone());
     }
@@ -460,6 +460,17 @@ pub(crate) async fn unload(state: &AppState, base: &str, id: &str) -> Result<()>
         return Ok(());
     }
     Err(Error::Other(format!("the router answered {status}: {}", body.chars().take(200).collect::<String>())))
+}
+
+/// Wait until `id` has left the router's memory; false when it is still there after 20 seconds.
+pub(crate) async fn wait_unloaded(state: &AppState, base: &str, id: &str) -> bool {
+    for _ in 0..80 {
+        if models(state, base, false).await.is_ok_and(|l| !l.iter().any(|m| m.id == id && m.state.in_memory())) {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    false
 }
 
 /// Drop this session's unsaved entry of profile `name` (an unsaved start), so the saved profile,
