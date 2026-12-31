@@ -8,7 +8,7 @@
 // Needs `webkit2gtk-driver` and `xvfb`. No engine, model or download: a small server here answers
 // as llama.cpp would. Everything the app stores goes to a new temporary folder.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -119,6 +119,7 @@ async function main() {
   writeFileSync(join(shop, "prod.env"), "BANK_KEY=never-read-this\n");
   writeFileSync(join(shop, "docs", "supplier.pdf"), pdf(["Supplier agreement", "Refunds for damaged tea are paid within ten days"]));
   writeFileSync(join(work, "scan.pdf"), pdf([null]));
+  copyFileSync(new URL("./fixtures/budget.xlsx", import.meta.url), join(work, "budget.xlsx"));
   writeFileSync(join(work, "lease.pdf"), pdf(["Lease of the shop, signed in March by both sides, with two annexes", null, "Annex", null]));
 
   const requests = [];
@@ -220,6 +221,13 @@ async function main() {
       await w.until("both pages", () => /lease\.pdf, page 2[^]*lease\.pdf, page 4/.test(document.querySelector(".attachments")?.innerText ?? ""));
       const sent = await send("Who signed?");
       need(Array.isArray(sent) && sent.filter((p) => p.type === "image_url").length === 2 && sent[0].text.includes("[Page 3]\nAnnex"), `sent: ${JSON.stringify(sent.map?.((p) => p.text ?? p.type) ?? sent).slice(0, 400)}`);
+    });
+    await step("Chat reads a spreadsheet", async () => {
+      await w.type("[data-testid=attach-input]", join(work, "budget.xlsx"));
+      await w.until("the attached file", () => document.querySelector(".attachments")?.innerText.includes("budget.xlsx"));
+      await w.picture("spreadsheet");
+      const sent = JSON.stringify(await send("What does the red lamp cost?"));
+      need(sent.includes("[Sheet: Prices]\\nItem\\tBought\\tCost\\nRed lamp\\t2026-12-31\\t19990"), `sent: ${sent.slice(0, 400)}`);
     });
     await step("text size and language are changed", async () => {
       await w.press("Settings");

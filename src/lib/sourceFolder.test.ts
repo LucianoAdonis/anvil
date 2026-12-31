@@ -48,7 +48,7 @@ describe("a folder a chat asks about", () => {
 
   it("lists the files and places from the text", () => {
     expect(sourcesOf(text)).toEqual([{ path: "src/a, b.ts", places: ["lines 1-9", "line 12"] }, { path: "c.pdf", places: ["page 3"] }]);
-    expect(["lines 1-9", "line 12", "page 3", "slide 4"].map(placeLabel)).toEqual(["lines 1-9", "line 12", "page 3", "slide 4"]);
+    expect(["lines 1-9", "line 12", "page 3", "slide 4", "sheet My prices"].map(placeLabel)).toEqual(["lines 1-9", "line 12", "page 3", "slide 4", "sheet My prices"]);
   });
 
   it("is sent before the message without a fence, and is not named as a lost file", () => {

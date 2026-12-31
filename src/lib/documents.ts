@@ -1,24 +1,28 @@
 // Text out of a document someone attaches to a chat: PDF (Mozilla's pdf.js, in a worker) and the
-// zipped XML formats of Word, PowerPoint and OpenDocument text. All of it happens in the window:
+// zipped XML formats of Word, PowerPoint, Excel and OpenDocument. All of it happens in the window:
 // the file is not uploaded, and nothing in it runs or is fetched. Pictures and layout are lost.
 
 import { t } from "./i18n";
+import { readOds, readXlsx } from "./spreadsheets";
+
 export const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
 /** Most text taken from one document, and most bytes one zipped part may unpack to. */
 const MAX_TEXT = 4 * 1024 * 1024;
 const MAX_PART = 64 * 1024 * 1024;
 
-export type DocumentKind = "pdf" | "docx" | "pptx" | "odt";
+export type DocumentKind = "pdf" | "docx" | "pptx" | "odt" | "xlsx" | "ods";
 
 export function documentKind(file: Pick<File, "name" | "type">): DocumentKind | null {
-  const ext = /\.(pdf|docx|pptx|odt)$/i.exec(file.name)?.[1].toLowerCase() as DocumentKind | undefined;
+  // A workbook with macros is read like any other; nothing in it runs.
+  const ext = /\.(pdf|docx|pptx|odt|xlsx|xlsm|ods)$/i.exec(file.name)?.[1].toLowerCase().replace("xlsm", "xlsx") as DocumentKind | undefined;
   return ext ?? (file.type === "application/pdf" ? "pdf" : null);
 }
 
 /** Older Office files, which have no text Anvil can reach: say what to do instead. */
-export const isOldOffice = (name: string) => /\.(doc|ppt|rtf)$/i.test(name);
+export const isOldOffice = (name: string) => /\.(doc|ppt|xls|xlsb|rtf)$/i.test(name);
 
 const PAGE = /^\[(?:Page|Slide) \d+\]$/m;
+const SHEET = /^\[Sheet: .+\]$/m;
 
 /** Pages as text, each under a line naming it, so the model can say where it found something. */
 export function joinPages(pages: string[], word: "Page" | "Slide" = "Page"): string {
@@ -43,7 +47,8 @@ export function keepStart(text: string, chars: number): string {
   const head = text.slice(0, Math.max(0, chars));
   let at = -1;
   for (const m of text.matchAll(new RegExp(PAGE, "gm"))) if (m.index > 0 && m.index <= chars) at = m.index;
-  if (at < 0) at = head.lastIndexOf("\n\n");
+  // A sheet is one block: cut it at a row, not before it.
+  if (at < 0 && !SHEET.test(text)) at = head.lastIndexOf("\n\n");
   if (at < 0) at = head.lastIndexOf("\n");
   return (at > 0 ? head.slice(0, at) : head).trimEnd();
 }
@@ -56,12 +61,35 @@ const wordsOf = (s: string) => (s.normalize("NFD").replace(/\p{M}/gu, "").toLowe
 function partsOf(text: string, size = 1500): string[] {
   if (pageCount(text) > 1) return text.split(/^(?=\[(?:Page|Slide) \d+\]$)/m).map((p) => p.trim()).filter(Boolean);
   const parts: string[] = [];
-  for (const p of text.split(/\n{2,}/).flatMap((x) => x.length > size ? x.split("\n") : [x])) {
-    const last = parts.length - 1;
-    if (last >= 0 && parts[last].length + p.length < size) parts[last] += `\n\n${p}`;
-    else parts.push(p);
+  const sheets = SHEET.test(text);
+  for (const block of text.split(/\n{2,}/)) {
+    // Lines of one block stay lines of one block when they are put together again.
+    const lines = block.length > size;
+    (lines ? block.split("\n") : [block]).forEach((p, i) => {
+      const last = parts.length - 1;
+      if (last >= 0 && !(sheets && i === 0) && parts[last].length + p.length < size) parts[last] += `${lines && i > 0 ? "\n" : "\n\n"}${p}`;
+      else parts.push(p);
+    });
   }
   return parts;
+}
+
+/** For each part of a spreadsheet's text, the lines its rows need when what is above them is left
+ *  out: the sheet's name and the row that names its columns. Empty for the part that has them. */
+function sheetHeads(parts: string[]): string[] {
+  let [name, columns] = ["", ""];
+  return parts.map((p) => {
+    const lines = p.split("\n");
+    const at = lines.reduce((last, l, i) => (SHEET.test(l) ? i : last), -1);
+    const head = SHEET.test(lines[0]) ? "" : [name, columns].filter(Boolean).join("\n");
+    if (at >= 0) {
+      name = lines[at];
+      // Titles above a table fill fewer cells than the row that names its columns.
+      const filled = (l: string) => l.split("\t").filter(Boolean).length;
+      columns = lines.slice(at + 1, at + 11).reduce((best, l) => (filled(l) > filled(best) ? l : best), "").slice(0, 500);
+    }
+    return head;
+  });
 }
 
 const GAP = "[...]";
@@ -72,7 +100,9 @@ const GAP = "[...]";
 export function keepRelevant(text: string, question: string, chars: number): string | null {
   const wanted = [...new Set(wordsOf(question))];
   if (!wanted.length) return null;
-  const parts = partsOf(text);
+  // Rows are found one by one, so a sheet's parts are smaller than a page.
+  const parts = partsOf(text, SHEET.test(text) ? 500 : undefined);
+  const heads = SHEET.test(text) ? sheetHeads(parts) : [];
   const counts = parts.map((p) => {
     const words = wordsOf(p);
     const n = new Map<string, number>();
@@ -92,7 +122,7 @@ export function keepRelevant(text: string, question: string, chars: number): str
   const room = chars - 2 * (GAP.length + 2);
   for (const { i, score: s } of ranked) {
     if (s === 0 && kept.size === 0) return null;
-    const cost = parts[i].length + GAP.length + 4;
+    const cost = parts[i].length + GAP.length + 4 + (heads[i] ? heads[i].length + 1 : 0);
     if (used + cost > room) continue;
     kept.add(i);
     used += cost;
@@ -100,7 +130,7 @@ export function keepRelevant(text: string, question: string, chars: number): str
   if (!ranked.some((r) => r.score > 0 && kept.has(r.i))) return null;
   const out: string[] = [];
   parts.forEach((p, i) => {
-    if (kept.has(i)) out.push(p);
+    if (kept.has(i)) out.push(heads[i] && !kept.has(i - 1) ? `${heads[i]}\n${p}` : p);
     else if (out[out.length - 1] !== GAP) out.push(GAP);
   });
   return out.join("\n\n");
@@ -285,11 +315,14 @@ export function xmlText(xml: string): string {
 async function readZipped(kind: Exclude<DocumentKind, "pdf">, data: ArrayBuffer): Promise<string> {
   const view = new DataView(data);
   const files = zipEntries(view);
-  const part = async (name: string) => {
+  const raw = async (name: string) => {
     const e = files.get(name);
     if (!e) throw new Error(`no ${name}`);
-    return xmlText(await unzip(view, e));
+    return unzip(view, e);
   };
+  const part = async (name: string) => xmlText(await raw(name));
+  if (kind === "xlsx") return readXlsx(raw, MAX_TEXT);
+  if (kind === "ods") return readOds(raw);
   if (kind === "docx") return part("word/document.xml");
   if (kind === "odt") return part("content.xml");
   const number = (n: string) => Number(/(\d+)\.xml$/.exec(n)?.[1]);
@@ -313,6 +346,7 @@ export async function readDocument(kind: DocumentKind, file: File, onScanned?: O
   }
   if (!text.trim()) {
     if (kind === "pdf") throw new ScannedPdf(t("{name} has no text in it, only pictures of its pages", { name: file.name }));
+    if (kind === "xlsx" || kind === "ods") throw new Error(t("{name} has nothing written in its cells", { name: file.name }));
     throw new Error(t("{name} has no text in it, only pictures. Save it as PDF and attach that", { name: file.name }));
   }
   return text.slice(0, MAX_TEXT);

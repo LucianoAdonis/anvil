@@ -69,9 +69,10 @@ export function sourcesOf(text: string): { path: string; places: string[] }[] {
   return [...out].map(([path, places]) => ({ path, places }));
 }
 
-/** "lines 10-52" in the app's language. */
+/** "lines 10-52" or "sheet Prices" in the app's language. */
 export function placeLabel(place: string): string {
   const [word, n] = place.split(" ");
+  if (word === "sheet") return t("sheet {name}", { name: place.slice(6) });
   return word === "lines" ? t("lines {n}", { n }) : word === "line" ? t("line {n}", { n }) : word === "slide" ? t("slide {n}", { n }) : t("page {n}", { n });
 }
 
