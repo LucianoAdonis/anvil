@@ -17,7 +17,7 @@ import { readAttachment, readScan } from "../lib/attachments";
 import { fromData } from "../lib/fromData";
 import { partsFor, sentTo } from "../lib/sourceFolder";
 import { SourceFolderBar } from "../components/chat/SourceFolder";
-import { documentKind, keepRelevant, keepStart, pageCount, pagesLabel, ScannedPdf } from "../lib/documents";
+import { documentKind, keepRelevant, keepStart, MAX_SCAN_PAGES, pageCount, pagesLabel, ScannedPdf } from "../lib/documents";
 import { errorText, num } from "../lib/format";
 import { ForNewcomers, useExperience } from "../lib/experience";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
@@ -146,6 +146,8 @@ export default function Chat({ onNavigate, active = true }: {
   const [attachError, setAttachError] = useState<string | null>(null);
   /** The document whose text is being taken out: a long PDF needs a few seconds. */
   const [reading, setReading] = useState<string | null>(null);
+  // PDFs attached as text that also have pages which are only pictures.
+  const [halfScans, setHalfScans] = useState<{ file: File; pages: number[] }[]>([]);
   const [job, setJob] = useState<RunningJob | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [caps, setCaps] = useState<ModelCaps | null>(null);
@@ -942,7 +944,8 @@ export default function Chat({ onNavigate, active = true }: {
     for (const f of files) {
       if (documentKind(f)) setReading(f.name);
       try {
-        const { read, pages } = await readAttachment(f).then((a) => ({ read: [a], pages: 1 }), async (e) => {
+        let scanned: number[] = [];
+        const { read, pages } = await readAttachment(f, (p) => { scanned = p; }).then((a) => ({ read: [a], pages: 1 }), async (e) => {
           if (!(e instanceof ScannedPdf)) throw e;
           const scan = await readScan(f);
           return { read: scan.attachments, pages: scan.pages };
@@ -952,12 +955,32 @@ export default function Chat({ onNavigate, active = true }: {
           return;
         }
         setAttachments((prev) => [...prev, ...read]);
+        setHalfScans((prev) => [...prev.filter((h) => h.file.name !== f.name), ...(scanned.length > 0 ? [{ file: f, pages: scanned }] : [])]);
         if (pages > read.length) notify({ tone: "warn", title: t("Only the first {n} pages are attached", { n: read.length }), text: t("{name} is a scan of {pages} pages. Split it to ask about the others.", { name: f.name, pages }) });
       } catch (e) {
         if (stillHere()) setAttachError(errorText(e));
       } finally {
         setReading(null);
       }
+    }
+  };
+
+  // Once the pictures are there, or the file is not, there is nothing left to say.
+  const halfScan = halfScans.find((h) => attachments.some((a) => a.kind === "text" && a.name === h.file.name));
+  const addScannedPages = async ({ file, pages }: { file: File; pages: number[] }) => {
+    const origin = chatRef.current.id;
+    const generation = composition.current;
+    setAttachError(null);
+    setReading(file.name);
+    try {
+      const { attachments: read } = await readScan(file, pages);
+      if (generation !== composition.current || origin !== chatRef.current.id) return;
+      setAttachments((prev) => [...prev, ...read]);
+      setHalfScans((prev) => prev.filter((h) => h.file !== file));
+    } catch (e) {
+      setAttachError(errorText(e));
+    } finally {
+      setReading(null);
     }
   };
 
@@ -1193,6 +1216,19 @@ export default function Chat({ onNavigate, active = true }: {
     <Notice tone="info">{plan.droppedFiles.length > 2
       ? t("The conversation is longer than the model can hold, so it no longer sees {slice} and {droppedFiles} more.", { slice: plan.droppedFiles.slice(0, 2).join(", "), droppedFiles: plan.droppedFiles.length - 2 })
       : t("The conversation is longer than the model can hold, so it no longer sees {droppedFiles}.", { droppedFiles: plan.droppedFiles.join(", ") })}{" "}{t("To ask more about it, attach it again or start a new chat.")}</Notice>
+  ) : null;
+
+  const scannedNotice = halfScan && !reading ? (
+    <Notice tone="info">
+      {halfScan.pages.length > MAX_SCAN_PAGES
+        ? t("More than {n} pages of {name} are pictures, so the model does not get what they say.", { n: MAX_SCAN_PAGES, name: halfScan.file.name })
+        : halfScan.pages.length === 1
+          ? t("Page {page} of {name} is a picture, so the model does not get what it says.", { page: halfScan.pages[0], name: halfScan.file.name })
+          : t("Pages {pages} of {name} are pictures, so the model does not get what they say.", { pages: halfScan.pages.join(", "), name: halfScan.file.name })}{" "}
+      <button type="button" className="link-button" onClick={() => void addScannedPages(halfScan)}>
+        {halfScan.pages.length > MAX_SCAN_PAGES ? t("Attach the first {n} as pictures", { n: MAX_SCAN_PAGES }) : halfScan.pages.length === 1 ? t("Attach it as a picture") : t("Attach them as pictures")}
+      </button>
+    </Notice>
   ) : null;
 
   const applyPresetToChat = (p: ChatPreset) => changeSettings(applyPreset(chatRef.current.settings, p));
@@ -1444,7 +1480,7 @@ export default function Chat({ onNavigate, active = true }: {
             canSend={canSend}
             busy={streamingHere}
             placeholder={model ? t("Message {model}", { model: modelLabel(model) }) : engines.length === 0 ? t("Start an engine to chat") : t("Load a model to chat")}
-            notice={<>{imageNotice}{picturesNotice}{documentNotice}{jobNotice}</>}
+            notice={<>{imageNotice}{picturesNotice}{scannedNotice}{documentNotice}{jobNotice}</>}
             locked={!!reading && !!chat.settings.source_folder}
             source={(
               <SourceFolderBar

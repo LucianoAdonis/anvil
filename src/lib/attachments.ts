@@ -3,7 +3,7 @@
 // OpenDocument) become the text in them (documents.ts).
 import { t } from "./i18n";
 import type { ChatAttachment } from "./api";
-import { documentKind, isOldOffice, readDocument, scanPages } from "./documents";
+import { documentKind, isOldOffice, readDocument, scanPages, type OnScanned } from "./documents";
 
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 export const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
@@ -28,12 +28,12 @@ function readAsDataUrl(file: File): Promise<string> {
 }
 
 /** Read a dropped, pasted or picked file. Throws with a message the user can act on. */
-export async function readAttachment(file: File): Promise<ChatAttachment> {
+export async function readAttachment(file: File, onScanned?: OnScanned): Promise<ChatAttachment> {
   const kind = attachmentKind(file);
   if (kind === null && isOldOffice(file.name)) throw new Error(t("{name} is in an older format. Save it as PDF, DOCX or PPTX and attach that", { name: file.name }));
   if (kind === null) throw new Error(t("{name}: only images (PNG, JPEG, WebP, GIF), PDF, Word, PowerPoint, OpenDocument text and text files can be attached", { name: file.name }));
   const doc = documentKind(file);
-  if (kind === "document" && doc) return { kind: "text", name: file.name, mime: file.type || "application/octet-stream", data: await readDocument(doc, file) };
+  if (kind === "document" && doc) return { kind: "text", name: file.name, mime: file.type || "application/octet-stream", data: await readDocument(doc, file, onScanned) };
   if (kind === "image") {
     if (file.size > MAX_IMAGE_BYTES) throw new Error(t("{name} is larger than {MAX_IMAGE_BYTES} MB", { name: file.name, MAX_IMAGE_BYTES: MAX_IMAGE_BYTES / 1048576 }));
     return { kind, name: file.name || t("pasted image"), mime: file.type, data: await readAsDataUrl(file) };
@@ -44,10 +44,11 @@ export async function readAttachment(file: File): Promise<ChatAttachment> {
   return { kind: "text", name: file.name, mime: file.type || "text/plain", data: text };
 }
 
-/** A scanned PDF (`ScannedPdf`) as one picture for each page, at most `MAX_SCAN_PAGES`. */
-export async function readScan(file: File): Promise<{ attachments: ChatAttachment[]; pages: number }> {
-  const { pictures, pages } = await scanPages(file);
-  return { pages, attachments: pictures.map((data, i) => ({ kind: "image", name: t("{name}, page {n}", { name: file.name, n: i + 1 }), mime: "image/jpeg", data })) };
+/** A scanned PDF (`ScannedPdf`) as one picture for each page, at most `MAX_SCAN_PAGES`; `only`:
+ *  just these pages. */
+export async function readScan(file: File, only?: number[]): Promise<{ attachments: ChatAttachment[]; pages: number }> {
+  const { pictures, pages } = await scanPages(file, only);
+  return { pages, attachments: pictures.map((data, i) => ({ kind: "image", name: t("{name}, page {n}", { name: file.name, n: only?.[i] ?? i + 1 }), mime: "image/jpeg", data })) };
 }
 
 /** Extensions and types the file picker offers. */

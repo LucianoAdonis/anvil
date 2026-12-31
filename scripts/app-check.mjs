@@ -24,11 +24,11 @@ const ANSWER = "Refunds are paid within ten days.";
 const WRITTEN = "**Refunds** are paid within ten days."; // As a model writes it.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** A one-font PDF with a line of text per page; a page of null is only a black bar, as a scan. */
+/** A one-font PDF with a line of text per page; a page of null is only a picture, as a scan. */
 export function pdf(pages) {
   const objects = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}] >>`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
   pages.forEach((text, i) => {
-    const stream = text === null ? "60 400 400 200 re f" : `BT /F1 14 Tf 60 700 Td (${text}) Tj ET`;
+    const stream = text === null ? "q 400 0 0 200 60 400 cm BI /W 1 /H 1 /CS /G /BPC 1 ID 0 EI Q" : `BT /F1 14 Tf 60 700 Td (${text}) Tj ET`;
     objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
   });
   let out = "%PDF-1.4\n";
@@ -119,6 +119,7 @@ async function main() {
   writeFileSync(join(shop, "prod.env"), "BANK_KEY=never-read-this\n");
   writeFileSync(join(shop, "docs", "supplier.pdf"), pdf(["Supplier agreement", "Refunds for damaged tea are paid within ten days"]));
   writeFileSync(join(work, "scan.pdf"), pdf([null]));
+  writeFileSync(join(work, "lease.pdf"), pdf(["Lease of the shop, signed in March by both sides, with two annexes", null, "Annex", null]));
 
   const requests = [];
   const server = await standIn(requests);
@@ -210,6 +211,15 @@ async function main() {
       need(dark[0] < 40 && dark[1] > 215, `the page is drawn wrong: ${dark}`);
       const parts = await send("What does this say?");
       need(parts[1]?.image_url?.url.startsWith("data:image/jpeg;base64,"), `sent: ${JSON.stringify(parts).slice(0, 200)}`);
+    });
+    await step("Chat names the scanned pages of a mixed PDF and sends them as pictures", async () => {
+      await w.type("[data-testid=attach-input]", join(work, "lease.pdf"));
+      await w.until("the line about its pictures", () => document.querySelector(".composer")?.innerText.includes("Pages 2, 4 of lease.pdf are pictures"));
+      await w.picture("mixed-pdf");
+      await w.press("Attach them as pictures");
+      await w.until("both pages", () => /lease\.pdf, page 2[^]*lease\.pdf, page 4/.test(document.querySelector(".attachments")?.innerText ?? ""));
+      const sent = await send("Who signed?");
+      need(Array.isArray(sent) && sent.filter((p) => p.type === "image_url").length === 2 && sent[0].text.includes("[Page 3]\nAnnex"), `sent: ${JSON.stringify(sent.map?.((p) => p.text ?? p.type) ?? sent).slice(0, 400)}`);
     });
     await step("text size and language are changed", async () => {
       await w.press("Settings");
