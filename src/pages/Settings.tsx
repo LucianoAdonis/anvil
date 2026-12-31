@@ -1,3 +1,4 @@
+import { CopyButton } from "../components/integrations/ConfigFile";
 import AccessMode, { useReadMode } from "../components/community/AccessMode";
 import { useEffect, useState, type ReactNode } from "react";
 import type { DownloadSettings, Experience, Settings as SettingsType } from "../lib/api";
@@ -45,6 +46,19 @@ export function parsePorts(text: string): number[] {
     if (n >= 1 && n <= 65535 && !out.includes(n)) out.push(n);
   }
   return out;
+}
+
+/** Cite the installed build, even when an update is ready. No device or benchmark data. */
+function SoftwareCitation({ version }: { version: string }) {
+  const citation = `Adonis Villarroel, Luciano. Anvil (v${version}) [Software]. https://github.com/LucianoAdonis/anvil/releases/tag/v${version} · ORCID https://orcid.org/0009-0008-8239-8011`;
+  return (
+    <details className="small">
+      <summary>{t("Cite this version of Anvil")}</summary>
+      <p style={{ overflowWrap: "anywhere" }}>{citation}</p>
+      <CopyButton text={citation} label={t("Copy citation")} />
+      <p className="muted">{t("For a benchmark, also record the engine build, model, context, thinking state and slots.")}</p>
+    </details>
+  );
 }
 
 export default function SettingsPage() {
@@ -267,11 +281,11 @@ export default function SettingsPage() {
           <SettingsSection
             id="settings-updates"
             title={t("Privacy and updates")}
-            description={t("Anvil has no telemetry and no account. These are the only things it checks on its own.")}
+            description={t("No telemetry. See About for the network requests made by Anvil and the services you choose.")}
           >
             <Toggle
               label={t("Check for updates automatically")}
-              hint={t("Anvil and your engines, at start-up and every 6 hours, from their public releases. Nothing installs without your click.")}
+              hint={t("Check GitHub at startup, every 6 hours and on Engines or Dashboard. You can still check manually. Installation requires a click.")}
               checked={updateChecks}
               onChange={(e) => setUpdateChecks(e.target.checked)}
             />
@@ -428,6 +442,7 @@ export default function SettingsPage() {
               <dt>{t("Data folder")}</dt>
               <dd className="mono">{t("Files are kept in {home}", { home })}</dd>
             </dl>
+            {version && <SoftwareCitation version={version} />}
             <DiagnosticsPanel />
             <div className="row">
               <Button

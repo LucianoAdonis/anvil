@@ -24,7 +24,7 @@ name: release
 # Manual dispatch runs the read-only checks on main without creating a tag or a release.
 #
 # Before anything is built, the tagged commit must pass ci.yml (called below) and the tag must
-# match the version in tauri.conf.json, package.json and Cargo.toml (scripts/check-version.mjs).
+# match the version in tauri.conf.json, package.json, Cargo.toml and CITATION.cff (scripts/check-version.mjs).
 # Re-running a failed run reuses the draft release it made. Third-party actions are pinned to
 # commits; the updater key reaches only the steps that sign (step env, never $GITHUB_ENV).
 on:

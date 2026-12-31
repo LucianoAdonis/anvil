@@ -1,6 +1,7 @@
 // Which installed engines are behind their latest release: one answer shared by the Engines and
 // Dashboard pages and the mark on the Engines menu item. The Rust side asks GitHub at most once
 // an hour, unless the user presses "Check for updates".
+import { automaticUpdatesAllowed } from "./updateSettings";
 import { useSyncExternalStore } from "react";
 import { api, type EngineKind, type UpdateCheck } from "./api";
 import { errorText } from "./format";
@@ -55,6 +56,15 @@ export function useEngineUpdates(): EngineUpdatesState {
   );
 }
 
+/** Page visits respect the same choice as the background timer. */
+export function checkEngineUpdatesOnOpen() {
+  let alive = true;
+  void automaticUpdatesAllowed().then((allowed) => {
+    if (allowed && alive) void checkEngineUpdates();
+  });
+  return () => { alive = false; };
+}
+
 /** Behind the latest release, and not by the user's own choice. */
 export function isOutdated(c: UpdateCheck): boolean {
   return c.state === "update_available" && !c.held;
@@ -67,12 +77,14 @@ export function outdated(checks: UpdateCheck[] | null): UpdateCheck[] {
 /** Check soon after start-up and every 6 hours, while Settings allows automatic checks (read
  *  each time, so turning it off applies at once). Returns a stop function. */
 export function startEngineUpdateChecks(): () => void {
-  const tick = () => {
-    api.settingsGet().then((s) => { if (s?.update_checks !== false) void checkEngineUpdates(); }, () => {});
+  let alive = true;
+  const tick = async () => {
+    if (await automaticUpdatesAllowed() && alive) await checkEngineUpdates();
   };
   const first = setTimeout(tick, FIRST_CHECK_MS);
   const every = setInterval(tick, CHECK_INTERVAL_MS);
   return () => {
+    alive = false;
     clearTimeout(first);
     clearInterval(every);
   };

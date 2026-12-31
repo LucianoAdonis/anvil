@@ -27,6 +27,8 @@ function Probe() {
   const x = useExperience();
   return (
     <div>
+      <button type="button" onClick={() => void x.finishGuide(null, false)}>Finish without checks</button>
+      <span data-testid="onboarded">{String(x.onboarded)}</span>
       <span data-testid="level">{x.ready ? x.level : "pending"}</span>
       <ForNewcomers basic><p>Definition of an engine</p></ForNewcomers>
       <ForNewcomers><p>How this page works</p></ForNewcomers>
@@ -37,6 +39,16 @@ function Probe() {
     </div>
   );
 }
+
+it("does not start the schedules when saving the welcome choice fails", async () => {
+  stored({ onboarded: false });
+  vi.mocked(api.settingsSave).mockRejectedValueOnce(new Error("read only"));
+  renderProbe();
+  await screen.findByText("new");
+  await userEvent.click(screen.getByText("Finish without checks"));
+  expect(api.settingsSave).toHaveBeenCalledWith(expect.objectContaining({ update_checks: false }));
+  expect(screen.getByTestId("onboarded")).toHaveTextContent("false");
+});
 
 function renderProbe() {
   return render(<ExperienceProvider><Probe /></ExperienceProvider>);

@@ -5,3 +5,6 @@ allowBuilds:
 # pdfjs-dist needs a canvas only in Node; the app reads text in the webview.
 ignoredOptionalDependencies:
   - '@napi-rs/canvas'
+# Convex 1.52.0 pins ws 8.23.1. Remove once its own pin includes the security fixes.
+overrides:
+  'convex@1.52.0>ws': 8.23.4

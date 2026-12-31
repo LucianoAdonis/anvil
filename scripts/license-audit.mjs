@@ -252,12 +252,18 @@ function installerNotices() {
   ];
 }
 
-// Reviewed artwork only. Adding a source citation alone cannot authorize a mark.
+// Unlike generated snapshots, these pins require an independent edit after review.
+const reviewedInputs = JSON.parse(read(join(evidence, "reviewed-inputs.json")));
+export function checkInputs(observed, reviewed = reviewedInputs) {
+  for (const file of new Set([...observed.keys(), ...Object.keys(reviewed)])) {
+    const pin = reviewed[file];
+    if (!pin?.review || !/^[a-f0-9]{64}$/.test(pin.sha256) || pin.sha256 !== observed.get(file))
+      throw new Error("Review native input, license or font before updating snapshots: " + file);
+  }
+}
+
+// Only documented benchmark previews ship in the desktop app.
 const marks = new Map([
-  ["src/assets/engines/llamacpp.svg", "ce48c0f8e98aa4099b6f04a65b76bc32bc00c8fa39d58f15da9b73905f1918f1"],
-  ["src/assets/integrations/curl.svg", "e1686432a1d35991f4a48b8a4ccaaa9d5a009c9ad116b2accd4e0e5b0389d417"],
-  ["src/assets/tools/git.svg", "1080a5430edb6278dc03e4b04efc16c8bed5b943408d648ad721a28836814220"],
-  ["src/assets/tools/github.svg", "bce494189797623c34e39a41c2c38a132bdca23ce4e6ac06b70116ed7e91ce26"],
   ["src/assets/previews/kdiskmark.webp", "42248b88b113b9e740917211a9c2bdf1811fedc2de0032ee7ca9bd391159a71c"],
   ["src/assets/previews/macmon.webp", "80a03c9be05230ef67162dccf90af4cf11307240b70a224370ebb6318926e921"],
   ["src/assets/previews/memtest86plus.webp", "5a3a5fef0a96d1088e1b24728146a490bbfa9431bced51f40a93faea72ed6e6f"],
@@ -269,23 +275,26 @@ export function checkMark(name, digest) {
 
 function assets(modules, rows) {
   const files = [["file", "sha256", "review"]];
+  const inputs = new Map();
+  for (const name of ["webview2-license", "webview2-notice"]) {
+    const file = "docs/licensing/upstream/" + name + ".txt";
+    inputs.set(file, hash(readFileSync(file)));
+  }
   for (const folder of ["src/assets", "public", "src-tauri/icons"]) {
     for (const name of readdirSync(folder, { recursive: true, withFileTypes: true })
       .filter(f => f.isFile()).map(f => join(f.parentPath, f.name).replaceAll("\\", "/")).sort()) {
-      const group = name.split("/")[2];
       const digest = hash(readFileSync(name));
       let review;
       if (folder === "src/assets") {
         checkMark(name, digest);
         if (!modules.some(m => m.replaceAll("\\", "/").split("?")[0].endsWith("/" + name)))
           throw new Error("Review unreferenced asset " + name);
-        const preview = group === "previews";
-        review = preview ? "OTHER-BENCHMARKS" : ({ engines: "ENGINE-LOGOS", integrations: "INTEGRATION-LOGOS", tools: "TOOL-LOGOS" })[group];
-        if (!review || !read("docs/" + review + ".md").includes("`" + name.split("/").pop() + "`"))
+        if (!read("docs/OTHER-BENCHMARKS.md").includes("`" + name.split("/").pop() + "`"))
           throw new Error("No provenance entry for " + name);
-        review = (preview ? "screenshot" : "mark") + ": review docs/" + review + ".md";
+        review = "screenshot: review docs/OTHER-BENCHMARKS.md";
       } else if (name.startsWith("public/fonts/d-din/")) {
-        review = "D-DIN: OFL-1.1 and COPYING.txt";
+        inputs.set(name, digest);
+        review = reviewedInputs[name]?.review;
       } else if (folder === "src-tauri/icons" || /^public\/favicon(-32\.png|\.svg)$/.test(name)) {
         review = "Anvil artwork";
       } else throw new Error("Review new public asset " + name);
@@ -295,8 +304,12 @@ function assets(modules, rows) {
   for (const [id, file] of nativeInputs) {
     const p = rows.get(id);
     if (!p) throw new Error("Review new native library inputs for " + id);
-    files.push([id + "/" + file, hash(readFileSync(join(p.dir, file))), "native input: see README.md"]);
+    const name = id + "/" + file;
+    const digest = hash(readFileSync(join(p.dir, file)));
+    inputs.set(name, digest);
+    files.push([name, digest, reviewedInputs[name]?.review]);
   }
+  checkInputs(inputs);
   return csv(files);
 }
 
@@ -338,14 +351,8 @@ async function main() {
     "MPL-2.0 source for option-ext 0.2.0 (unmodified)\nhttps://crates.io/api/v1/crates/option-ext/0.2.0/download",
     read("LICENSE"), "D-DIN (desktop)\n" + read("public/fonts/d-din/COPYING.txt"),
     ...runtimeNotices(),
-    "Marks identify compatible software only. No affiliation or endorsement is implied.\n" +
-      "llama.cpp mark by ggml-org, unchanged, used under the identification and software distribution grant\n" +
-      "https://github.com/ggml-org/llama-brand/blob/9e91eb167731ae69a3f2108b3b577b6baf32dede/BRAND-USAGE.md\n" +
-      "https://creativecommons.org/licenses/by-nc/4.0/\n" +
-      "curl symbol by the curl project, unchanged, used to identify curl\nhttps://curl.se/logo/",
-    "GitHub Invertocat from Primer Octicons, unchanged\nhttps://github.com/primer/octicons/tree/3373ca66d742139a82ba6cac8e25bde287b79c15\n" +
-      read(join(evidence, "upstream/octicons.txt")),
-    "Git Logo by Jason Long (CC BY 3.0, unchanged)\nhttps://git-scm.com/community/logos\nhttps://creativecommons.org/licenses/by/3.0/",
+    "Windows desktop: Microsoft.Web.WebView2 1.0.3800.47 x64 static loader. The SDK license and notice below apply in addition to the Rust wrapper license.",
+    "Windows desktop and CLI: windows_x86_64_msvc 0.53.1 import library (MIT).",
     "macmon screenshot by vladkens, cropped and resized (MIT)\nhttps://github.com/vladkens/macmon\n" + read(join(evidence, "upstream/macmon.txt")),
     ...installerNotices(),
     ...[...groups].map(([text, ids]) => ids.join("\n") + "\n\n" + text),

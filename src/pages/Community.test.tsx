@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -15,7 +15,12 @@ const section = (name: string) => screen.getByRole("region", { name });
 const bySource = () => userEvent.selectOptions(screen.getByLabelText(/^group by/i), "none");
 
 describe("Community", () => {
-  beforeEach(() => vi.clearAllMocks());
+  const key = "anvil.community.read.v1";
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.setItem(key, "live");
+  });
+  afterEach(() => localStorage.removeItem(key));
 
   it("keeps community, reported and reference results in separate sections without ranks", async () => {
     render(<Community />);

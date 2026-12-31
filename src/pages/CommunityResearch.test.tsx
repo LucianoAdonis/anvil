@@ -16,13 +16,14 @@ import SettingsPage from "./Settings";
 const key = "anvil.community.read.v1";
 const details = /Show details of qwen3.6-35b-a3b on RTX 5090/;
 
+afterEach(() => localStorage.removeItem(key));
+
 describe("Reading community evidence", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorage.removeItem(key);
+    localStorage.setItem(key, "live");
     vi.mocked(api.communityResults).mockResolvedValue(community);
   });
-  afterEach(() => localStorage.removeItem(key));
 
   it("can restrict the first visit to bundled references from Settings", async () => {
     const user = userEvent.setup();
@@ -37,10 +38,12 @@ describe("Reading community evidence", () => {
     expect(api.settingsSave).not.toHaveBeenCalled();
   });
 
-  it("shows exactly which filters will be sent in manual mode and keeps typed model names local", async () => {
-    localStorage.setItem(key, "manual");
+  it.each([null, "unknown", "manual"])("waits for a click and keeps model names local with preference %s", async (saved) => {
+    if (saved === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, saved);
     const user = userEvent.setup();
     render(<Community />);
+    expect(screen.getByLabelText("Community page access")).toHaveValue("manual");
     await user.selectOptions(screen.getByLabelText(/^engine/i), "llamacpp");
     await user.type(screen.getByLabelText(/^model/i), "private");
     expect(api.communityResults).not.toHaveBeenCalled();
@@ -79,7 +82,7 @@ describe("Reading community evidence", () => {
 describe("Community evidence", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorage.removeItem(key);
+    localStorage.setItem(key, "live");
     vi.mocked(api.communityResults).mockResolvedValue(community);
   });
 
@@ -140,7 +143,7 @@ describe("Community evidence", () => {
 
 describe("Comparison boundaries", () => {
   beforeEach(() => {
-    localStorage.removeItem(key);
+    localStorage.setItem(key, "live");
     vi.clearAllMocks();
   });
   it("does not draw an engine race across thinking states or rank a warning as clean", async () => {
@@ -174,6 +177,5 @@ describe("Comparison boundaries", () => {
     await user.click(screen.getByText("Fetch shared results"));
     expect(await screen.findByText("Nothing matches these filters")).toBeTruthy();
     expect(screen.getByLabelText(/^run$/i)).toHaveValue("one-off-test");
-    localStorage.removeItem(key);
   });
 });

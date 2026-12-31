@@ -494,6 +494,7 @@
           <h2 id="updates-title">From Anvil</h2>
           <a class="link" data-pilot-until="2027-01-29" href="blog/llama-cpp-update/">Join the five-person llama.cpp pilot</a>
         </header>
+        <p class="fine" id="cite">Publishing a benchmark? Include your Anvil version and both engine builds. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CITATION.cff">Cite Anvil</a> · <a href="https://orcid.org/0009-0008-8239-8011">Author ORCID</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md">How to report a comparison</a></p>
         <div class="feed-columns">
           <div>
             <h3>News and articles</h3>
@@ -514,7 +515,7 @@
       <div class="wrap">
         <header class="section-head reveal">
           <h2 id="privacy-title">How to keep your chats local</h2>
-          <p class="section-lead">Choose a model running on your computer and leave online tools off. Remote engines receive your messages, and online tools may send data to other services. Benchmark sharing is optional.</p>
+          <p class="section-lead">Choose a model running on your computer and leave online tools off. Remote engines can receive messages and document excerpts. Online tools can send data to other services. Benchmark sharing is optional.</p>
         </header>
         <div class="split">
           <div class="card list-card reveal">
@@ -536,6 +537,7 @@
             </ul>
           </div>
         </div>
+        <p class="fine reveal">Anvil checks GitHub for updates by default and can download an update in the background. Turn checks off in Settings. From v0.13.0 you can also opt out in the welcome guide, and Community waits for you to fetch results unless you chose automatic access.</p>
         <p class="fine reveal">Every folder Anvil writes, every network call and how to uninstall: <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/PRIVACY-AND-SAFETY.md">privacy and safety</a> and <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/COMMUNITY.md">community results</a>.</p>
       </div>
     </section>
@@ -574,8 +576,8 @@ pnpm tauri dev</code></pre>
           </div>
         </div>
         <p class="fine"><a href="/licenses/windows/">Windows notices and source code</a></p>
-        <p class="fine note" id="sign-note" data-signing-when="off">The Mac app is signed and notarized. Windows signing is pending, so SmartScreen may show a warning. See the <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">code signing policy</a> to check your download before opening it.</p>
-        <p class="fine note" data-signing-when="signpath">Windows builds are code-signed. Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>, so the installer shows "SignPath Foundation" as the publisher. Read the <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>. The macOS app is signed and notarized by Apple.</p>
+        <p class="fine note" id="sign-note" data-signing-when="off">The Mac app is signed and notarized. Windows downloads are unsigned. SmartScreen may show a warning. See the <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">Code signing policy</a> to check your download before opening it.</p>
+        <p class="fine note" data-signing-when="signpath">Windows builds are code-signed. Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>, so the installer shows "SignPath Foundation" as the publisher. Read the <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>. The macOS app uses Developer ID signing and Apple notarization.</p>
       </div>
     </section>
 

@@ -26,10 +26,23 @@ class DistributionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "payloads"):
                 dist.compare_app(a, b)
 
+    def test_interactive_installers_include_privacy_and_original_license(self):
+        config = dist.ROOT / "src-tauri/tauri.windows.conf.json"
+        bundle = json.loads(config.read_text())["bundle"]
+        notice = (config.parent / bundle["licenseFile"]).resolve()
+        self.assertEqual(notice, dist.DOCS / "INSTALLATION.txt")
+        # WiX inserts this text into RTF. Keep it ASCII without RTF control characters.
+        text = notice.read_text(encoding="ascii")
+        self.assertNotRegex(text, r"[{}\\]")
+        self.assertTrue(text.endswith((dist.ROOT / "LICENSE").read_text()))
+        for required in ("turn them off", "welcome guide", "GitHub", "PRIVACY-AND-SAFETY.md",
+                         "Code signing policy", "CODE_SIGNING_POLICY.md"):
+            self.assertIn(required, text)
+
     def test_source_mismatch_stops_packaging(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(dist, "DOCS", Path(temp)):
             root = Path(temp)
-            for name in (dist.NOTICE, "windows.csv", "assets.csv", "README.md"):
+            for name in (dist.NOTICE, "windows.csv", "assets.csv", "reviewed-inputs.json", "INSTALLATION.txt", "README.md"):
                 (root / name).write_text("fixture")
             (root / "windows-sources.json").write_text(json.dumps({
                 "source.zip": {"sha256": dist.digest(b"reviewed")}
@@ -44,6 +57,8 @@ class DistributionTests(unittest.TestCase):
             with zipfile.ZipFile(out / dist.ARCHIVE) as archive:
                 self.assertEqual(archive.read("source.zip"), b"reviewed")
                 self.assertEqual(archive.read(dist.NOTICE), b"fixture")
+                self.assertEqual(archive.read("reviewed-inputs.json"), b"fixture")
+                self.assertEqual(archive.read("INSTALLATION.txt"), b"fixture")
 
 
 if __name__ == "__main__":

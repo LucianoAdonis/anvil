@@ -4,6 +4,7 @@
 // background and refuses to install while a job runs; this module schedules the checks and
 // keeps the "Update ready" button honest about running jobs.
 
+import { automaticUpdatesAllowed } from "./updateSettings";
 import { t } from "./i18n";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, chatApi, type UpdateInfo } from "./api";
@@ -90,16 +91,14 @@ export function UpdatesProvider({ children, auto = !import.meta.env.DEV }: { chi
   useEffect(() => {
     if (!auto) return;
     let alive = true;
-    let t: ReturnType<typeof setInterval> | undefined;
-    const start = () => {
-      if (!alive) return;
-      void check();
-      t = setInterval(() => void check(), CHECK_INTERVAL_MS);
+    const tick = async () => {
+      if (await automaticUpdatesAllowed() && alive) await check();
     };
-    api.settingsGet().then((s) => { if (s?.update_checks !== false) start(); }, start);
+    void tick();
+    const timer = setInterval(tick, CHECK_INTERVAL_MS);
     return () => {
       alive = false;
-      if (t) clearInterval(t);
+      clearInterval(timer);
     };
   }, [auto, check]);
 

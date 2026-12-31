@@ -1,10 +1,8 @@
 # Code signing policy
 
-> **Windows signing is pending.** Anvil has applied to SignPath Foundation. Current Windows releases are unsigned and may trigger SmartScreen. Once enabled, the Digital Signatures tab on signed Windows downloads will identify **SignPath Foundation** as publisher.
->
-> Planned attribution upon acceptance and activation
->
-> Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+**Windows installers, the installed app and CLI are unsigned.** SmartScreen may warn about an unknown publisher. Anvil has no active SignPath signing service. There is no date for Windows signing.
+
+The macOS app and CLI use Apple Developer ID signing and notarization. Anvil separately verifies update packages against its built-in public key before installation. That check does not establish the publisher of a Windows installer.
 
 ## Verify a Windows download
 
@@ -22,9 +20,9 @@ if ("sha256:$hash" -ine $asset[0].digest) { throw 'The file differs from the rel
 
 Use `Anvil-windows-x64.msi` or `anvil-cli-windows-x64.exe` for those downloads. For an older release, replace `releases/latest` with its specific tag, for example `releases/tags/v0.11.0`. Stop if verification fails. A match establishes that the file matches the published bytes. It provides no independent proof of the publisher’s identity or the software’s safety.
 
-## What is signed
+## Scope of a future Windows signing request
 
-Only Windows programs built from this repository, by the release workflow [`.github/workflows/release.yml`](.github/workflows/release.yml), on GitHub-hosted runners, from a version tag:
+The [release workflow](.github/workflows/release.yml) builds from the tagged source on GitHub-hosted runners. If signing is approved and enabled, only these Windows files are in scope.
 
 | File | What it is |
 |---|---|
@@ -37,28 +35,28 @@ What may be signed, and with which product name and version, is fixed by the art
 
 The [Windows dependency review](docs/licensing/README.md) lists application inputs, installer components, [notices](docs/licensing/THIRD-PARTY-NOTICES.txt) and remaining checks. Individual third-party installer plugins are outside Anvil's signing requests.
 
-The macOS app and CLI are signed separately, with an Apple Developer ID ([docs/MACOS.md](docs/MACOS.md)). The in-app updater checks its own signature on every update, independent of code signing ([docs/SIGNING.md](docs/SIGNING.md)).
+See [macOS signing](docs/MACOS.md) and [release controls](docs/SIGNING.md#repository-settings-the-workflows-rely-on). If SignPath accepts the project, the maintainer must verify a signed release before displaying their attribution as active.
 
 ## Team roles
 
-Anvil is maintained by one person, who holds every role:
+Anvil has one maintainer, [Luciano Adonis Villarroel (@LucianoAdonis)](https://github.com/LucianoAdonis). He holds all three roles.
 
-| Role | Who | What it means |
-|---|---|---|
-| Authors (committers) | [Luciano Adonis V. (@LucianoAdonis)](https://github.com/LucianoAdonis) | Trusted to change the source code without further review. |
-| Reviewers | [Luciano Adonis V. (@LucianoAdonis)](https://github.com/LucianoAdonis) | Reviews every change proposed by someone who is not a committer, such as a pull request, before it is merged. |
-| Approvers | [Luciano Adonis V. (@LucianoAdonis)](https://github.com/LucianoAdonis) | Approves each signing request in SignPath by hand. Nothing is signed without that approval. |
+| Role | Responsibility |
+|---|---|
+| Author and committer | Maintains the code and proposes changes through pull requests. |
+| Reviewer | Reviews outside contributions. Protected main requires passing checks and resolved conversations. It permits the owner to merge their own work. |
+| Approver | Reviews the release commit and workflow, then approves the protected release deployment. If SignPath is enabled, the owner must also approve each signing request there. |
 
-Everyone in these roles must use multi-factor authentication for GitHub and for SignPath. The owner is the only person with write access to the repository; anyone else contributes through pull requests, which the reviewer reads before merging. If more people join a role, this page will name them.
+The owner can approve their own deployment. There is no independent second approver. Team members must use MFA on GitHub and on any signing service. Update this page before assigning roles to additional people.
 
 ## Privacy policy
 
-This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it, with these exceptions, all to GitHub and all reads of public files: Anvil checks for a new version of itself at start-up and every 6 hours (on by default; turn it off in Settings, Privacy and updates), and the Engines and Dashboard pages read the engines' public release lists to show which versions exist. These requests send nothing about you or your PC beyond what any web request carries.
+See [Privacy and safety](docs/PRIVACY-AND-SAFETY.md#network-calls) for destinations, data, service policies and removal instructions. Anvil has no telemetry or Anvil account. Network services see connection information including your IP address.
 
-The [news and engine feed](docs/FEED.md) contacts `anvil.neorgon.com` only when you choose **Refresh feed**. The feed supplies reading material and project links. It cannot install software, change server settings or update Anvil.
-
-Every network call Anvil can make, every folder it writes and how to remove it completely are listed in [docs/PRIVACY-AND-SAFETY.md](docs/PRIVACY-AND-SAFETY.md). Benchmark sharing is opt-in; what it sends is in [docs/COMMUNITY.md](docs/COMMUNITY.md). There is no telemetry and no account.
+- **Automatic traffic.** Anvil checks configured engine addresses for running models. Adding a remote address permits probes to that server. GitHub checks for Anvil and engine updates are on by default. You can turn them off in the welcome guide before the first check or later in Settings → Privacy and updates. They run at startup, every six hours and for engine versions on Engines and Dashboard. Updates can download in the background. Installation requires confirmation. A GitHub API token from the environment may be used.
+- **Community and news.** By default Community waits for a request. You can choose automatic results or bundled reports on this device. [Publishing a benchmark](docs/COMMUNITY.md) requires enabling sharing and choosing Share. Creating a public short link is a separate action. The [editorial feed](docs/FEED.md) refreshes on request.
+- **Optional services.** Online model searches, downloads, hosted tests, remote engines and tools contact their providers. The model you select receives chat content, which can include document excerpts and tool results. Use a local engine and keep online tools off for private work.
 
 ## Reporting a problem
 
-If you believe a file signed for Anvil is malicious, was not built from this repository, or breaks this policy, report it as described in [SECURITY.md](SECURITY.md), or to SignPath Foundation directly through [signpath.org](https://signpath.org).
+If a download appears unsafe, inconsistent with the published source or in violation of this policy, follow [SECURITY.md](SECURITY.md). Include the tag, filename and digest. Keep keys, conversations and private paths out of reports.

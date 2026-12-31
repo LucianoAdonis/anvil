@@ -1,19 +1,15 @@
 file,sha256,review
-src/assets/engines/llamacpp.svg,ce48c0f8e98aa4099b6f04a65b76bc32bc00c8fa39d58f15da9b73905f1918f1,mark: review docs/ENGINE-LOGOS.md
-src/assets/integrations/curl.svg,e1686432a1d35991f4a48b8a4ccaaa9d5a009c9ad116b2accd4e0e5b0389d417,mark: review docs/INTEGRATION-LOGOS.md
 src/assets/previews/kdiskmark.webp,42248b88b113b9e740917211a9c2bdf1811fedc2de0032ee7ca9bd391159a71c,screenshot: review docs/OTHER-BENCHMARKS.md
 src/assets/previews/macmon.webp,80a03c9be05230ef67162dccf90af4cf11307240b70a224370ebb6318926e921,screenshot: review docs/OTHER-BENCHMARKS.md
 src/assets/previews/memtest86plus.webp,5a3a5fef0a96d1088e1b24728146a490bbfa9431bced51f40a93faea72ed6e6f,screenshot: review docs/OTHER-BENCHMARKS.md
-src/assets/tools/git.svg,1080a5430edb6278dc03e4b04efc16c8bed5b943408d648ad721a28836814220,mark: review docs/TOOL-LOGOS.md
-src/assets/tools/github.svg,bce494189797623c34e39a41c2c38a132bdca23ce4e6ac06b70116ed7e91ce26,mark: review docs/TOOL-LOGOS.md
 public/favicon-32.png,02fea41d718fdb3c02de913a4203f1b0c2a6ea33b2c10cad9cd3783c032c0c7f,Anvil artwork
 public/favicon.svg,b2922dca60547d847c815f88537f082677755fdce80aff7b0105b3910d33fa58,Anvil artwork
-public/fonts/d-din/COPYING.txt,59e505e11e6da3ac3020eb6b4163f4d0382524183db660bf52a08234c764b2e5,D-DIN: OFL-1.1 and COPYING.txt
-public/fonts/d-din/D-DIN-Bold.woff2,9007288706aafe9616f96be4e856fe91722056c40ea579bbfcd95993a6e82e34,D-DIN: OFL-1.1 and COPYING.txt
-public/fonts/d-din/D-DIN.woff2,41b210fad6e9eaa120e032bb945a2e4cf30dece4de3657ec0dc42732ba472740,D-DIN: OFL-1.1 and COPYING.txt
-public/fonts/d-din/D-DINCondensed-Bold.woff2,ba78aaedb4ff282c63c1aa5e35a5fcfff69b1a349bba6dc7c040631069b4bc29,D-DIN: OFL-1.1 and COPYING.txt
-public/fonts/d-din/D-DINCondensed.woff2,662bb4d950dbe9772c180362867645a5100ee98599495354d006d84063dd1f96,D-DIN: OFL-1.1 and COPYING.txt
-public/fonts/d-din/README.md,e94ffe426366f6c977df8dab9fd8e2b95b93a3914638f1f022fb25421ada5f63,D-DIN: OFL-1.1 and COPYING.txt
+public/fonts/d-din/COPYING.txt,59e505e11e6da3ac3020eb6b4163f4d0382524183db660bf52a08234c764b2e5,"D-DIN under OFL-1.1, reserved names apply"
+public/fonts/d-din/D-DIN-Bold.woff2,9007288706aafe9616f96be4e856fe91722056c40ea579bbfcd95993a6e82e34,"D-DIN under OFL-1.1, reserved names apply"
+public/fonts/d-din/D-DIN.woff2,41b210fad6e9eaa120e032bb945a2e4cf30dece4de3657ec0dc42732ba472740,"D-DIN under OFL-1.1, reserved names apply"
+public/fonts/d-din/D-DINCondensed-Bold.woff2,ba78aaedb4ff282c63c1aa5e35a5fcfff69b1a349bba6dc7c040631069b4bc29,"D-DIN under OFL-1.1, reserved names apply"
+public/fonts/d-din/D-DINCondensed.woff2,662bb4d950dbe9772c180362867645a5100ee98599495354d006d84063dd1f96,"D-DIN under OFL-1.1, reserved names apply"
+public/fonts/d-din/README.md,e94ffe426366f6c977df8dab9fd8e2b95b93a3914638f1f022fb25421ada5f63,"D-DIN under OFL-1.1, reserved names apply"
 src-tauri/icons/128x128.png,40692b415eb0aece8d0168e2de2bddbcd6ab50d88c45e3b73d660997e1d91714,Anvil artwork
 src-tauri/icons/128x128@2x.png,d6fa5c1537f30ee6eee082df6789c0769418f6fa2f2bdced45d2b048bbb36d4b,Anvil artwork
 src-tauri/icons/32x32.png,9dd7b74819d593ee70b92ecd1b82927802feb3811dce18c22a50427bd7f6d0f7,Anvil artwork
@@ -31,5 +27,5 @@ src-tauri/icons/StoreLogo.png,e4f0cef6e804ca9618409fa4b4133afd705a4280c63f11b1a6
 src-tauri/icons/icon.icns,e8ec261fc5eac9422a0e183c53668bb3bf65f9932a0c1fbc80327f9f96aa980d,Anvil artwork
 src-tauri/icons/icon.ico,93fb15c4f51e46127a8c7f09a58f40cee2fb8d838a067579461e32a3b67a589c,Anvil artwork
 src-tauri/icons/icon.png,81175807b68f3b6778e7a14f20b43a67d2e9c1073448319b5ae79180bd975154,Anvil artwork
-cargo:webview2-com-sys@0.39.1/x64/WebView2LoaderStatic.lib,89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8,native input: see README.md
-cargo:windows_x86_64_msvc@0.53.1/lib/windows.0.53.0.lib,34b8a86432177dc82c1fe0d34a941502e27a3b3f36bd7e54d6b96a70530bb285,native input: see README.md
+cargo:webview2-com-sys@0.39.1/x64/WebView2LoaderStatic.lib,89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8,"Microsoft.Web.WebView2 1.0.3800.47 static loader, separate SDK license and notice"
+cargo:windows_x86_64_msvc@0.53.1/lib/windows.0.53.0.lib,34b8a86432177dc82c1fe0d34a941502e27a3b3f36bd7e54d6b96a70530bb285,"windows-rs MSVC import library, MIT selected from MIT OR Apache-2.0"
