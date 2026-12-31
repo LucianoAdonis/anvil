@@ -1,0 +1,28 @@
+---
+slug: anvil-0-13-1
+title: Revisa los ajustes antes de repetir una prueba con Anvil v0.13.1
+description: Quick ahora indica el contexto exacto que necesita. Lee la comparación en español, define un objetivo en la terminal y verifica las descargas para Windows y Mac.
+date: 2026-12-31
+tags: versión, benchmarks, llama.cpp
+---
+<p class="tldr"><strong>Anvil v0.13.1 ya está disponible para Windows y Mac.</strong> Quick necesita al menos <strong>4.646 tokens por slot</strong>. Anvil ahora muestra la cifra exacta. Si el servidor reparte 8.192 tokens en dos slots iguales, a cada solicitud le quedan 4.096 y la prueba no cabe.</p>
+<p><a href="/es/#download">Descargar Anvil</a> · <a href="https://github.com/LucianoAdonis/anvil/releases/tag/v0.13.1">Novedades y archivos</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/releases/0.13.1-verification.md">Verificación de los instaladores y hashes SHA-256</a></p>
+
+<h2>Antes de actualizar llama.cpp</h2>
+<ol>
+  <li>Abre <strong>Benchmarks → Prueba de velocidad → Quick</strong>. Elige llama.cpp, confirma el modelo cargado y revisa el contexto por slot. Si cambias algún ajuste para que quepa la prueba, guarda un nuevo resultado de referencia antes de actualizar.</li>
+  <li>Usa el mismo equipo, la misma versión de Anvil y el mismo archivo del modelo. Mantén el backend, la carga en la GPU, el contexto, la caché, el muestreo y los slots en paralelo. Deja el razonamiento desactivado en ambas pruebas. Cambia solo la versión de llama.cpp.</li>
+  <li>Abre el resultado guardado y elige <strong>Repetir esta prueba → Ejecutar la repetición</strong>. Compara por separado la espera hasta el primer token y la velocidad de generación para el chat breve y la entrada de 4K. Ahora puedes leer las cinco mediciones de Quick y sus explicaciones en español.</li>
+</ol>
+<p>Si te sorprende el resultado, vuelve a probar la versión original con los mismos ajustes y la misma pausa entre pruebas. Si sus tiempos también cambian mucho, la comparación es inconclusa. Anota las advertencias y cada intento en la <a href="comparison.md" download="anvil-v0.13.1-comparacion.md">plantilla de la v0.13.1</a>.</p>
+
+<h2>Otros cambios</h2>
+<p>La ayuda de <code>anvil change</code> y <code>anvil targets</code> explica cómo definir un objetivo positivo. Por ejemplo, <code>--first-ms 500</code> fija un límite de medio segundo para recibir el primer token. Al iniciar un chat verás ejemplos de preguntas. También mejoramos las consultas sobre carpetas, los mensajes de error de red y la interfaz en ventanas pequeñas.</p>
+
+<h2>Instalación y actualización</h2>
+<p>Si ya usas Anvil, haz clic en la versión de la barra lateral para buscar actualizaciones. Si activaste las comprobaciones automáticas, Anvil puede descargar la actualización en segundo plano. Tú confirmas la instalación y el reinicio. Verificamos las instalaciones nuevas y las actualizaciones desde la v0.13.0 en Windows, Mac con Intel y Mac con chip de Apple.</p>
+<p>Las dos imágenes de disco para Mac están firmadas y notarizadas. Los instaladores y la herramienta de terminal para Windows aún no tienen firma. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">Verifica la descarga de Windows</a> con el hash publicado.</p>
+
+<h2>Prueba una actualización o ayuda a mejorar la guía</h2>
+<p><a href="/es/blog/llama-cpp-update/">Inscríbete en el piloto</a> hasta el 28 de enero de 2027 o hasta completar los cinco cupos. La inscripción en GitHub es pública. Las mediciones pueden quedarse en tu equipo. También puedes <a href="https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml">compartir una comparación pública</a> o <a href="https://github.com/LucianoAdonis/anvil/blob/main/CONTRIBUTING.md#first-contribution-without-an-installation">sugerir una instrucción más clara</a> en español o inglés.</p>
+<p>Si hiciste las pruebas con esta versión, cita a <a href="https://orcid.org/0009-0008-8239-8011">Luciano Adonis Villarroel (ORCID)</a>, Anvil v0.13.1 (2026), <a href="https://doi.org/10.5281/zenodo.25843091">DOI de Zenodo 10.5281/zenodo.25843091</a>. Incluye ambas versiones del motor.</p>

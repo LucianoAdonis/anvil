@@ -208,7 +208,9 @@ Sharing is opt-in (Settings). What is sent, how the Convex endpoint protects its
 
 ## Cite Anvil
 
-For **v0.13.0**, cite [Luciano Adonis Villarroel](https://orcid.org/0009-0008-8239-8011) (2026). *Anvil: A desktop app and CLI for running and benchmarking local language models* (v0.13.0). Zenodo. [https://doi.org/10.5281/zenodo.25834240](https://doi.org/10.5281/zenodo.25834240). [Release verification](docs/releases/0.13.0-verification.md) includes the installer checks and archive details.
+For **v0.13.1**, cite [Luciano Adonis Villarroel](https://orcid.org/0009-0008-8239-8011) (2026). *Anvil: A desktop app and CLI for running and benchmarking local language models* (v0.13.1). Zenodo. [https://doi.org/10.5281/zenodo.25843091](https://doi.org/10.5281/zenodo.25843091). [Release verification](docs/releases/0.13.1-verification.md) includes the installer and updater checks, download hashes and archive details.
+
+For v0.13.0, use its [version DOI](https://doi.org/10.5281/zenodo.25834240) and [verification report](docs/releases/0.13.0-verification.md).
 
 Copy the citation for the build you used from **Settings → About → Cite this version of Anvil**. Use that version’s DOI when available or link its exact [GitHub release](https://github.com/LucianoAdonis/anvil/releases). Use the [all-versions DOI](https://doi.org/10.5281/zenodo.25834237) for the project as a whole. See the [citation metadata](CITATION.cff).
 
