@@ -8,6 +8,8 @@ app="$RUNNER_TEMP/Anvil.app"
 test "$EXE" = "$app/Contents/MacOS/anvil-app"
 export ANVIL_HOME="$RUNNER_TEMP/anvil-data"
 mkdir "$ANVIL_HOME"
+# Use the saved first-run choice. Since v0.13.0 a new profile waits for the guide.
+printf '%s\n' '{"onboarded":true,"update_checks":true,"experience":"expert","ports":[]}' > "$ANVIL_HOME/settings.json"
 log="$ANVIL_HOME/logs/anvil.log"
 cd "$RUNNER_TEMP"
 "$EXE" > anvil-run.log 2>&1 &
