@@ -29,27 +29,45 @@ class FeedTests(unittest.TestCase):
                 self.assertNotIn("<!-- feed:", page)
                 self.assertEqual(page.count("data-published="), len(snapshot["items"]))
 
-    def test_release_article_connects_readers_to_the_localized_comparison(self):
-        slug = "anvil-0-13-0"
-        for lang, prefix in (("en", ""), ("es", "es/")):
-            home = feed.SITE / prefix
-            page = (home / "index.html").read_text(encoding="utf-8")
-            self.assertIn('href="blog/' + slug + '/"', page)
-            title = feed.read_posts(home / "blog/feed.xml", lang)[slug][1]
-            self.assertIn("v0.13.0", title)
-            folder = home / "blog" / slug
-            post = (folder / "index.html").read_text(encoding="utf-8")
-            for target in ("/" + prefix + "blog/llama-cpp-update/", 'href="comparison.md"',
-                           "issues/new?template=benchmark-submission.yml", "CONTRIBUTING.md",
-                           "https://orcid.org/0009-0008-8239-8011", "releases/tag/v0.13.0"):
-                self.assertIn(target, post)
-            template = (folder / "comparison.md").read_text(encoding="utf-8")
-            for text in (post, template):
-                self.assertIn("https://doi.org/10.5281/zenodo.25834240", text)
-            self.assertIn("TTFT", template)
-            self.assertIn("4K", template)
-            for field in (("thinking", "parallel slots") if lang == "en" else ("razonamiento", "cupos en paralelo")):
-                self.assertIn(field, template.lower())
+    def test_latest_release_leads_the_feed_and_links_to_public_verification(self):
+        items = feed.build(feed.read_source(), 42)["items"]
+        news, article = items[:2]
+        self.assertEqual((news["kind"], news["id"]), ("news", "anvil-0-13-1-release"))
+        self.assertEqual((article["kind"], article["id"]), ("article", "anvil-0-13-1"))
+        self.assertNotIn("anvil-0-13-0-release", [item["id"] for item in items])
+        for lang, prefix, minimum in (("en", "", "4,646"), ("es", "es/", "4.646")):
+            page = (feed.SITE / prefix / "index.html").read_text(encoding="utf-8")
+            self.assertIn('href="blog/anvil-0-13-1/"', page)
+            self.assertIn("v0.13.1", news["title"][lang])
+            self.assertIn(minimum, news["body"][lang])
+            self.assertIn('href="/' + prefix + 'blog/anvil-0-13-1/"', feed.render_item(article, lang))
+            post = (feed.SITE / prefix / "blog/anvil-0-13-1/index.html").read_text(encoding="utf-8")
+            self.assertIn(minimum, post)
+            self.assertIn("docs/releases/0.13.1-verification.md", post)
+            self.assertIn("/blog/anvil-0-13-1/comparison.md",
+                          (feed.SITE / prefix / "blog/llama-cpp-update/index.html").read_text(encoding="utf-8"))
+
+    def test_release_articles_keep_their_own_citations_and_localized_worksheets(self):
+        for version, record in (("0.13.0", "25834240"), ("0.13.1", "25843091")):
+            for lang, prefix in (("en", ""), ("es", "es/")):
+                with self.subTest(version=version, lang=lang):
+                    slug = "anvil-" + version.replace(".", "-")
+                    blog = feed.SITE / prefix / "blog"
+                    title = feed.read_posts(blog / "feed.xml", lang)[slug][1]
+                    self.assertIn("v" + version, title)
+                    post = (blog / slug / "index.html").read_text(encoding="utf-8")
+                    for target in ("/" + prefix + "blog/llama-cpp-update/", 'href="comparison.md"',
+                                   "issues/new?template=benchmark-submission.yml", "CONTRIBUTING.md",
+                                   "https://orcid.org/0009-0008-8239-8011", "releases/tag/v" + version):
+                        self.assertIn(target, post)
+                    template = (blog / slug / "comparison.md").read_text(encoding="utf-8")
+                    for text in (post, template):
+                        self.assertIn("https://doi.org/10.5281/zenodo." + record, text)
+                    self.assertIn("TTFT", template)
+                    self.assertIn("4K", template)
+                    fields = ("thinking", "parallel slots") if lang == "en" else ("razonamiento", "cupos en paralelo")
+                    for field in fields:
+                        self.assertIn(field, template.lower())
 
     def test_pilot_links_and_expiry(self):
         snapshot = feed.build(feed.read_source(), 42)
