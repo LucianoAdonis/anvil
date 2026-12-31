@@ -60,7 +60,7 @@ export function LoadedModel({ choices, selected, onChange, newcomer, onOpen }: {
       <div className="stack" aria-live="polite">
         <p className="small muted num">
           {details.join(" · ")}
-          {check && <>{" · "}{t("Quick needs about {needed} tokens per request", { needed: tokensText(check.needed) })}</>}
+          {check && <>{" · "}{t("Quick needs at least {needed} tokens per request", { needed: tokensText(check.needed) })}</>}
         </p>
         {check && check.short.length > 0 && (
           <Notice tone="warn">{t("The loaded context is too short for Quick. Try reloading with {quick} context before testing.", { quick: tokensText(loadContextFor(quick)) })}</Notice>

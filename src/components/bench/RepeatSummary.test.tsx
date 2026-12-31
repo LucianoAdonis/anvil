@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { repeatReview } from "../../test/fixtures";
+import { setLang } from "../../lib/i18n";
 import { RepeatSummary } from "./RepeatTest";
 
 it("isolates regressions and review reasons without suppressing run warnings or recalculating trends", async () => {
@@ -25,6 +26,23 @@ it("isolates regressions and review reasons without suppressing run warnings or 
   expect(rows.queryByText(/%/)).toBeNull();
   await user.selectOptions(select, "all");
   expect(rows.getAllByRole("row")).toHaveLength(5);
+});
+
+it("translates Quick row labels and their explanations without changing the measurements", async () => {
+  await setLang("es");
+  try {
+    const measure = { ...repeatReview.measures[0], detail: "5 samples" };
+    const names = ["Short chat · first token", "Short chat · writing", "4K prompt · first token", "4K prompt · writing", "4K prompt · prompt processing", "Custom ##1"];
+    const measures = names.map(metric => ({ ...measure, metric }));
+    render(<RepeatSummary review={{ measures, notes: [] }} />);
+    for (const label of ["Chat corto · primer token", "Chat corto · generación", "Prompt de 4K · primer token", "Prompt de 4K · generación", "Prompt de 4K · procesamiento de la entrada", "Custom ##1"]) {
+      expect(screen.getByText(label)).toBeVisible();
+    }
+    expect(screen.getAllByText(measure.after)).toHaveLength(6);
+    expect(screen.getByLabelText(/Chat corto · primer token/)).toBeInTheDocument();
+  } finally {
+    await setLang("en");
+  }
 });
 
 it("exposes the recorded sample counts and noise rule on demand", async () => {

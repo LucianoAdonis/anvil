@@ -89,7 +89,7 @@
         <h2>Antes de actualizar</h2>
         <p>Elige qué te importa más. ¿Empieza antes la respuesta cuando la entrada es larga? ¿Se mantiene la velocidad al generar texto? Una versión puede mejorar una cosa y empeorar la otra.</p>
         <ol>
-          <li>Con tu modelo en ejecución, abre <strong>Benchmarks → Prueba de velocidad → Quick</strong> en Anvil. Reserva unos 4.500 tokens de contexto por solicitud. Guarda el resultado y anota la versión de llama.cpp.</li>
+          <li>Con tu modelo en ejecución, abre <strong>Benchmarks → Prueba de velocidad → Quick</strong> en Anvil. Elige llama.cpp como motor. Quick requiere al menos 4.646 tokens de contexto por solicitud. Si el modelo y la memoria lo permiten, usa 8.192 por slot en ambas pruebas. Si tienes varios slots, comprueba el contexto disponible en cada uno. Guarda el resultado y anota la versión de llama.cpp.</li>
           <li>Actualiza solo llama.cpp. Mantén el mismo equipo, versión de Anvil, archivo del modelo, cuantización, motor de cómputo, carga en GPU, contexto, política de caché, muestreo y cupos en paralelo. Deja el razonamiento desactivado por defecto.</li>
           <li>Carga el mismo modelo, abre el resultado inicial y elige <strong>Repetir esta prueba → Ejecutar la repetición</strong>. En <strong>Qué cambió</strong>, compara la mediana de la espera hasta el primer token en milisegundos y la velocidad de generación en tokens por segundo. Revisa por separado el chat breve y la entrada de 4K.</li>
         </ol>

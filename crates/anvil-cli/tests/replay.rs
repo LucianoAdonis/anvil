@@ -135,6 +135,8 @@ fn saved_workload_history_and_regression_exit_code() {
         if i == 2 { trial.repeat_of = Some("private-0".into()); }
         store.save_result(&trial).unwrap();
     }
+    run("change private-0 private-2 --intent build --meet 95", false);
+    run("targets private-0 --meet 95", false);
     let check = run("change private-0 private-2 --intent build --min-tps 25 --gate --json", true);
     assert_eq!(as_json(&check)["clears"], true);
     assert!(!check.contains("private-") && !check.contains("stamp"));
