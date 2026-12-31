@@ -89,7 +89,7 @@
         <h2>Before you update</h2>
         <p>Pick the question that matters to you. Does a reply start sooner after a long prompt? Does it keep writing as fast? A build can help with one and hurt the other.</p>
         <ol>
-          <li>With your model running, open <strong>Benchmarks → Speed suite → Quick</strong> in Anvil. Allow about 4.5K context per request. Save the result and note the build.</li>
+          <li>With your model running, open <strong>Benchmarks → Speed suite → Quick</strong> in Anvil. Select llama.cpp as the engine. Quick requires at least 4,646 tokens of context per request. If your model and memory allow, use 8,192 per slot for both runs. With multiple slots, check the context available to each one. Save the result and note the build.</li>
           <li>Update only llama.cpp. Keep the same machine, Anvil version, model file, quantization, backend, GPU offload, context, cache policy, sampler and parallel slots. Keep thinking off by default.</li>
           <li>Load the same model, open the original result and select <strong>Repeat this test → Run repeat</strong>. In <strong>What changed</strong>, read the median time to first token in milliseconds and decode speed in tokens per second separately for short chat and the 4K prompt.</li>
         </ol>

@@ -13,11 +13,9 @@ export function suiteContext(suite: Suite): number {
   return suite.scenarios.reduce((m, sc) => Math.max(m, scenarioContext(sc)), 0);
 }
 
-/** 64 -> "64", 4096 -> "4K", 4646 -> "4.5K", 131072 -> "128K". */
+/** Keep exact multiples of 1024 compact. Rounding 4646 to 4.5K would suggest 4608 fits. */
 export function tokensText(n: number): string {
-  if (n < 1000) return String(n);
-  const k = n / 1024;
-  return `${Number.isInteger(k) ? k : k.toFixed(1)}K`;
+  return n >= 1024 && n % 1024 === 0 ? (n / 1024) + "K" : String(n);
 }
 
 /** A context to load a model with for this suite: what it needs, rounded up to 4K, at least 8K. */

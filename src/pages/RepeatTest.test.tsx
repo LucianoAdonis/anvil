@@ -81,7 +81,7 @@ describe("Repeat this test", () => {
   });
 
   it("refreshes after a missing model and requires an explicit choice with enough context", async () => {
-    const short = { ...target, base_url: "http://127.0.0.1:8888", endpoint: "loopback:8888", context: 2048 };
+    const short = { ...target, base_url: "http://127.0.0.1:8888", endpoint: "loopback:8888", context: 4608 };
     vi.mocked(benchApi.repeatPreview).mockResolvedValueOnce({ ...f.repeatPreview, targets: [] })
       .mockResolvedValueOnce({ ...f.repeatPreview, targets: [short, target] });
     await openRepeat();
@@ -91,7 +91,7 @@ describe("Repeat this test", () => {
     const select = await screen.findByRole("combobox", { name: "Loaded model" });
     expect(run()).toBeDisabled();
     await userEvent.selectOptions(select, "0");
-    expect(screen.getByText(/reload with more context/i)).toBeVisible();
+    expect(screen.getByText(/at least 4646 tokens per request.*reload with more context/i)).toBeVisible();
     expect(run()).toBeDisabled();
     await userEvent.selectOptions(select, "1");
     expect(run()).toBeEnabled();

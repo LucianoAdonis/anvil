@@ -24,7 +24,8 @@ describe("suite context", () => {
   it("writes token counts briefly", () => {
     expect(tokensText(64)).toBe("64");
     expect(tokensText(4096)).toBe("4K");
-    expect(tokensText(4646)).toBe("4.5K");
+    expect(tokensText(4608)).toBe("4608");
+    expect(tokensText(4646)).toBe("4646");
     expect(tokensText(131072)).toBe("128K");
   });
 
@@ -32,6 +33,15 @@ describe("suite context", () => {
     expect(loadContextFor(quick)).toBe(8192);
     expect(loadContextFor({ ...quick, scenarios: [{ ...quick.scenarios[1], prompt_tokens: 16384 }] })).toBe(20480);
     expect(loadContextFor(undefined)).toBe(8192);
+  });
+
+  it("distinguishes a 4.5K slot from the actual minimum for Quick", () => {
+    for (const n of [4500, 4608, 4645, 4646, 8192]) {
+      const model = { id: "qa", loaded: true, context_length: n, quantization: null, embedding: false };
+      const check = checkContext(quick, model, "llamacpp");
+      expect(check.short.length > 0).toBe(n < 4646);
+      expect(tokensText(check.needed)).toBe("4646");
+    }
   });
 
   it("flags scenarios that do not fit the loaded context", () => {

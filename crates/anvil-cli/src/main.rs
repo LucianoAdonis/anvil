@@ -48,12 +48,14 @@ USAGE:
                                    for a consistent regression, mixed outcomes or a review.
   anvil change BASELINE REPEAT --intent build|slots|context|cache|control
                [--first-ms N] [--reply-ms N] [--min-tps N] [--meet PERCENT] [--json] [--gate]
-                                   Verify one intended change and check a direct repeat against
-                                   targets. --gate also requires no regression or review flags.
+                                   Set at least one positive target with --first-ms, --reply-ms
+                                   or --min-tps. Verify one change in a direct repeat.
+                                   --gate also requires no regression or review flags.
   anvil targets ID [--first-ms N] [--reply-ms N] [--min-tps N] [--meet PERCENT]
                    [--scenario SCENARIO] [--json] [--gate]
-                                   Check one or more targets per recorded request, requiring
-                                   100% by default. --gate fails on misses or inconclusive data.
+                                   Set at least one positive target with --first-ms, --reply-ms
+                                   or --min-tps. Require 100% of requests to meet the targets
+                                   by default. --gate fails on misses or inconclusive data.
   anvil capacity ID ID ID ... [--p95 SEC] [--wall SEC] [--fairness RATIO] [--min-tps RATE]
                                    [--require-agents N] [--json]  Check measured agent counts
                                    offline. Require p95 under 10 s by default, no failed turns.
