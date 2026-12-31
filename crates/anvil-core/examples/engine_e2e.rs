@@ -168,7 +168,7 @@ fn runs_path() -> PathBuf {
 fn pid_alive(pid: u32) -> bool {
     #[cfg(unix)]
     {
-        unix_signal::send(pid as i32, 0)
+        i32::try_from(pid).is_ok_and(|p| unix_signal::send(p, 0))
     }
     #[cfg(windows)]
     {
@@ -687,13 +687,81 @@ async fn stop_run(dir: &Path, runs: &mut [Run], key: &str) -> Result<()> {
 fn signal_group(pid: u32, kill: bool) {
     #[cfg(unix)]
     {
-        unix_signal::send(-(pid as i32), if kill { 9 } else { 15 });
+        if let Ok(p) = i32::try_from(pid) {
+            unix_signal::send(-p, if kill { 9 } else { 15 });
+        }
     }
     #[cfg(windows)]
     {
         let _ = kill;
         let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).output();
     }
+}
+
+/// The pid `stop` was given. Never 0 or 1: to kill(2) those are the harness's own process group
+/// and init.
+fn stop_target(s: &str) -> Result<u32> {
+    match s.parse::<u32>() {
+        Ok(p) if p > 1 && i32::try_from(p).is_ok() => Ok(p),
+        _ => Err(Error::Invalid(format!("'{s}' is not the pid of an engine"))),
+    }
+}
+
+/// `stop <pid>`: end a process and what it started, as the app's `engines_run::stop_pid` does
+/// (TERM to the group, KILL after `grace` when the leader is still there), then check that
+/// nothing is left. A pid that leads no group (not started by Anvil or `launch`) is signalled
+/// alone. Returns what happened; an error when nothing was stopped or something still runs.
+#[cfg(unix)]
+fn stop_pid(pid: u32, grace: Duration) -> Result<String> {
+    use unix_signal::send;
+    let id = i32::try_from(pid).map_err(|_| Error::Invalid(format!("{pid} is not a pid")))?;
+    // A group outlives its leader while any member runs, so look for the group first.
+    let target = if send(-id, 0) {
+        -id
+    } else if send(id, 0) {
+        id
+    } else {
+        return Err(Error::Other(format!("no process {pid} that this user can stop")));
+    };
+    let what = if target < 0 { "process group" } else { "process (it leads no group, so its children were not signalled)" };
+    let gone_within = |max: Duration| {
+        let until = Instant::now() + max;
+        while send(target, 0) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        !send(target, 0)
+    };
+    if !send(target, 15) {
+        return Err(Error::Other(format!("could not signal {what} {pid}")));
+    }
+    if gone_within(grace) {
+        return Ok(format!("stopped {what} {pid} with TERM"));
+    }
+    if !send(id, 0) {
+        return Err(Error::Other(format!("{pid} exited, but processes it started ignore TERM and still run (group {pid}); the app would leave them too")));
+    }
+    send(target, 9);
+    if gone_within(Duration::from_secs(5)) {
+        return Ok(format!("{what} {pid} ignored TERM for {:.1} s and was ended with KILL", grace.as_secs_f64()));
+    }
+    Err(Error::Other(format!("{what} {pid} still runs after KILL")))
+}
+
+/// `stop <pid>` on Windows: the whole tree at once, as the app does.
+#[cfg(windows)]
+fn stop_pid(pid: u32, grace: Duration) -> Result<String> {
+    if !pid_alive(pid) {
+        return Err(Error::Other(format!("no process {pid}")));
+    }
+    let out = Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).output()?;
+    let until = Instant::now() + grace;
+    while pid_alive(pid) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    if pid_alive(pid) {
+        return Err(Error::Other(format!("{pid} still runs: {}", String::from_utf8_lossy(&out.stderr).trim())));
+    }
+    Ok(format!("stopped process tree {pid}"))
 }
 
 /// Wait until the server answers with a model (up to `max`), printing how long it took.
@@ -820,11 +888,11 @@ async fn main() -> Result<()> {
     let store = Store::open(Store::default_root())?;
     let dir = store.engines_dir();
     match a.first().map(String::as_str) {
-        Some("plan") => println!("{}", serde_json::to_string_pretty(&install::install_plan(kind(&arg(1)), Os::current()))?),
+        Some("plan") => println!("{}", serde_json::to_string_pretty(&install::install_plan_here(kind(&arg(1))))?),
         Some("find") => println!("{}", serde_json::to_string_pretty(&install::find_installation(kind(&arg(1)), &dir))?),
         Some("install") => {
             let k = kind(&arg(1));
-            let plan = install::install_plan(k, Os::current());
+            let plan = install::install_plan_here(k);
             if plan.release.is_some() {
                 let hw = tokio::task::spawn_blocking(hardware::detect).await.unwrap();
                 let tag = release_install::install_release(&dir, k, (Os::current(), hw.primary_gpu_vendor(), std::env::consts::ARCH), Default::default(), &Default::default(), |m| println!("  {m}")).await?;
@@ -868,17 +936,15 @@ async fn main() -> Result<()> {
             spawn_engine(&dir, &p, &log)?;
         }
         Some("stop") => {
-            // What `engines_run::stop` does: kill the process tree, then (KoboldCpp) remove the
-            // unpacked copy its one-file build leaves in the temp folder.
+            // What the app does: end the process tree, then (KoboldCpp) remove the unpacked copy
+            // its one-file build leaves in the temp folder.
             let k = kind(&arg(1));
-            let pid: u32 = arg(2).parse().expect("pid");
-            let st = if cfg!(windows) {
-                Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).output()?
-            } else {
-                Command::new("kill").args(["-TERM", &pid.to_string()]).output()?
-            };
-            println!("{}", String::from_utf8_lossy(&st.stdout).trim());
-            if k == EngineKind::KoboldCpp {
+            let pid = stop_target(&arg(2))?;
+            let stopped = stop_pid(pid, Duration::from_secs(5));
+            if let Ok(what) = &stopped {
+                println!("{what}");
+            }
+            if k == EngineKind::KoboldCpp && !pid_alive(pid) {
                 std::thread::sleep(Duration::from_millis(500));
                 let temp = std::env::temp_dir();
                 let names: Vec<String> = std::fs::read_dir(&temp)?.flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
@@ -887,6 +953,7 @@ async fn main() -> Result<()> {
                     println!("removed {n}: {r:?}");
                 }
             }
+            stopped?;
         }
         Some("help") => {
             let exe = match a.get(1) {
@@ -1046,4 +1113,98 @@ async fn main() -> Result<()> {
         _ => eprintln!("see the header of crates/anvil-core/examples/engine_e2e.rs"),
     }
     Ok(())
+}
+
+/// The harness's own process handling, on stand-in shell processes (never an engine).
+/// `[[example]] test = true` in Cargo.toml makes `cargo test` run these.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stop_never_takes_a_pid_that_means_something_else() {
+        for bad in ["", "0", "1", "-5", "abc", "4294967295", "2147483648"] {
+            assert!(stop_target(bad).is_err(), "{bad:?} was accepted");
+        }
+        assert_eq!(stop_target("4321").unwrap(), 4321);
+    }
+
+    #[cfg(unix)]
+    mod unix {
+        use super::*;
+        use std::io::{BufRead, BufReader};
+        use std::os::unix::process::CommandExt;
+
+        /// A shell script and the pid it prints once it is ready. A thread waits for the shell,
+        /// as init does for an engine whose harness has exited; a zombie would look alive.
+        struct Fake {
+            pid: u32,
+            printed: u32,
+        }
+
+        fn fake(script: &str, own_group: bool) -> Fake {
+            let mut cmd = Command::new("sh");
+            cmd.args(["-c", script]).stdin(Stdio::null()).stdout(Stdio::piped());
+            if own_group {
+                cmd.process_group(0);
+            }
+            let mut child = cmd.spawn().unwrap();
+            let mut line = String::new();
+            BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+            let pid = child.id();
+            std::thread::spawn(move || child.wait());
+            Fake { pid, printed: line.trim().parse().unwrap() }
+        }
+
+        fn gone(pid: u32) -> bool {
+            let until = Instant::now() + Duration::from_secs(5);
+            while pid_alive(pid) && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            !pid_alive(pid)
+        }
+
+        #[test]
+        fn stop_ends_what_the_engine_started_too() {
+            // The shape of llama-swap: the pid Anvil knows, and a server it started.
+            let f = fake("sleep 30 & echo $!; wait", true);
+            assert!(pid_alive(f.printed));
+            let said = stop_pid(f.pid, Duration::from_secs(5)).unwrap();
+            assert!(said.contains("with TERM"), "{said}");
+            assert!(gone(f.pid) && gone(f.printed));
+        }
+
+        #[test]
+        fn stop_kills_an_engine_that_ignores_term() {
+            let f = fake("trap '' TERM; echo $$; while :; do sleep 0.1; done", true);
+            let said = stop_pid(f.pid, Duration::from_millis(400)).unwrap();
+            assert!(said.contains("KILL"), "{said}");
+            assert!(gone(f.pid));
+        }
+
+        #[test]
+        fn stop_reports_a_child_that_outlives_the_engine() {
+            let f = fake("(trap '' TERM; while :; do sleep 0.1; done) & echo $!; wait", true);
+            // Give the child time to set its trap.
+            std::thread::sleep(Duration::from_millis(300));
+            let e = stop_pid(f.pid, Duration::from_millis(600)).unwrap_err().to_string();
+            unix_signal::send(-(f.pid as i32), 9);
+            assert!(e.contains("still run"), "{e}");
+        }
+
+        #[test]
+        fn stop_works_on_a_pid_that_leads_no_group() {
+            let f = fake("echo $$; exec sleep 30", false);
+            let said = stop_pid(f.pid, Duration::from_secs(5)).unwrap();
+            assert!(said.contains("leads no group"), "{said}");
+            assert!(gone(f.pid));
+        }
+
+        #[test]
+        fn stop_says_when_nothing_runs() {
+            let f = fake("echo $$", true);
+            assert!(gone(f.pid));
+            assert!(stop_pid(f.pid, Duration::from_secs(1)).is_err());
+        }
+    }
 }
