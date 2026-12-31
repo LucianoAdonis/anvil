@@ -50,22 +50,24 @@ Notarization credentials, pick one:
 
 ## 3. Turn it on in CI
 
+Confirm the [release environment protections](SIGNING.md#repository-settings-the-workflows-rely-on) first. Supply values at the prompts or from protected files outside the checkout. Choose one notarization method and skip the other block.
+
 ```bash
 repo=LucianoAdonis/anvil
-gh secret set APPLE_CERTIFICATE --repo $repo < Anvil.p12.base64
-gh secret set APPLE_CERTIFICATE_PASSWORD --repo $repo --body '<p12 export password>'
-gh secret set APPLE_SIGNING_IDENTITY --repo $repo --body 'Developer ID Application: <Your Name> (<TEAMID>)'   # optional, Tauri can infer it
+gh secret set APPLE_CERTIFICATE --repo "$repo" --env release < Anvil.p12.base64
+gh secret set APPLE_CERTIFICATE_PASSWORD --repo "$repo" --env release
+gh secret set APPLE_SIGNING_IDENTITY --repo "$repo" --env release  # optional full Developer ID identity
 # notarization with the API key:
-gh secret set APPLE_API_ISSUER --repo $repo --body '<issuer id>'
-gh secret set APPLE_API_KEY --repo $repo --body '<key id>'
-gh secret set APPLE_API_PRIVATE_KEY --repo $repo < AuthKey_<KeyID>.p8
+gh secret set APPLE_API_ISSUER --repo "$repo" --env release
+gh secret set APPLE_API_KEY --repo "$repo" --env release
+gh secret set APPLE_API_PRIVATE_KEY --repo "$repo" --env release < AuthKey_REPLACE_WITH_KEY_ID.p8
 # or with an Apple ID instead:
-gh secret set APPLE_ID --repo $repo --body 'you@example.com'
-gh secret set APPLE_PASSWORD --repo $repo --body '<app-specific password>'
-gh secret set APPLE_TEAM_ID --repo $repo --body '<TEAMID>'
+gh secret set APPLE_ID --repo "$repo" --env release
+gh secret set APPLE_PASSWORD --repo "$repo" --env release
+gh secret set APPLE_TEAM_ID --repo "$repo" --env release
 ```
 
-Then delete the local `.p12` and `.base64` copies (keep the `.p8` somewhere safe; Apple will not give it again). The workflow writes the `.p8` to a temp file and sets `APPLE_API_KEY_PATH`; Tauri imports the certificate into a temporary keychain, signs with the hardened runtime, notarizes with `notarytool` and staples the ticket.
+Keep encrypted offline backups of the certificate, private keys and passwords. Restrict the working directory to its owner and remove loose copies after verifying recovery. The workflow creates a temporary API key file with owner-only permissions and cleans it up after signing. Tauri imports the certificate into a temporary keychain, notarizes the app and staples the ticket.
 
 To sign and notarize a local build instead:
 
