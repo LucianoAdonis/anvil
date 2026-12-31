@@ -68,7 +68,7 @@ describe("the Spanish dictionary", () => {
 describe("the Spanish for the Rust side and the bundled data", () => {
   // The same shape on both sides: values become {}, and a plural written as "slot{}" becomes both.
   const shape = (s: string) => s.replace(/\{[\w.:]*\}/g, "{}").replace(/\\"/g, "\"");
-  const rust = ["advisor", "preflight", "defaults", "bench/suite", "optimize", "integrations", "presets", "storage/advice", "storage/topology", "tools/skills", "bench/report"].map((f) =>
+  const rust = ["advisor", "preflight", "defaults", "bench/suite", "optimize", "integrations", "presets", "storage/advice", "storage/topology", "tools/skills", "bench/report", "source_folder"].map((f) =>
     readFileSync(`crates/anvil-core/src/${f}.rs`, "utf8").replace(/\r/g, "").split("#[cfg(test)]")[0].replace(/\\\n\s*/g, "")).join("\n");
   const source = shape(rust + readFileSync("data/tools.json", "utf8") + readFileSync("data/simulator.json", "utf8"));
   // Sentences that Rust puts together from two texts, as they come out.

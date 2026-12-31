@@ -2,6 +2,7 @@ import { t } from "../../lib/i18n";
 import { useState, type ReactNode } from "react";
 import type { ChatAttachment } from "../../lib/api";
 import { IMAGE_TYPES } from "../../lib/attachments";
+import { placeLabel, sourcesOf } from "../../lib/sourceFolder";
 import { Button, Icon, Modal } from "../ui";
 
 /** Only the formats the file picker embeds. Never turn an imported path or URL into a request. */
@@ -44,7 +45,32 @@ export function TextPreview({ title, text, label, copyLabel, onClose, children, 
   );
 }
 
+/** The parts of a folder one message was answered with: which files, where in them, and the text. */
+function FolderParts({ file }: { file: ChatAttachment }) {
+  const [preview, setPreview] = useState(false);
+  const sources = sourcesOf(file.data);
+  return (
+    <>
+      <details className="folder-parts">
+        <summary>
+          <Icon name="folder" size={13} />{" "}
+          {sources.length === 0 ? t("{name}: only its list of files", { name: file.name }) : sources.length === 1 ? t("{name}: 1 file used", { name: file.name }) : t("{name}: {n} files used", { name: file.name, n: sources.length })}
+        </summary>
+        <ul>
+          {sources.map((s) => <li key={s.path}><code>{s.path}</code> <span className="subtle">{s.places.map(placeLabel).join(", ")}</span></li>)}
+        </ul>
+        <button type="button" className="link-button" onClick={() => setPreview(true)}>{t("Show what the model got")}</button>
+      </details>
+      {preview && <TextPreview title={file.name} label={t("Parts of the folder sent with this message")} text={file.data} copyLabel={t("Copy text")} onClose={() => setPreview(false)} />}
+    </>
+  );
+}
+
 export function LocalAttachment({ file }: { file: ChatAttachment }) {
+  return file.from_folder ? <FolderParts file={file} /> : <PlainAttachment file={file} />;
+}
+
+function PlainAttachment({ file }: { file: ChatAttachment }) {
   const [preview, setPreview] = useState(false);
   const [failed, setFailed] = useState(false);
   const image = file.kind === "image";

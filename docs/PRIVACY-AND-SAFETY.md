@@ -12,7 +12,7 @@ If anything here disagrees with what the app does, that is a bug: please open an
 - **Official sources only.** Engines and models download from their own GitHub releases, Hugging Face, winget or Homebrew. Anvil never bundles or mirrors them.
 - **You see commands first.** Installers show the exact command before they run. Profiles show the exact engine command line (Profiles, Show advanced options) before you press Start.
 - **No silent elevation.** Anvil never asks for administrator rights on its own. An installer you start (winget, for example) may ask, and you will see its prompt.
-- **Chat stays on this PC.** Chat sends your messages, attachments and memories only to the engine you pick. Links in replies open in your browser only when you click them, and images named in a reply are never loaded. A PDF or Office file you attach is read inside Anvil, and only its text goes to the engine. Chats are saved in the Anvil home, nowhere else ([CHAT.md](CHAT.md)).
+- **Chat stays on this PC.** Chat sends your messages, attachments and memories only to the engine you pick. Links in replies open in your browser only when you click them, and images named in a reply are never loaded. A PDF or Office file you attach is read inside Anvil, and only its text goes to the engine. A folder you ask about is only read, never changed; files that usually hold keys or passwords are skipped, and the parts that fit your question go to the engine with it ([what is read](CHAT.md#what-it-does)). Chats are saved in the Anvil home, nowhere else ([CHAT.md](CHAT.md)).
 - **Engines stay yours.** Anvil reads engine folders to find models. It changes them only when you press a button that says so (see "Outside that folder" below).
 
 ## Files Anvil writes

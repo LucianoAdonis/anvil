@@ -63,3 +63,15 @@
   overflow-wrap: anywhere;
 }
 .chat-page .chat-branch-review p { white-space: pre-wrap; }
+
+/* The folder a chat asks about, and the files a message was answered with. */
+.chat-page .source-folder { margin: 0 0 8px; font-size: 12.5px; }
+.chat-page .source-folder p { margin: 2px 0 0; }
+.chat-page .source-folder .notice { margin-top: 6px; }
+.chat-page .source-folder-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.chat-page .source-folder-row strong { max-width: 100%; min-width: 0; }
+.chat-page .folder-parts summary { cursor: pointer; color: var(--text); font-weight: 500; }
+.chat-page .folder-parts .subtle { color: var(--text); }
+.chat-page button[aria-current="true"] > .chat-item-meta { color: var(--text-2); }
+.chat-page .folder-parts ul { margin: 6px 0; padding: 0; list-style: none; }
+.chat-page .folder-parts li { padding: 1px 0; overflow-wrap: anywhere; }

@@ -3395,6 +3395,8 @@ export interface ChatSettings {
   delivery?: Delivery | null;
   /** The preset this chat was set up from (display only). */
   preset?: string | null;
+  /** A folder on this PC the chat asks about (src/lib/sourceFolder.ts); never exported. */
+  source_folder?: string | null;
 }
 
 /** How a reply reaches the screen (anvil-core chats::Delivery, src/lib/chatDelivery.ts). */
@@ -3443,6 +3445,8 @@ export interface ChatAttachment {
   mime: string;
   /** A data: URL for images, the file's text for text files. */
   data: string;
+  /** Text Anvil picked from the chat's folder for this message, not a file the user chose. */
+  from_folder?: boolean;
 }
 
 export interface StoredMessage {
@@ -3600,6 +3604,37 @@ export interface ChatSuggestRequest {
 }
 
 export type ChatExportFormat = "markdown" | "json" | "memories";
+
+/** What a folder on this PC holds (anvil-core source_folder::Summary). */
+export interface SourceSummary {
+  path: string;
+  name: string;
+  files: number;
+  /** PDF and Office files whose text the window still has to read. */
+  pending: string[];
+  unreadable: number;
+  /** Files left out because they usually hold keys or passwords. */
+  private: number;
+  limited: boolean;
+}
+
+/** The parts of a folder that fit a question (anvil-core source_folder::Found). */
+export interface SourceFound {
+  text: string;
+  sources: { path: string; places: string[] }[];
+  files: number;
+  matched: boolean;
+}
+
+/** Read-only: nothing here writes to the folder. */
+export const sourceApi = {
+  /** The system's folder window; null when it is closed without a choice. */
+  pick: (title: string) => invoke<string | null>("source_pick", { title }),
+  open: (path: string) => invoke<SourceSummary>("source_open", { path }),
+  document: (path: string, file: string) => invoke<ArrayBuffer>("source_document", { path, file }),
+  documentText: (path: string, file: string, text: string | null) => invoke<void>("source_document_text", { path, file, text }),
+  search: (path: string, question: string, before: string, chars: number, overview: boolean) => invoke<SourceFound>("source_search", { path, question, before, chars, overview }),
+};
 
 export const chatApi = {
   list: (query: string | null) => invoke<ChatSummary[]>("chats_list", { query }),
