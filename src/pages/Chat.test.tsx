@@ -396,7 +396,7 @@ describe("Chat", () => {
       await screen.findByText("bill.png");
     };
     beforeEach(() => {
-      vi.mocked(api.onDownloads).mockImplementation(async (cb) => { queue = cb; return vi.fn(); });
+      vi.mocked(api.onDownloads).mockImplementation(async (cb) => { queue = cb; return () => undefined; });
       vi.mocked(api.downloadEnqueue).mockResolvedValue(item);
     });
 
