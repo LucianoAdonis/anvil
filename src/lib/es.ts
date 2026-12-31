@@ -153,6 +153,8 @@ export const ES: Record<string, string> = {
   "Copied": "Copiado",
   "Copied to clipboard.": "Copiado al portapapeles.",
   "Copy": "Copiar",
+  "Copy with its formatting, for an email or a document": "Copiar con su formato, para un correo o un documento",
+  "Copy as the model wrote it, with the Markdown marks": "Copiar como lo escribió el modelo, con las marcas de Markdown",
   "Copy details": "Copiar detalles",
   "Copy file text": "Copiar el texto del archivo",
   "Could not change the chat": "No se pudo cambiar el chat",
