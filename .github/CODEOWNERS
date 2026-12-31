@@ -1,7 +1,7 @@
-# Changes to workflows, release and signing scripts, the updater and app security settings wait
-# for the owner's review (with "Require review from Code Owners" on main).
+# Route release and security reviews to the owner. See docs/SIGNING.md for enforced rules.
 /.github/ @LucianoAdonis
 /scripts/updater-manifest.mjs @LucianoAdonis
+/scripts/verify-release-draft*.mjs @LucianoAdonis
 /scripts/check-version.mjs @LucianoAdonis
 /scripts/windows-signing.mjs @LucianoAdonis
 /scripts/check-macos-dmg.sh @LucianoAdonis

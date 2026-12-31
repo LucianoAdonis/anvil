@@ -19,7 +19,9 @@ name: release
 #   macOS:    secrets APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, plus either
 #             APPLE_API_ISSUER + APPLE_API_KEY + APPLE_API_PRIVATE_KEY or
 #             APPLE_ID + APPLE_PASSWORD + APPLE_TEAM_ID for notarization (docs/MACOS.md)
-# A tag with a hyphen (v0.4.0-beta.1) becomes a prerelease, which the updater never offers.
+# A prerelease such as v0.4.0-beta.1 is never offered by the stable updater.
+# Reserve -check.N for signed rehearsals. They stop at the private draft.
+# Manual dispatch runs the read-only checks on main without creating a tag or a release.
 #
 # Before anything is built, the tagged commit must pass ci.yml (called below) and the tag must
 # match the version in tauri.conf.json, package.json and Cargo.toml (scripts/check-version.mjs).
@@ -28,8 +30,9 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -41,18 +44,43 @@ jobs:
     permissions:
       contents: read
 
+  preflight:
+    if: (github.event_name == 'push' && !github.event.deleted) || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check source, version and release notes
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          git merge-base --is-ancestor HEAD "refs/remotes/origin/$DEFAULT_BRANCH" || {
+            echo "::error::Tag a reviewed commit from the default branch."
+            exit 1
+          }
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            tag="v$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          fi
+          node scripts/check-version.mjs --tag "$tag"
+          node --test scripts/check-version.test.mjs scripts/signpath-config.test.mjs scripts/windows-signing.test.mjs scripts/updater-manifest.test.mjs scripts/verify-release-draft.test.mjs
+
   create-release:
-    needs: verify
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    needs: [verify, preflight]
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       id: ${{ steps.create.outputs.id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: The tag matches the app version
-        # latest.json takes its version from the tag and the installers theirs from these files;
-        # a mismatch would make installed copies update to the same version in a loop.
-        run: node scripts/check-version.mjs --tag "$GITHUB_REF_NAME"
+        with:
+          persist-credentials: false
       - id: create
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -61,7 +89,7 @@ jobs:
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             pre=""
             case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft $pre \
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft $pre \
               --title "Anvil $GITHUB_REF_NAME" --notes-file .github/release-notes.md
           fi
           if [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" != true ]; then
@@ -72,7 +100,7 @@ jobs:
 
   build:
     needs: create-release
-    # Signing secrets may live in this environment, and the Azure federated credential trusts
+    # Only this job receives the protected environment. The Azure federated credential trusts
     # it (subject repo:LucianoAdonis/anvil:environment:release), so the job must run in it.
     environment: release
     permissions:
@@ -109,6 +137,19 @@ jobs:
       HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require the official release inputs before building
+        if: github.repository == 'LucianoAdonis/anvil'
+        shell: bash
+        env:
+          HAS_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
+          HAS_SUBMIT_KEY: ${{ secrets.ANVIL_SUBMIT_KEY != '' }}
+        run: |
+          if [[ "$HAS_UPDATER_KEY" != true || "$HAS_PASSWORD" != true || "$HAS_SUBMIT_KEY" != true ]]; then
+            echo "::error::Check the updater key, password and Community submit key in the release environment."
+            exit 1
+          fi
       # A fixed compiler for releases (the CI jobs follow stable). A cold build, no cache: a
       # cache saved under a tag is never restored by the next tag anyway.
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, toolchain pinned below
@@ -119,7 +160,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: pnpm
+          package-manager-cache: false
       - run: pnpm install --frozen-lockfile
 
       # Updater artifacts (.sig files) need the private key at build time. The key itself is
@@ -184,18 +225,17 @@ jobs:
       # macOS: Tauri imports the certificate into a temporary keychain, signs with the hardened
       # runtime, notarizes and staples, all from these variables.
       - name: macOS signing and notarization
+        id: apple
         if: runner.os == 'macOS'
         shell: bash
         env:
           REQUIRE_MAC: ${{ github.repository == 'LucianoAdonis/anvil' || vars.REQUIRE_MAC_NOTARIZED == 'true' }}
-          CERT: ${{ secrets.APPLE_CERTIFICATE }}
-          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           API_KEY: ${{ secrets.APPLE_API_KEY }}
           API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
           ID: ${{ secrets.APPLE_ID }}
-          PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          HAS_PASSWORD: ${{ secrets.APPLE_PASSWORD != '' }}
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           if [ "$HAS_APPLE_CERT" != "true" ]; then
@@ -206,19 +246,19 @@ jobs:
             echo "::warning::Unsigned macOS development build. No Apple certificate configured."
             exit 0
           fi
-          {
-            echo "APPLE_CERTIFICATE<<ANVIL_EOF"; echo "$CERT"; echo "ANVIL_EOF"
-            echo "APPLE_CERTIFICATE_PASSWORD<<ANVIL_EOF"; echo "$CERT_PASSWORD"; echo "ANVIL_EOF"
-          } >> "$GITHUB_ENV"
           if [ -n "$IDENTITY" ]; then echo "APPLE_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"; fi
           if [ -n "$API_ISSUER" ] && [ -n "$API_KEY" ] && [ -n "$API_PRIVATE_KEY" ]; then
+            [[ "$API_KEY" =~ ^[A-Za-z0-9]+$ ]] || { echo "::error::Invalid Apple API key ID"; exit 1; }
+            umask 077
             key_path="$RUNNER_TEMP/AuthKey_$API_KEY.p8"
             printf '%s\n' "$API_PRIVATE_KEY" > "$key_path"
             chmod 600 "$key_path"
             { echo "APPLE_API_ISSUER=$API_ISSUER"; echo "APPLE_API_KEY=$API_KEY"; echo "APPLE_API_KEY_PATH=$key_path"; } >> "$GITHUB_ENV"
             echo "Notarizing with an App Store Connect API key."
-          elif [ -n "$ID" ] && [ -n "$PASSWORD" ] && [ -n "$TEAM_ID" ]; then
-            { echo "APPLE_ID=$ID"; echo "APPLE_PASSWORD<<ANVIL_EOF"; echo "$PASSWORD"; echo "ANVIL_EOF"; echo "APPLE_TEAM_ID=$TEAM_ID"; } >> "$GITHUB_ENV"
+          elif [ -n "$ID" ] && [ "$HAS_PASSWORD" = true ] && [ -n "$TEAM_ID" ]; then
+            # Tauri treats even empty Apple ID fields as configured. Only set them in this branch.
+            { echo "APPLE_ID=$ID"; echo "APPLE_TEAM_ID=$TEAM_ID"; } >> "$GITHUB_ENV"
+            echo "use_apple_id=true" >> "$GITHUB_OUTPUT"
             echo "Notarizing with an Apple ID and app-specific password."
           else
             echo "::error::Missing Apple notarization credentials. See docs/MACOS.md."
@@ -227,18 +267,31 @@ jobs:
 
       - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         # With SignPath the Windows app is built and packed by the SignPath steps below instead.
-        if: runner.os != 'Windows' || env.WIN_SIGNER != 'signpath'
+        if: (runner.os == 'Windows' && env.WIN_SIGNER != 'signpath') || (runner.os == 'macOS' && env.HAS_APPLE_CERT != 'true')
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ANVIL_SUBMIT_KEY: ${{ secrets.ANVIL_SUBMIT_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
+        with: &bundle-inputs
           releaseId: ${{ needs.create-release.outputs.id }}
           args: ${{ matrix.args }} ${{ steps.updater.outputs.args }} ${{ steps.winsign.outputs.args }} -- --locked
           # The publish job writes one latest.json from every platform's .sig, so parallel
           # jobs never race on it.
           uploadUpdaterJson: false
+
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
+        # Avoid setting empty certificate variables on unsigned builds.
+        if: runner.os == 'macOS' && env.HAS_APPLE_CERT == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_PASSWORD: ${{ steps.apple.outputs.use_apple_id == 'true' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          ANVIL_SUBMIT_KEY: ${{ secrets.ANVIL_SUBMIT_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with: *bundle-inputs
 
       # Tauri notarizes the app. The outer disk image needs its own ticket.
       # Replace only the draft DMG. The signed updater archive stays unchanged.
@@ -246,6 +299,7 @@ jobs:
         if: runner.os == 'macOS' && env.HAS_APPLE_CERT == 'true'
         shell: bash
         env:
+          APPLE_PASSWORD: ${{ steps.apple.outputs.use_apple_id == 'true' && secrets.APPLE_PASSWORD || '' }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           images=(target/universal-apple-darwin/release/bundle/dmg/Anvil_*_universal.dmg)
@@ -402,6 +456,10 @@ jobs:
       - name: Package and verify the universal macOS CLI
         if: runner.os == 'macOS'
         shell: bash
+        env:
+          APPLE_PASSWORD: ${{ steps.apple.outputs.use_apple_id == 'true' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
         run: |
           version=$(node -p "require('./src-tauri/tauri.conf.json').version")
           args=()
@@ -409,6 +467,13 @@ jobs:
           bash scripts/package-macos-cli.sh target/release/anvil cli-assets "$version" "${args[@]}"
           target/release/anvil licenses > "$RUNNER_TEMP/cli-notices.txt"
           cmp docs/licensing/THIRD-PARTY-NOTICES.txt "$RUNNER_TEMP/cli-notices.txt"
+      - name: Remove the temporary Apple API key
+        if: always() && runner.os == 'macOS'
+        shell: bash
+        run: |
+          if [[ -n "${APPLE_API_KEY_PATH:-}" && "$APPLE_API_KEY_PATH" == "$RUNNER_TEMP"/AuthKey_*.p8 ]]; then
+            rm -f -- "$APPLE_API_KEY_PATH"
+          fi
       - name: Inspect final Windows installers and CLI before publication
         if: runner.os == 'Windows'
         shell: bash
@@ -433,13 +498,18 @@ jobs:
 
   publish:
     needs: [create-release, build]
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+          package-manager-cache: false
       - name: Include desktop and CLI notices and Windows source with the draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -494,7 +564,16 @@ jobs:
                  fi ;;
             esac
           fi
+      - name: Verify draft assets and updater before publication
+        if: github.repository == 'LucianoAdonis/anvil' || contains(github.ref_name, '-check.')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.create-release.outputs.id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > release.json
+          node scripts/verify-release-draft.mjs
       - name: Publish the release
+        if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted && !contains(github.ref_name, '-check.')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
