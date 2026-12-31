@@ -1,16 +1,16 @@
 [
   {
     "kind": "news",
-    "id": "anvil-0-13-0-release",
+    "id": "anvil-0-13-1-release",
     "published": "2026-12-31",
     "expires": "2027-01-15",
     "title": {
-      "en": "Anvil v0.13.0 is out",
-      "es": "Ya está disponible Anvil v0.13.0"
+      "en": "Anvil v0.13.1 is out",
+      "es": "Ya está disponible Anvil v0.13.1"
     },
     "body": {
-      "en": "Ask about a document or folder, switch to Spanish and choose when Anvil checks for updates. Publishing a comparison? Open the v0.13.0 article for a two-run worksheet, the Zenodo DOI and the five-person llama.cpp pilot.",
-      "es": "Haz preguntas sobre un documento o una carpeta, usa Anvil en español y elige cuándo buscar actualizaciones. En el artículo de la v0.13.0 encontrarás una plantilla para comparar dos pruebas, el DOI de Zenodo y el piloto de llama.cpp para cinco personas."
+      "en": "Quick now shows the exact minimum of 4,646 tokens per slot. Read all five repeat measurements in Spanish or check how to set a CLI target. Open the v0.13.1 article for the comparison worksheet and installer checks.",
+      "es": "Quick ahora muestra el mínimo exacto de 4.646 tokens por slot. Lee las cinco mediciones en español y consulta cómo definir un objetivo en la terminal. En el artículo de la v0.13.1 encontrarás la plantilla para comparar versiones y la verificación de los instaladores."
     }
   },
   {
