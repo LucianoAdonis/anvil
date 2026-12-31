@@ -29,6 +29,28 @@ class FeedTests(unittest.TestCase):
                 self.assertNotIn("<!-- feed:", page)
                 self.assertEqual(page.count("data-published="), len(snapshot["items"]))
 
+    def test_release_article_connects_readers_to_the_localized_comparison(self):
+        slug = "anvil-0-13-0"
+        for lang, prefix in (("en", ""), ("es", "es/")):
+            home = feed.SITE / prefix
+            page = (home / "index.html").read_text(encoding="utf-8")
+            self.assertIn('href="blog/' + slug + '/"', page)
+            title = feed.read_posts(home / "blog/feed.xml", lang)[slug][1]
+            self.assertIn("v0.13.0", title)
+            folder = home / "blog" / slug
+            post = (folder / "index.html").read_text(encoding="utf-8")
+            for target in ("/" + prefix + "blog/llama-cpp-update/", 'href="comparison.md"',
+                           "issues/new?template=benchmark-submission.yml", "CONTRIBUTING.md",
+                           "https://orcid.org/0009-0008-8239-8011", "releases/tag/v0.13.0"):
+                self.assertIn(target, post)
+            template = (folder / "comparison.md").read_text(encoding="utf-8")
+            for text in (post, template):
+                self.assertIn("https://doi.org/10.5281/zenodo.25834240", text)
+            self.assertIn("TTFT", template)
+            self.assertIn("4K", template)
+            for field in (("thinking", "parallel slots") if lang == "en" else ("razonamiento", "cupos en paralelo")):
+                self.assertIn(field, template.lower())
+
     def test_pilot_links_and_expiry(self):
         snapshot = feed.build(feed.read_source(), 42)
         news = next(row for row in snapshot["items"] if row["id"] == "repeat-engine-update")

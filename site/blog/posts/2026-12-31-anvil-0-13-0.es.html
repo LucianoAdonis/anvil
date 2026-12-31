@@ -1,0 +1,31 @@
+---
+slug: anvil-0-13-0
+title: Prueba una actualización de llama.cpp con Anvil v0.13.0
+description: Anvil ahora habla español, responde preguntas sobre tus archivos y te permite citar la versión que usaste. Prueba una actualización y cuéntanos con cuál versión te quedaste.
+date: 2026-12-31
+tags: lanzamiento, benchmarks, llama.cpp
+---
+<p class="tldr"><strong>Ya puedes descargar Anvil v0.13.0 para Windows y Mac.</strong> Si vas a actualizar llama.cpp, guarda una prueba antes de hacerlo. Buscamos a cinco personas para averiguar si la respuesta empieza antes, si el modelo escribe más rápido o si algo empeora. <a href="/es/blog/llama-cpp-update/">Participa en el piloto hasta el 28 de enero de 2027</a> o haz la prueba en privado.</p>
+<p><a href="/es/#download">Descargar Anvil</a> · <a href="https://github.com/LucianoAdonis/anvil/releases/tag/v0.13.0">Novedades y archivos de la v0.13.0</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/releases/0.13.0-verification.md">Verificación de los instaladores</a></p>
+<p>Las dos imágenes de disco para Mac están firmadas y notarizadas. Los instaladores de Windows aún no tienen firma. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">Verifica la descarga</a> y respeta la política de seguridad de tu equipo.</p>
+
+<h2>Qué hay de nuevo</h2>
+<p>Abre Chat, elige un documento o una carpeta y pregunta qué cambios podrían afectar tu configuración. Anvil busca los pasajes relevantes en tu equipo. El motor que elijas recibe fragmentos junto con tu pregunta. Usa un motor local para archivos privados.</p>
+<p>Ahora puedes usar Anvil en español o inglés. Durante la configuración inicial, elige si quieres que Anvil consulte GitHub automáticamente. Copia la cita de la versión instalada en <strong>Ajustes → Acerca de</strong>.</p>
+
+<h2>¿Con cuál versión te quedarías?</h2>
+<p>En una <a href="https://github.com/LucianoAdonis/anvil/blob/v0.13.0/docs/RESULTS-exia.md#a-qwen38-27b-fully-on-the-gpu">prueba anterior en nuestro PC</a>, Qwen3.8 27B generó unos 72 tokens por segundo tanto en un chat breve como con una entrada de 4K. Al aumentar la entrada, la espera hasta el primer token pasó de <strong>0,25 a 1,16 segundos</strong>. Por eso medimos ambas cosas. Al actualizar, compara el chat breve con el chat breve y la entrada de 4K con la de 4K.</p>
+<ol>
+  <li>Con tu modelo habitual en ejecución, abre <strong>Benchmarks → Prueba de velocidad → Quick</strong>. Guarda el resultado y anota la versión de llama.cpp.</li>
+  <li>Actualiza solo llama.cpp. Mantén el mismo equipo, versión de Anvil, archivo del modelo, cuantización, contexto, configuración de GPU, caché, muestreo, razonamiento y cupos en paralelo.</li>
+  <li>Abre el resultado guardado y elige <strong>Repetir esta prueba → Ejecutar la repetición</strong>. Compara la espera hasta el primer token y la velocidad de generación por separado para el chat breve y la entrada de 4K.</li>
+</ol>
+<p><a href="comparison.md" download="anvil-v0.13.0-comparacion.md"><strong>Descarga la plantilla para las dos pruebas</strong></a> (Markdown). Complétala en tu equipo. Conserva las advertencias. Si cambian el razonamiento o los cupos, o si tienes dudas sobre la configuración, marca la comparación como inconclusa.</p>
+<p>Puedes guardar los resultados en privado, publicarlos en tu propio espacio o <a href="https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml">enviarlos por GitHub</a>. Cuéntanos con cuál versión te quedaste y por qué. También nos sirve saber si algo empeoró o si no hubo una diferencia clara. Omite nombres de modelos privados, conversaciones, rutas, direcciones, credenciales y registros sin filtrar.</p>
+
+<h2>Cómo citar esta versión</h2>
+<p><a href="https://orcid.org/0009-0008-8239-8011">Luciano Adonis Villarroel (ORCID)</a> (2026). <em>Anvil: A desktop app and CLI for running and benchmarking local language models</em> (v0.13.0). Zenodo. <a href="https://doi.org/10.5281/zenodo.25834240">DOI 10.5281/zenodo.25834240</a>.</p>
+<p>Usa este DOI para las mediciones con la v0.13.0. Indica ambas versiones del motor. El <a href="https://doi.org/10.5281/zenodo.25834237">DOI de todas las versiones</a> identifica el proyecto en su conjunto.</p>
+
+<h2>Cómo contribuir sin una GPU</h2>
+<p>Compara la <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md#en-español">guía en español</a> con la plantilla. ¿Podrías repetir la prueba con esos datos? <a href="https://github.com/LucianoAdonis/anvil/blob/main/CONTRIBUTING.md#first-contribution-without-an-installation">Propón una corrección en español o inglés</a>. Si te quedaste a mitad de camino en la aplicación, <a href="https://github.com/LucianoAdonis/anvil/issues/new?template=bug_report.yml">indica el primer paso que falló</a> y la versión de Anvil que usaste.</p>

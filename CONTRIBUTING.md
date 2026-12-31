@@ -6,6 +6,12 @@ Thanks for helping. Anvil is young, so issues that describe a real setup (your e
 
 Before your next engine update, try the [field guide](docs/REPEAT-FIELD-GUIDE.md) or [guía en español](docs/REPEAT-FIELD-GUIDE.md#en-español). If Anvil gets in the way, [report the first blocked step](https://github.com/LucianoAdonis/anvil/issues/new?template=bug_report.yml) with the version and what you expected. Omit private paths, addresses, prompts and credentials. A correction to the guide or a small regression test is a good first pull request. [See suggested tasks and checks](docs/GROWTH.md#make-a-first-contribution-small).
 
+### First contribution without an installation
+
+Compare the [English worksheet](https://anvil.neorgon.com/blog/anvil-0-13-0/comparison.md) or [plantilla en español](https://anvil.neorgon.com/es/blog/anvil-0-13-0/comparison.md) with the [field guide](docs/REPEAT-FIELD-GUIDE.md). Could another person tell which build ran first, what stayed fixed and when the result was inconclusive? Pick one missing instruction or unclear label. [Edit the guide on GitHub](https://github.com/LucianoAdonis/anvil/edit/main/docs/REPEAT-FIELD-GUIDE.md) and explain the confusion in your pull request. One language is enough.
+
+También puedes contribuir en español sin instalar Anvil. Compara la plantilla con la [guía](docs/REPEAT-FIELD-GUIDE.md#en-español). Si falta un paso o una frase se presta a confusión, [propón el cambio](https://github.com/LucianoAdonis/anvil/edit/main/docs/REPEAT-FIELD-GUIDE.md) y explica por qué ayuda a repetir la prueba.
+
 ## Set up
 
 See the README for prerequisites. Then:

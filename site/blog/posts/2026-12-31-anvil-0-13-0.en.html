@@ -1,0 +1,31 @@
+---
+slug: anvil-0-13-0
+title: Test a llama.cpp update with Anvil v0.13.0
+description: Anvil now speaks Spanish, answers questions about local files and gives you a versioned citation. Try one engine update and tell us which build you kept.
+date: 2026-12-31
+tags: release, benchmarks, llama.cpp
+---
+<p class="tldr"><strong>Anvil v0.13.0 is out for Windows and Mac.</strong> If you’re about to update llama.cpp, save one test first. We’re looking for five people to find out whether the new build starts a reply sooner, writes faster or makes things worse. <a href="/blog/llama-cpp-update/">Join the pilot by January 28, 2027</a> or try it privately.</p>
+<p><a href="/#download">Download Anvil</a> · <a href="https://github.com/LucianoAdonis/anvil/releases/tag/v0.13.0">v0.13.0 release notes and files</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/releases/0.13.0-verification.md">Installer checks and hashes</a></p>
+<p>Both Mac disk images are signed and notarized. Windows installers are unsigned. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">Verify your download</a> and follow your device’s security policy.</p>
+
+<h2>What’s new</h2>
+<p>Open Chat, choose a document or folder and ask which changes could affect your setup. Anvil finds relevant passages on your computer. The selected engine receives excerpts with your question, so use a local engine for private files.</p>
+<p>You can now use Anvil in English or Spanish, choose automatic GitHub checks during setup and copy a citation for the installed version in <strong>Settings → About</strong>.</p>
+
+<h2>Which build would you keep?</h2>
+<p>In an <a href="https://github.com/LucianoAdonis/anvil/blob/v0.13.0/docs/RESULTS-exia.md#a-qwen38-27b-fully-on-the-gpu">earlier test on our own PC</a>, Qwen3.8 27B wrote about 72 tokens per second for both a short chat and a 4K prompt. The wait for the first token went from <strong>0.25 to 1.16 seconds</strong> as the prompt grew. That’s why we measure both. For your update, compare short chat with short chat and 4K with 4K.</p>
+<ol>
+  <li>With your usual model running, open <strong>Benchmarks → Speed suite → Quick</strong>. Save the result and note the llama.cpp build.</li>
+  <li>Update only llama.cpp. Keep the same computer, Anvil version, model file, quantization, context, GPU settings, cache, sampler, thinking state and parallel slots.</li>
+  <li>Open the saved result and choose <strong>Repeat this test → Run repeat</strong>. Compare the wait for the first token and writing speed separately for short chat and the 4K prompt.</li>
+</ol>
+<p><a href="comparison.md" download="anvil-v0.13.0-comparison.md"><strong>Download the two-run worksheet</strong></a> (Markdown). Fill it in locally. Keep all warnings. If thinking or slots differ, or the setup is uncertain, mark the comparison inconclusive.</p>
+<p>Keep your results private, publish in your own words or <a href="https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml">submit a benchmark on GitHub</a>. Tell us what you kept or reverted and why. A regression or no clear difference is useful. Omit private model names, prompts, paths, addresses, credentials and raw logs.</p>
+
+<h2>How to cite this build</h2>
+<p><a href="https://orcid.org/0009-0008-8239-8011">Luciano Adonis Villarroel (ORCID)</a> (2026). <em>Anvil: A desktop app and CLI for running and benchmarking local language models</em> (v0.13.0). Zenodo. <a href="https://doi.org/10.5281/zenodo.25834240">DOI 10.5281/zenodo.25834240</a>.</p>
+<p>Use this DOI for v0.13.0 measurements. Include both engine builds. The <a href="https://doi.org/10.5281/zenodo.25834237">all-versions DOI</a> covers the project as a whole.</p>
+
+<h2>Make a first contribution without a GPU</h2>
+<p>Read the <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md">field guide</a> alongside the worksheet. Could you reproduce the test from those fields? <a href="https://github.com/LucianoAdonis/anvil/blob/main/CONTRIBUTING.md#first-contribution-without-an-installation">Suggest one correction in English or Spanish</a>. If you got stuck in the app, <a href="https://github.com/LucianoAdonis/anvil/issues/new?template=bug_report.yml">report the first step that failed</a> with your Anvil version.</p>
