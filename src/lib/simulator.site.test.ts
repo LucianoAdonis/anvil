@@ -33,6 +33,8 @@ describe("site simulator bundle", () => {
   it("is one self-contained module with the generated banner", () => {
     expect(code.startsWith("// Generated from src/lib/simulator.ts")).toBe(true);
     expect(code).not.toMatch(/^\s*import\s/m);
+    // Importing under Node would otherwise hide a crash on the landing page.
+    expect(code).not.toContain("process.env");
     expect(code).not.toContain(String.fromCharCode(0x2014));
   });
 

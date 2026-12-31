@@ -10,6 +10,9 @@ export const SITE_SIM_BANNER =
 
 export default defineConfig({
   publicDir: false,
+  // This library is served directly to browsers. Resolve the React dependency
+  // from the app's shared translation helpers here, before the module loads.
+  define: { "process.env.NODE_ENV": '"production"' },
   logLevel: "warn",
   build: {
     lib: {

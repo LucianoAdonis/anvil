@@ -30,8 +30,14 @@
     <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/" />
   </url>
   <url>
+    <loc>https://anvil.neorgon.com/blog/anvil-0-13-0/</loc>
+    <lastmod>2026-12-31</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/anvil-0-13-0/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/anvil-0-13-0/" />
+  </url>
+  <url>
     <loc>https://anvil.neorgon.com/blog/llama-cpp-update/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/llama-cpp-update/" />
     <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/llama-cpp-update/" />
   </url>
@@ -66,8 +72,14 @@
     <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/basalt-vs-llama-cpp-rtx-5090/" />
   </url>
   <url>
+    <loc>https://anvil.neorgon.com/es/blog/anvil-0-13-0/</loc>
+    <lastmod>2026-12-31</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/anvil-0-13-0/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/anvil-0-13-0/" />
+  </url>
+  <url>
     <loc>https://anvil.neorgon.com/es/blog/llama-cpp-update/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/llama-cpp-update/" />
     <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/llama-cpp-update/" />
   </url>
