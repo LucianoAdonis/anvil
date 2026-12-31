@@ -33,15 +33,10 @@ import { LibraryPanel, type LibraryTab } from "../components/chat/LibraryPanel";
 import { BranchReview, relatives } from "../components/chat/BranchReview";
 import { BranchDialog } from "../components/chat/BranchDialog";
 import { ThreadNavigator } from "../components/chat/ThreadNavigator";
+import { CHAT_JOBS, jobOf, needsText, titleText, withJob, type ChatJob } from "../lib/chatJobs";
 import { MessageView } from "../components/chat/MessageView";
 import { LoadModel, StartEngine, loadsOnDemand } from "../components/chat/StartEngine";
 import { ChatToolsCard, chatToolServers, skillOffers, type EnabledServer } from "../components/tools/ChatToolsCard";
-
-const STARTERS = [
-  msg("Explain KV cache quantization in two sentences."),
-  msg("Write a Python function that parses a GGUF header."),
-  msg("Compare flash attention and plain attention in a table."),
-];
 
 const FIRST_PROMPTS = [
   msg("What can I cook with rice, eggs and carrots?"),
@@ -196,6 +191,7 @@ export default function Chat({ onNavigate, active = true }: {
   queryRef.current = query;
   const threadRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const importRef = useRef<HTMLInputElement | null>(null);
   const stickRef = useRef(true);
@@ -702,7 +698,8 @@ export default function Chat({ onNavigate, active = true }: {
   const tooLong = plan.overflow && longest >= 0 ? { index: longest, file: attachments[longest], room: roomForAttachment(draft, longest, eff, memories, context) ?? 0 } : null;
 
   const visionBlocked = attachments.some((a) => a.kind === "image") && caps?.vision === false;
-  const canSend = (!!input.trim() || attachments.length > 0) && !!engineUrl && !!model && !busy && !visionBlocked && !reading && !tooLong;
+  const waitingFor = attachments.length === 0 ? needsText(input) : undefined;
+  const canSend = !waitingFor && (!!input.trim() || attachments.length > 0) && !!engineUrl && !!model && !busy && !visionBlocked && !reading && !tooLong;
 
   const send = () => {
     if (!canSend) return;
@@ -737,7 +734,7 @@ export default function Chat({ onNavigate, active = true }: {
       if (idx >= 0) base = { ...base, messages: base.messages.slice(0, idx) };
     }
     const unnamed = base.title === "New chat" || looksLikePath(base.title);
-    const title = base.messages.length === 0 && unnamed ? titleFrom(text || attachments[0]?.name || "") : base.title;
+    const title = base.messages.length === 0 && unnamed ? titleFrom(titleText(text, attachments[0]?.name)) : base.title;
     startReply({ ...base, title, messages: [...base.messages, userMsg] }, true);
   };
 
@@ -1125,6 +1122,9 @@ export default function Chat({ onNavigate, active = true }: {
     if (part) replaceLong(part);
     else setAttachError(t("No part of {name} that fits has the words of your question. Use words the document uses, or keep its start.", { name: tooLong?.file.name ?? "" }));
   };
+  const jobNotice = (chat.messages.length === 0 ? jobOf(input) : undefined) && (
+    <p className="small muted" role="status">{waitingFor ? t(waitingFor.hint) : t("Small models make mistakes. Read the answer before you use it.")}</p>
+  );
   const documentNotice = reading ? (
     <p className="small muted" role="status">{t("Reading {reading}…", { reading })}</p>
   ) : tooLong ? (
@@ -1154,6 +1154,17 @@ export default function Chat({ onNavigate, active = true }: {
   const addSuggestion = (text: string) => {
     setInput(input ? input + "\n\n" + text : text);
     inputRef.current?.focus();
+  };
+
+  const startJob = (job: ChatJob) => {
+    const next = withJob(job, input);
+    setInput(next.text);
+    if (job.file && attachments.length === 0) fileRef.current?.click();
+    // After React has put the text in the box.
+    window.setTimeout(() => {
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(next.caret, next.caret);
+    }, 0);
   };
 
   const avatars = resolveAvatars(library.avatars, chat.settings.avatars);
@@ -1303,14 +1314,20 @@ export default function Chat({ onNavigate, active = true }: {
               <div className="chat-empty">
                 <span className="empty-icon"><Icon name="chat" size={22} /></span>
                 <p className="empty-title">{t("Start the conversation")}</p>
-                <ForNewcomers><p className="muted">{t("Pick a question to edit before sending, or write your own. Chat history is saved on this PC.")}</p></ForNewcomers>
-                {!showBasics && presetPicker}
-                <div className="suggestions">
-                  {(showBasics ? FIRST_PROMPTS : STARTERS).map((s) => (
-                    <button key={s} type="button" className="suggestion" onClick={() => addSuggestion(t(s))}>{t(s)}</button>
+                <ForNewcomers><p className="muted">{t("Pick a job or a question, or write your own. You can change the text before you send it. Chat history is saved on this PC.")}</p></ForNewcomers>
+                <div className="suggestions jobs" role="group" aria-label={t("Everyday jobs")}>
+                  {CHAT_JOBS.map((job) => (
+                    <button key={job.id} type="button" className="suggestion" onClick={() => startJob(job)}><Icon name={job.icon} size={14} />{t(job.label)}</button>
                   ))}
                 </div>
-                {showBasics && presetPicker}
+                {showBasics && (
+                  <div className="suggestions">
+                    {FIRST_PROMPTS.map((s) => (
+                      <button key={s} type="button" className="suggestion" onClick={() => addSuggestion(t(s))}>{t(s)}</button>
+                    ))}
+                  </div>
+                )}
+                {presetPicker}
               </div>
             )}
             {chat.messages.map((m, i) => (
@@ -1379,7 +1396,7 @@ export default function Chat({ onNavigate, active = true }: {
             canSend={canSend}
             busy={streamingHere}
             placeholder={model ? t("Message {model}", { model: modelLabel(model) }) : engines.length === 0 ? t("Start an engine to chat") : t("Load a model to chat")}
-            notice={<>{imageNotice}{documentNotice}</>}
+            notice={<>{imageNotice}{documentNotice}{jobNotice}</>}
             locked={!!reading && !!chat.settings.source_folder}
             source={(
               <SourceFolderBar
@@ -1396,6 +1413,7 @@ export default function Chat({ onNavigate, active = true }: {
               if (lastUser) edit(lastUser);
             }}
             inputRef={inputRef}
+            fileRef={fileRef}
           />
         </section>
 

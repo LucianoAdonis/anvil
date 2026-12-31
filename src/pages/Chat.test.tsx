@@ -61,6 +61,26 @@ describe("Chat", () => {
     expect(chatApi.stream).not.toHaveBeenCalled();
   });
 
+  it("starts an everyday job, and sends it only once there is a text to work on", async () => {
+    render(<Chat />);
+    await ready();
+    const box = screen.getByLabelText(/^message/i);
+    await userEvent.type(box, "me and laura has finish");
+    await userEvent.click(await screen.findByRole("button", { name: "Fix my writing" }));
+    expect((box as HTMLTextAreaElement).value).toMatch(/^Correct the spelling[^]+\n\nme and laura has finish$/);
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+    await userEvent.clear(box);
+    const picker = vi.spyOn(screen.getByTestId("attach-input"), "click");
+    await userEvent.click(screen.getByRole("button", { name: "Summarize a document" }));
+    expect(picker).toHaveBeenCalledOnce();
+    expect(screen.getByText(/Attach the document with the paperclip/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    await waitFor(() => expect(box).toHaveFocus());
+    await userEvent.type(box, "Water is cut on Tuesday.");
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+    expect(chatApi.stream).not.toHaveBeenCalled();
+  });
+
   it("opens on the engine and model chosen from Home's Running row", async () => {
     setIntent("chat", modelIntent({ engine_url: "http://127.0.0.1:8080", model: "local-coder" }));
     render(<Chat />);
