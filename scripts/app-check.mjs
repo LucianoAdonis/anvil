@@ -21,6 +21,7 @@ const ENGINE_PORT = 8080; // Where Anvil looks for llama.cpp.
 const DRIVER_PORT = 4445;
 const MODEL = "stand-in";
 const ANSWER = "Refunds are paid within ten days.";
+const WRITTEN = "**Refunds** are paid within ten days."; // As a model writes it.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A one-font PDF with a line of text per page; a page of null is only a black bar, as a scan. */
@@ -47,9 +48,9 @@ function standIn(requests) {
         const asked = JSON.parse(body);
         requests.push(asked);
         const usage = { prompt_tokens: 300, completion_tokens: 8 };
-        if (!asked.stream) return json({ choices: [{ message: { role: "assistant", content: ANSWER }, finish_reason: "stop" }], usage });
+        if (!asked.stream) return json({ choices: [{ message: { role: "assistant", content: WRITTEN }, finish_reason: "stop" }], usage });
         res.setHeader("content-type", "text/event-stream");
-        for (const w of ANSWER.split(/(?<= )/)) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: w } }] })}\n\n`);
+        for (const w of WRITTEN.split(/(?<= )/)) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: w } }] })}\n\n`);
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }], usage })}\n\ndata: [DONE]\n\n`);
       }
       if (req.url.startsWith("/health")) return json({ status: "ok" });
@@ -97,6 +98,7 @@ export class Window {
   }
   async element(css) { return Object.values(await this.call("POST", "/element", { using: "css selector", value: css }))[0]; }
   async type(css, text) { await this.call("POST", `/element/${await this.element(css)}/value`, { text }); }
+  async click(css) { await this.call("POST", `/element/${await this.element(css)}/click`, {}); }
   text(css = "body") { return this.js((c) => document.querySelector(c)?.innerText ?? "", css); }
   async picture(name) { if (OUT) writeFileSync(join(OUT, `${name}.png`), Buffer.from(await this.call("GET", "/screenshot"), "base64")); }
   async close() { await this.call("DELETE", ""); await sleep(1000); }
@@ -177,7 +179,24 @@ async function main() {
       const sent = await send("How long do refunds take?");
       need(sent.includes("[Page 2]\nRefunds for damaged tea"), `sent: ${sent.slice(0, 300)}`);
     });
-    await step("Chat sends the pages of a scan as pictures", async () => {
+    await step("a copied reply keeps its formatting, and is clean in a plain box", async () => {
+    // Pasted as a person does, into a box that takes formatting (an email) and one that does not.
+    const paste = async (css) => { await w.js((c) => document.querySelector(c).focus(), css); await w.type(css, "\uE009v\uE000"); await sleep(300); };
+    // A real click: the clipboard refuses a scripted one.
+    await w.js(() => { [...document.querySelectorAll(".msg.assistant .msg-action")].find((b) => b.textContent.trim() === "Copy").id = "copy-reply"; });
+    await w.click("#copy-reply");
+    await w.until("the word Copied", () => [...document.querySelectorAll(".msg-action")].some((b) => b.textContent.trim() === "Copied"));
+    await w.js(() => { const mail = document.createElement("div"); mail.id = "mail"; mail.contentEditable = "true"; mail.style.minHeight = "20px"; document.querySelector(".composer").append(mail); });
+    await paste("#mail");
+    const mail = await w.js(() => { const m = document.querySelector("#mail"); const h = m.innerHTML; m.remove(); return h; });
+    need(/<(strong|b)\b[^>]*>Refunds<\/(strong|b)>/.test(mail) && !mail.includes("**"), `an email gets: ${mail}`);
+    await paste(".composer textarea");
+    const typed = await w.js(() => document.querySelector(".composer textarea").value);
+    need(typed === ANSWER, `a plain box gets: ${typed}`);
+    await w.type(".composer textarea", "\uE009a\uE000\uE017");
+  });
+
+  await step("Chat sends the pages of a scan as pictures", async () => {
       await w.type("[data-testid=attach-input]", join(work, "scan.pdf"));
       await w.until("the scan's page", () => document.querySelector(".attachments img")?.naturalWidth > 0);
       const dark = await w.js(() => {

@@ -2,7 +2,7 @@
 // breaks kept), attachments, reasoning, speed readout and actions (copy, edit and resend,
 // regenerate, delete).
 import { t, useLang } from "../../lib/i18n";
-import { lazy, memo, Suspense } from "react";
+import { lazy, memo, Suspense, useRef } from "react";
 import type { ChatAvatar, ChatStats, Delivery, StoredMessage } from "../../lib/api";
 import { errorText, num, seconds, tps } from "../../lib/format";
 import { hardBreaks, modelLabel } from "../../lib/chatView";
@@ -12,6 +12,8 @@ import { LocalAttachment } from "./LocalAttachment";
 import { CopyButton } from "./CopyButton";
 import { ToolCalls } from "../tools/ToolCalls";
 import { charsPerToken } from "../../lib/chatPace";
+import { richCopy } from "../../lib/richCopy";
+import { useExperience } from "../../lib/experience";
 import { usePacedText } from "./usePacedText";
 import { useDelivery } from "./useDelivery";
 import { splitParagraphs } from "../../lib/chatDelivery";
@@ -50,6 +52,8 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
   onReveal?: () => void;
 }) {
   useLang();
+  const { showBasics } = useExperience();
+  const body = useRef<HTMLDivElement>(null);
   const user = m.role === "user";
   const st = m.stats;
   const whole = !user && delivery ? delivery : null;
@@ -105,7 +109,7 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
     // aria-busy while the reply is written or revealed: the log announces the finished reply once.
     <div data-message-id={m.id} className={`msg ${m.role}${matched ? " thread-match" : ""}${bookmarked ? " bookmarked" : ""}`} aria-busy={!user && (streaming || paced.revealing || holding) ? true : undefined}>
       <AvatarView avatar={avatar} role={m.role} />
-      <div className="msg-body">
+      <div className="msg-body" ref={body}>
         <div className="bubble">
           <span className="role" title={user ? undefined : m.model ?? undefined}>{user ? t("You") : modelLabel(m.model) || t("Assistant")}</span>
           {m.attachments.length > 0 && (
@@ -147,7 +151,8 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
         )}
         {!streaming && !paced.revealing && !holding && (m.content || m.error || interrupted || m.attachments.length > 0 || !!m.tool_calls?.length) && (
           <div className="msg-actions">
-            {m.content && <CopyButton text={m.content} label={t("Copy")} className="msg-action" />}
+            {m.content && <CopyButton text={m.content} rich={user ? undefined : () => richCopy(body.current)} label={t("Copy")} title={user ? undefined : t("Copy with its formatting, for an email or a document")} className="msg-action" />}
+            {m.content && !user && !showBasics && <CopyButton text={m.content} label={t("Copy Markdown")} title={t("Copy as the model wrote it, with the Markdown marks")} className="msg-action" />}
             {onBookmark && (
               <button type="button" className="msg-action" aria-label={t("Bookmark message")} aria-pressed={!!bookmarked}
                 title={bookmarked ? t("Remove bookmark") : t("Bookmark message")} onClick={() => onBookmark(m)}>
