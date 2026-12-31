@@ -318,6 +318,34 @@ describe("Chat", () => {
     }
   });
 
+  it("says which pages of a PDF are pictures, and attaches just those", async () => {
+    vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: true, context_length: 32768, source: "engine" });
+    const read = vi.spyOn(attachments, "readAttachment").mockImplementation(async (file, onScanned) => {
+      if (file.name === "lease.pdf") onScanned?.([2, 5]);
+      return { kind: "text", name: file.name, mime: "application/pdf", data: "[Page 1]\nLease" };
+    });
+    const picture = (n: number) => ({ kind: "image" as const, name: `lease.pdf, page ${n}`, mime: "image/jpeg", data: "data:image/jpeg;base64,AAAA" });
+    const scan = vi.spyOn(attachments, "readScan").mockResolvedValue({ pages: 6, attachments: [picture(2), picture(5)] });
+    try {
+      render(<Chat />);
+      await ready();
+      const lease = new File(["x"], "lease.pdf", { type: "application/pdf" });
+      await userEvent.upload(screen.getByTestId("attach-input"), [lease, new File(["x"], "plain.pdf", { type: "application/pdf" })]);
+      expect(await screen.findByText(/Pages 2, 5 of lease\.pdf are pictures/)).toBeInTheDocument();
+      // Without the file there is nothing to say; attached again, it is said again.
+      await userEvent.click(screen.getByRole("button", { name: "Remove lease.pdf" }));
+      expect(screen.queryByText(/are pictures/)).toBeNull();
+      await userEvent.upload(screen.getByTestId("attach-input"), lease);
+      await userEvent.click(await screen.findByRole("button", { name: "Attach them as pictures" }));
+      expect(scan).toHaveBeenCalledWith(lease, [2, 5]);
+      expect(await screen.findByRole("button", { name: "Remove lease.pdf, page 5" })).toBeInTheDocument();
+      expect(screen.queryByText(/are pictures/)).toBeNull();
+    } finally {
+      read.mockRestore();
+      scan.mockRestore();
+    }
+  });
+
   it("offers to keep the part of a long file that fits the model", async () => {
     vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: false, context_length: 8192, source: "engine" });
     render(<Chat />);

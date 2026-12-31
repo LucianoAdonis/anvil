@@ -130,7 +130,7 @@ export const SCAN_WIDTH = 1000;
 
 type Pdf = import("pdfjs-dist").PDFDocumentProxy;
 
-async function withPdf<T>(data: ArrayBuffer, read: (doc: Pdf) => Promise<T>): Promise<T> {
+async function withPdf<T>(data: ArrayBuffer, read: (doc: Pdf, lib: typeof import("pdfjs-dist")) => Promise<T>): Promise<T> {
   // Loaded on the first PDF only. The legacy build also runs in the older webviews of macOS and Linux.
   const [pdf, { default: PdfWorker }] = await Promise.all([
     import("pdfjs-dist/legacy/build/pdf.mjs"),
@@ -143,7 +143,7 @@ async function withPdf<T>(data: ArrayBuffer, read: (doc: Pdf) => Promise<T>): Pr
   const wasmUrl = new URL("pdfjs/", document.baseURI).href;
   const task = pdf.getDocument({ data, worker, wasmUrl, useWasm: false, useSystemFonts: false, disableFontFace: true, stopAtErrors: false, verbosity: 0 });
   try {
-    return await read(await task.promise);
+    return await read(await task.promise, pdf);
   } catch (e) {
     const name = (e as { name?: string } | null)?.name;
     if (name === "PasswordException") throw new Error(t("it is locked with a password. Save a copy without one and attach that"));
@@ -154,26 +154,43 @@ async function withPdf<T>(data: ArrayBuffer, read: (doc: Pdf) => Promise<T>): Pr
   }
 }
 
-const readPdf = (data: ArrayBuffer): Promise<string> => withPdf(data, async (doc) => {
+/** A page with less text than this and a picture on it is a scan: some scanners print a line of
+ *  their own on every page. */
+const STAMP = 60;
+
+/** What Chat is told about a PDF beyond its text: the pages that are pictures, at most one more
+ *  than fit in a message. */
+export type OnScanned = (pages: number[]) => void;
+
+const readPdf = (data: ArrayBuffer, onScanned?: OnScanned): Promise<string> => withPdf(data, async (doc, { OPS }) => {
   const pages: string[] = [];
+  const scanned: number[] = [];
+  const pictures = new Set([OPS.paintImageXObject, OPS.paintImageXObjectRepeat, OPS.paintInlineImageXObject, OPS.paintInlineImageXObjectGroup, OPS.paintImageMaskXObject, OPS.paintImageMaskXObjectGroup, OPS.paintImageMaskXObjectRepeat]);
   let size = 0;
   for (let n = 1; n <= doc.numPages; n++) {
     const page = await doc.getPage(n);
     const text = pageText((await page.getTextContent()).items.flatMap((i) => ("str" in i ? [i] : [])));
+    if (onScanned && scanned.length <= MAX_SCAN_PAGES && text.trim().length < STAMP) {
+      // A page that cannot be drawn is left as it is: its text is what there is.
+      const drawn = await page.getOperatorList().catch(() => null);
+      if (drawn?.fnArray.some((f) => pictures.has(f))) scanned.push(n);
+    }
     page.cleanup();
     pages.push(text);
     if ((size += text.length) > MAX_TEXT) break;
   }
+  if (scanned.length > 0 && size > 0) onScanned?.(scanned);
   return joinPages(pages);
 });
 
-/** The first pages of a scanned PDF as JPEG pictures, and how many pages it has. */
-export async function scanPages(file: File): Promise<{ pictures: string[]; pages: number }> {
+/** Pages of a PDF as JPEG pictures, the first ones unless `only` names some, and how many it has. */
+export async function scanPages(file: File, only?: number[]): Promise<{ pictures: string[]; pages: number }> {
   const data = await file.arrayBuffer();
   try {
     return await withPdf(data, async (doc) => {
       const pictures: string[] = [];
-      for (let n = 1; n <= Math.min(doc.numPages, MAX_SCAN_PAGES); n++) {
+      const wanted = only ?? Array.from({ length: doc.numPages }, (_, i) => i + 1);
+      for (const n of wanted.slice(0, MAX_SCAN_PAGES)) {
         const page = await doc.getPage(n);
         const { width, height } = page.getViewport({ scale: 1 });
         // A page on its side is wider: what counts is the size of its letters.
@@ -282,13 +299,14 @@ async function readZipped(kind: Exclude<DocumentKind, "pdf">, data: ArrayBuffer)
   return joinPages(out, "Slide");
 }
 
-/** A document's text. Throws with a message the user can act on. */
-export async function readDocument(kind: DocumentKind, file: File): Promise<string> {
+/** A document's text. Throws with a message the user can act on. `onScanned` hears of the pages
+ *  whose text is missing because they are pictures. */
+export async function readDocument(kind: DocumentKind, file: File, onScanned?: OnScanned): Promise<string> {
   if (file.size > MAX_DOCUMENT_BYTES) throw new Error(t("{name} is larger than {MAX_DOCUMENT_BYTES} MB", { name: file.name, MAX_DOCUMENT_BYTES: MAX_DOCUMENT_BYTES / 1048576 }));
   let text: string;
   try {
     const data = await file.arrayBuffer();
-    text = kind === "pdf" ? await readPdf(data) : await readZipped(kind, data);
+    text = kind === "pdf" ? await readPdf(data, onScanned) : await readZipped(kind, data);
   } catch (e) {
     if (kind === "pdf" && e instanceof Error) throw new Error(`${file.name}: ${e.message}`);
     throw new Error(t("{name} could not be read. It may be damaged or locked with a password", { name: file.name }));
