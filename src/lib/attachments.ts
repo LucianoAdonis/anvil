@@ -1,6 +1,6 @@
 // Files attached to a chat message: images become data: URLs (sent inside the request, never
 // as links), text files are read as text and sent as context, and documents (PDF, Word, PowerPoint,
-// OpenDocument) become the text in them (documents.ts).
+// Excel, OpenDocument) become the text in them (documents.ts).
 import { t } from "./i18n";
 import type { ChatAttachment } from "./api";
 import { documentKind, isOldOffice, readDocument, scanPages, type OnScanned } from "./documents";
@@ -30,8 +30,8 @@ function readAsDataUrl(file: File): Promise<string> {
 /** Read a dropped, pasted or picked file. Throws with a message the user can act on. */
 export async function readAttachment(file: File, onScanned?: OnScanned): Promise<ChatAttachment> {
   const kind = attachmentKind(file);
-  if (kind === null && isOldOffice(file.name)) throw new Error(t("{name} is in an older format. Save it as PDF, DOCX or PPTX and attach that", { name: file.name }));
-  if (kind === null) throw new Error(t("{name}: only images (PNG, JPEG, WebP, GIF), PDF, Word, PowerPoint, OpenDocument text and text files can be attached", { name: file.name }));
+  if (kind === null && isOldOffice(file.name)) throw new Error(t("{name} is in an older format. Save it as PDF, DOCX, PPTX or XLSX and attach that", { name: file.name }));
+  if (kind === null) throw new Error(t("{name}: only images (PNG, JPEG, WebP, GIF), PDF, Word, PowerPoint, Excel, OpenDocument and text files can be attached", { name: file.name }));
   const doc = documentKind(file);
   if (kind === "document" && doc) return { kind: "text", name: file.name, mime: file.type || "application/octet-stream", data: await readDocument(doc, file, onScanned) };
   if (kind === "image") {
@@ -52,4 +52,4 @@ export async function readScan(file: File, only?: number[]): Promise<{ attachmen
 }
 
 /** Extensions and types the file picker offers. */
-export const ATTACH_ACCEPT = [...IMAGE_TYPES, "text/*", ".pdf,.docx,.pptx,.odt,.md,.json,.csv,.yaml,.yml,.toml,.log,.py,.rs,.ts,.tsx,.js,.go,.java,.c,.cpp,.h,.cs,.sh,.ps1,.sql"].join(",");
+export const ATTACH_ACCEPT = [...IMAGE_TYPES, "text/*", ".pdf,.docx,.pptx,.xlsx,.xlsm,.odt,.ods,.md,.json,.csv,.yaml,.yml,.toml,.log,.py,.rs,.ts,.tsx,.js,.go,.java,.c,.cpp,.h,.cs,.sh,.ps1,.sql"].join(",");
