@@ -9,6 +9,12 @@
 - [Speed simulator](https://anvil.neorgon.com/simulator/): expected tokens per second for 14 models on Macs, PC GPUs and CPU-only machines, engine by engine
 - [Simulator dataset](https://anvil.neorgon.com/simulator/simulator.json): the data behind the simulator, with sources
 
+## Anvil v0.13.0
+
+- [Test one llama.cpp update](https://anvil.neorgon.com/blog/anvil-0-13-0/) · [Guía en español](https://anvil.neorgon.com/es/blog/anvil-0-13-0/)
+- [Version DOI](https://doi.org/10.5281/zenodo.25834240) · [Luciano Adonis Villarroel on ORCID](https://orcid.org/0009-0008-8239-8011)
+- [Independent comparisons](https://anvil.neorgon.com/blog/llama-cpp-update/) · [First contributions](https://github.com/LucianoAdonis/anvil/blob/main/CONTRIBUTING.md#first-contribution-without-an-installation)
+
 ## Docs
 
 - [README](https://github.com/LucianoAdonis/anvil#readme): features, stack, build steps

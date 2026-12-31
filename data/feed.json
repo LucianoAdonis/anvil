@@ -1,6 +1,20 @@
 [
   {
     "kind": "news",
+    "id": "anvil-0-13-0-release",
+    "published": "2026-12-31",
+    "expires": "2027-01-15",
+    "title": {
+      "en": "Anvil v0.13.0 is out",
+      "es": "Ya está disponible Anvil v0.13.0"
+    },
+    "body": {
+      "en": "Ask about a document or folder, switch to Spanish and choose when Anvil checks for updates. Publishing a comparison? Open the v0.13.0 article for a two-run worksheet, the Zenodo DOI and the five-person llama.cpp pilot.",
+      "es": "Haz preguntas sobre un documento o una carpeta, usa Anvil en español y elige cuándo buscar actualizaciones. En el artículo de la v0.13.0 encontrarás una plantilla para comparar dos pruebas, el DOI de Zenodo y el piloto de llama.cpp para cinco personas."
+    }
+  },
+  {
+    "kind": "news",
     "id": "repeat-engine-update",
     "published": "2026-12-29",
     "expires": "2027-01-29",
@@ -9,8 +23,8 @@
       "es": "Buscamos a cinco personas para probar una actualización de llama.cpp"
     },
     "body": {
-      "en": "Before you update, save a Quick result in Benchmarks. Change only llama.cpp, then use Repeat this test with the same model and settings. Join through the article about the first token by January 28. Sharing results is optional.",
-      "es": "Antes de actualizar, guarda una prueba Quick en Benchmarks. Cambia solo llama.cpp y elige Repeat this test con el mismo modelo y los mismos ajustes. Inscríbete hasta el 28 de enero en el artículo sobre el primer token. Compartir los resultados es opcional."
+      "en": "Before you update, save a Quick result in Benchmarks. Change only llama.cpp, then use Repeat this test with the same model and settings. Join by January 28 through the article about the first token. Use Show all if needed. Sharing results is optional.",
+      "es": "Antes de actualizar, guarda una prueba Quick en Benchmarks. Cambia solo llama.cpp y elige Repetir esta prueba con el mismo modelo y los mismos ajustes. Inscríbete hasta el 28 de enero en el artículo sobre el primer token. Si no lo ves, elige Mostrar todo. Compartir los resultados es opcional."
     }
   },
   {

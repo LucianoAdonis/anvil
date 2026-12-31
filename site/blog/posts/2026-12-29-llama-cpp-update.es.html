@@ -3,6 +3,7 @@ slug: llama-cpp-update
 title: ¿Cambió la espera hasta el primer token al actualizar llama.cpp?
 description: Buscamos cinco personas para comparar dos versiones en su equipo. Mide por separado la espera y la velocidad de generación.
 date: 2026-12-29
+updated: 2026-12-31
 tags: pruebas, llama.cpp, comunidad
 ---
 <p class="tldr"><strong>Buscamos a cinco personas que ya usen llama.cpp.</strong> Si vas a actualizarlo en Windows o macOS, guarda una prueba antes de cambiar de versión. Queremos saber si Anvil te ayuda a decidir con cuál quedarte.</p>
@@ -11,13 +12,14 @@ tags: pruebas, llama.cpp, comunidad
 <h2>Antes de actualizar</h2>
 <p>Elige qué te importa más. ¿Empieza antes la respuesta cuando la entrada es larga? ¿Se mantiene la velocidad al generar texto? Una versión puede mejorar una cosa y empeorar la otra.</p>
 <ol>
-  <li>Con tu modelo en ejecución, abre <strong>Benchmarks → Speed suite → Quick</strong> en Anvil. Reserva unos 4.500 tokens de contexto por solicitud. Guarda el resultado y anota la versión de llama.cpp.</li>
+  <li>Con tu modelo en ejecución, abre <strong>Benchmarks → Prueba de velocidad → Quick</strong> en Anvil. Reserva unos 4.500 tokens de contexto por solicitud. Guarda el resultado y anota la versión de llama.cpp.</li>
   <li>Actualiza solo llama.cpp. Mantén el mismo equipo, versión de Anvil, archivo del modelo, cuantización, motor de cómputo, carga en GPU, contexto, política de caché, muestreo y cupos en paralelo. Deja el razonamiento desactivado por defecto.</li>
-  <li>Carga el mismo modelo, abre el resultado inicial y elige <strong>Repeat this test → Run repeat</strong>. En <strong>What changed</strong>, compara la mediana de la espera hasta el primer token en milisegundos y la velocidad de generación en tokens por segundo. Revisa por separado el chat breve y la entrada de 4K.</li>
+  <li>Carga el mismo modelo, abre el resultado inicial y elige <strong>Repetir esta prueba → Ejecutar la repetición</strong>. En <strong>Qué cambió</strong>, compara la mediana de la espera hasta el primer token en milisegundos y la velocidad de generación en tokens por segundo. Revisa por separado el chat breve y la entrada de 4K.</li>
 </ol>
 <aside class="note">Conserva el número de muestras, la dispersión y las advertencias. Si cambian los cupos o el razonamiento solicitado u observado, o faltan ajustes por confirmar, indica que la prueba no es concluyente. La caché o una respuesta que termine antes de tiempo pueden alterar el resultado.</aside>
 
 <h2>¿Te quedarías con la actualización?</h2>
+<p>¿Usas Anvil v0.13.0? <a href="/es/blog/anvil-0-13-0/comparison.md" download="anvil-v0.13.0-comparacion.md">Descarga la plantilla para las dos pruebas</a> con el <a href="https://doi.org/10.5281/zenodo.25834240">DOI de esta versión</a>. Complétala en tu equipo.</p>
 <p>Cuéntanos qué decidiste y qué paso te complicó. También nos sirven las regresiones, los resultados sin cambios y las dudas. Usa la <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md#en-español">guía para compartir las dos pruebas</a>. Puedes publicar en tu propio espacio o <a href="https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml">enviar los resultados</a> y agregar el enlace a tu hilo. Te pediremos permiso antes de destacar tu trabajo.</p>
 <p>Omite nombres de modelos privados, rutas, direcciones, conversaciones, claves, archivos originales y capturas. Si Anvil falla, <a href="https://github.com/LucianoAdonis/anvil/issues/new?template=bug_report.yml">indica dónde te quedaste</a>.</p>
 <p><a href="/es/#download">Descarga Anvil</a> · Las versiones para Windows aún no tienen firma de código. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">Verifica la descarga</a> y respeta la política de seguridad de tu equipo.</p>

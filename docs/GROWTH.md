@@ -10,6 +10,12 @@ On 29 December 2026 [Anvil](https://github.com/LucianoAdonis/anvil) had one star
 
 The following goals are experiments for one maintainer. [SignPath Foundation](https://signpath.org/terms) assesses reputation, control and other eligibility conditions at its discretion. It publishes no numeric adoption target.
 
+## v0.13.0 outreach
+
+On 31 December 2026 the [English announcement](https://anvil.neorgon.com/blog/anvil-0-13-0/) and [Spanish announcement](https://anvil.neorgon.com/es/blog/anvil-0-13-0/) paired the [app feed](https://anvil.neorgon.com/feed/v1.json) with a worksheet, [pilot](https://anvil.neorgon.com/blog/llama-cpp-update/) and [first contribution](../CONTRIBUTING.md#first-contribution-without-an-installation). At the pre-announcement check there were no public pilot issues or submitted benchmark issues. Private use is unknown.
+
+At the January 28, 2027 pilot close, review [pilot threads](https://github.com/LucianoAdonis/anvil/issues?q=is%3Aissue+%22%5BPilot%5D%22+in%3Atitle), [benchmark submissions](https://github.com/LucianoAdonis/local-llm-benchmarks/issues?q=is%3Aissue+label%3Abenchmark-result) and [candidate contributions](https://github.com/LucianoAdonis/anvil/pulls?q=is%3Apr+is%3Amerged+-author%3ALucianoAdonis+-author%3Aapp%2Fdependabot). Check authorship and relevance to Anvil before adding a source to the [weekly record](#weekly-record). An invitation, a signup and a completed comparison are different stages. Count each outcome once. A public download, a Zenodo deposit or an automatic ORCID entry cannot establish independent use.
+
 ## Run the pilot
 
 Start the clock when the guide is public. Budget three hours each week. Spend 45 minutes helping testers, 60 reviewing evidence or reproducing a problem, 45 reviewing one small contribution, and 30 updating the record or writing a correction. Pause recruitment when two reports are waiting for review.
@@ -86,4 +92,4 @@ For the first five volunteers, ask one question. Did the new engine build make y
 
 ## When to revisit signing
 
-After the first outside reproduction and a verified fix, review the evidence even if the 90 days have not elapsed. Select a few public links showing actual use, an independent method or result, a correction and a contributor's work. Include contrary findings. Pair them with the [distribution review](licensing/README.md), [policy](../CODE_SIGNING_POLICY.md), [release checks](releases/0.11.4-verification.md) and build provenance. Keep the original application receipt private, verify its status and confirm approval roles through the [owner checklist](SIGNING.md#owner-checklist). Describe Windows downloads as unsigned until a signed release is verified.
+After the first outside reproduction and a verified fix, review the evidence even if the 90 days have not elapsed. Select a few public links showing actual use, an independent method or result, a correction and a contributor's work. Include contrary findings. Pair them with the [distribution review](licensing/README.md), [policy](../CODE_SIGNING_POLICY.md), [release checks](releases/0.13.0-verification.md) and build provenance. Keep the original application receipt private, verify its status and confirm approval roles through the [owner checklist](SIGNING.md#owner-checklist). Describe Windows downloads as unsigned until a signed release is verified.
