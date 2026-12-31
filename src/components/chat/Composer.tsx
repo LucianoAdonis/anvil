@@ -1,7 +1,7 @@
 // The message box: grows with its text, takes files by drag and drop, paste or the picker, and
 // stays at the bottom of the thread.
 import { rich, t } from "../../lib/i18n";
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, type ReactNode, type RefObject } from "react";
 import type { ChatAttachment } from "../../lib/api";
 import { embeddedImage } from "./LocalAttachment";
 import { ATTACH_ACCEPT } from "../../lib/attachments";
@@ -13,7 +13,7 @@ function pageLabel(a: ChatAttachment): string | null {
   return a.kind === "text" && pageCount(a.data) > 0 ? pagesLabel(a.data) : null;
 }
 
-export function Composer({ value, onChange, attachments, onRemoveAttachment, onFiles, onSend, onStop, canSend, busy, placeholder, notice, source, locked, editing, onCancelEdit, onArrowUp, inputRef }: {
+export function Composer({ value, onChange, attachments, onRemoveAttachment, onFiles, onSend, onStop, canSend, busy, placeholder, notice, source, locked, editing, onCancelEdit, onArrowUp, inputRef, fileRef }: {
   value: string;
   onChange: (v: string) => void;
   attachments: ChatAttachment[];
@@ -33,9 +33,8 @@ export function Composer({ value, onChange, attachments, onRemoveAttachment, onF
   onCancelEdit: () => void;
   onArrowUp: () => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
+  fileRef: RefObject<HTMLInputElement | null>;
 }) {
-  const fileRef = useRef<HTMLInputElement>(null);
-
   // Grow with the text, up to the CSS max height.
   useEffect(() => {
     const el = inputRef.current;
