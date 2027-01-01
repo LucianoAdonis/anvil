@@ -645,7 +645,7 @@ export default function Chat({ onNavigate, active = true }: {
         messages: withSkill(p.messages, skills.find((x) => x.id === tools.skill) ?? null),
         servers,
         thinking: s.thinking,
-        max_tokens: s.max_tokens,
+        max_tokens: p.replyTokens,
         temperature: s.temperature,
         max_steps: tools.max_steps ?? null,
         context_tokens: asked.context,
@@ -675,7 +675,7 @@ export default function Chat({ onNavigate, active = true }: {
     earlyChatRef.current = [];
     jobRef.current = running;
     setJob(running);
-    chatApi.stream({ base_url: asked.engineUrl, model: asked.model, messages: p.messages, thinking: s.thinking, max_tokens: s.max_tokens, temperature: s.temperature, ...(x.top_p != null ? { top_p: x.top_p } : {}) })
+    chatApi.stream({ base_url: asked.engineUrl, model: asked.model, messages: p.messages, thinking: s.thinking, max_tokens: p.replyTokens, temperature: s.temperature, ...(x.top_p != null ? { top_p: x.top_p } : {}) })
       .then((id) => {
         // Stopped (or replaced) before the id came back: end the job that is still running.
         if (jobRef.current !== running) { void api.jobCancel(id).catch(() => {}); return; }
@@ -733,7 +733,7 @@ export default function Chat({ onNavigate, active = true }: {
   const tooManyPictures = plan.overflow && longest < 0 && pictures.length > 0 && context !== null;
   let picturesThatFit = pictures.length;
   if (tooManyPictures) {
-    let over = plan.promptTokens + eff.max_tokens - context;
+    let over = plan.promptTokens + plan.reserve - context;
     while (picturesThatFit > 0 && over > 0) over -= imageTokens(pictures[--picturesThatFit].data);
   }
   const keepPictures = (n: number) => setAttachments((prev) => prev.filter((a) => a.kind !== "image" || pictures.indexOf(a) < n));
@@ -1416,6 +1416,7 @@ export default function Chat({ onNavigate, active = true }: {
               <label className="compact-select model-select">
                 <span>{t("Model")}</span>
                 <select aria-label={t("Model")} value={model} onChange={(e) => changeSettings({ model: e.target.value })} disabled={loaded.length + onDemand.length === 0} title={model}>
+                  {!model && <option value="">{t("Pick a model")}</option>}
                   <ModelOptions models={loaded} onDemand={onDemand} />
                 </select>
               </label>

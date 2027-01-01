@@ -12,6 +12,8 @@ export interface EffectiveSettings {
   temperature: number | null;
   thinking: Thinking;
   max_tokens: number;
+  /** The chat or its folder sets `max_tokens`; false or absent: it is only the default. */
+  max_tokens_set?: boolean;
   history: number | null;
   use_memories: boolean;
 }
@@ -35,6 +37,7 @@ export function effectiveSettings(chat: ChatSettings, folder?: ChatSettings | nu
     temperature: pick(chat.temperature, f.temperature),
     thinking: pick(chat.thinking, f.thinking) ?? "off",
     max_tokens: pick(chat.max_tokens, f.max_tokens) ?? DEFAULT_MAX_TOKENS,
+    max_tokens_set: pick(chat.max_tokens, f.max_tokens) !== null,
     history: pick(chat.history, f.history),
     use_memories: pick(chat.use_memories, f.use_memories) ?? true,
   };
@@ -53,6 +56,15 @@ export function composeSystemPrompt(base: string, memories: ChatMemory[]): strin
     parts.push(["Notes the user asked you to remember:", ...memories.map((m) => `- ${m.text.trim().replace(/\n/g, "\n  ")}`)].join("\n"));
   }
   return parts.join("\n\n");
+}
+
+/**
+ * Tokens kept free for the reply while deciding what fits. The default for long contexts would
+ * fill a small one (4096 tokens is all an engine such as Ollama may load a model with) and leave
+ * no room to ask anything, so it gives way; a number someone chose does so only at the end.
+ */
+export function replyReserve(s: Pick<EffectiveSettings, "max_tokens" | "max_tokens_set">, context: number | null): number {
+  return context === null ? s.max_tokens : Math.min(s.max_tokens, Math.floor(context * (s.max_tokens_set ? 0.75 : 1 / 3)));
 }
 
 /** About four characters per token: a planning estimate, not the engine's tokenizer. */
@@ -168,7 +180,7 @@ export function roomForAttachment(draft: Pick<StoredMessage, "content" | "attach
   if (context === null) return null;
   const system = composeSystemPrompt(s.system_prompt, s.use_memories ? memories : []);
   const rest = { ...draft, attachments: draft.attachments.map((a, i) => (i === index ? { ...a, data: "" } : a)) };
-  const tokens = context - s.max_tokens - (system ? estimateTokens(system) + 4 : 0) - messageTokens(rest);
+  const tokens = context - replyReserve(s, context) - (system ? estimateTokens(system) + 4 : 0) - messageTokens(rest);
   return Math.max(0, Math.floor(tokens * DOCUMENT_SHARE) * 4);
 }
 
@@ -186,12 +198,16 @@ export interface RequestPlan {
   droppedFiles: string[];
   /** Even the newest message plus the reply budget does not fit the context. */
   overflow: boolean;
+  /** Most tokens the reply may take: what was asked for, or what the prompt leaves of the context. */
+  replyTokens: number;
+  /** Of those, the tokens kept free whatever the conversation grows to. */
+  reserve: number;
 }
 
 /**
  * The messages to send for a conversation that ends with the user's newest message.
  * Assistant messages that failed or are empty are skipped. `history` keeps only the last N
- * messages; a known `context` drops the oldest until the prompt plus `max_tokens` fits,
+ * messages; a known `context` drops the oldest until the prompt plus the room for a reply fits,
  * moving the cut in steps (`TRIM_STEP`) so the engine's prompt cache keeps working.
  * The newest message is always sent.
  */
@@ -212,7 +228,8 @@ export function planRequest(conversation: StoredMessage[], s: EffectiveSettings,
 
   let start = 0;
   if (s.history !== null && s.history > 0) start = Math.max(0, usable.length - s.history);
-  const budget = context !== null ? context - s.max_tokens - systemTokens : Infinity;
+  const reserve = replyReserve(s, context);
+  const budget = context !== null ? context - reserve - systemTokens : Infinity;
   let used = costs.slice(start).reduce((a, b) => a + b, 0);
   let minStart = start;
   let fit = used;
@@ -242,6 +259,9 @@ export function planRequest(conversation: StoredMessage[], s: EffectiveSettings,
     dropped: start,
     droppedFiles: usable.slice(0, start).flatMap((m) => m.attachments.filter((a) => !a.from_folder).map((a) => a.name)),
     overflow: used > budget,
+    // The prompt is an estimate, and some engines refuse a prompt and a reply that pass the context together.
+    replyTokens: context === null ? s.max_tokens : Math.max(reserve, Math.min(s.max_tokens, Math.floor(context - (systemTokens + used) * 1.25))),
+    reserve,
   };
 }
 

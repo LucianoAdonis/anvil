@@ -614,12 +614,29 @@ describe("Chat", () => {
     expect(await screen.findByText(/only images .* and text files can be attached/i)).toBeInTheDocument();
   });
 
+  it("answers with a model that has a 4K context, without touching a setting", async () => {
+    vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: false, context_length: 4096, source: "engine" });
+    render(<Chat />);
+    await ready();
+    await screen.findByText(/4K tokens, as loaded/);
+    await userEvent.type(screen.getByLabelText(/^message/i), "Hello");
+    await userEvent.click(screen.getByRole("button", { name: /^send/i }));
+    expect(chatApi.stream).toHaveBeenCalledTimes(1);
+    const asked = lastStream().max_tokens!;
+    expect(asked).toBeGreaterThan(3000);
+    expect(asked).toBeLessThan(4096);
+  });
+
   it("warns when the conversation is longer than the context", async () => {
     vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: false, context_length: 4608, source: "engine" });
     render(<Chat />);
     await ready();
     await screen.findByText(/5K tokens, as loaded/);
     fireEvent.change(screen.getByLabelText(/^message/i), { target: { value: "x".repeat(4000) } });
+    // The default room for a reply gives way in a small context: this message can be sent.
+    expect(screen.queryByText(/newest message alone does not fit/i)).toBeNull();
+    expect(screen.getByRole("button", { name: /^send/i })).toBeEnabled();
+    fireEvent.change(screen.getByLabelText(/^message/i), { target: { value: "x".repeat(16000) } });
     expect(await screen.findByText(/longer than the context/i)).toBeInTheDocument();
     expect(screen.getByText(/newest message alone does not fit/i)).toBeInTheDocument();
     await userEvent.clear(screen.getByLabelText(/^max tokens per reply/i));
