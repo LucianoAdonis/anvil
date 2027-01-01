@@ -1,16 +1,16 @@
 [
   {
     "kind": "news",
-    "id": "anvil-0-13-1-release",
-    "published": "2026-12-31",
-    "expires": "2027-01-15",
+    "id": "anvil-0-14-0-release",
+    "published": "2027-01-01",
+    "expires": "2027-01-22",
     "title": {
-      "en": "Anvil v0.13.1 is out",
-      "es": "Ya está disponible Anvil v0.13.1"
+      "en": "Anvil v0.14.0 is out",
+      "es": "Ya está disponible Anvil v0.14.0"
     },
     "body": {
-      "en": "Quick now shows the exact minimum of 4,646 tokens per slot. Read all five repeat measurements in Spanish or check how to set a CLI target. Open the v0.13.1 article for the comparison worksheet and installer checks.",
-      "es": "Quick ahora muestra el mínimo exacto de 4.646 tokens por slot. Lee las cinco mediciones en español y consulta cómo definir un objetivo en la terminal. En el artículo de la v0.13.1 encontrarás la plantilla para comparar versiones y la verificación de los instaladores."
+      "en": "Compare two replies in Chat, attach a spreadsheet or ask about a scanned PDF. The site and news feed have moved to anvil.neorgon.org. Your old links still work.",
+      "es": "Compara dos respuestas en el chat, adjunta una hoja de cálculo o pregunta por un PDF escaneado. El sitio y las novedades se trasladaron a anvil.neorgon.org. Tus enlaces anteriores siguen funcionando."
     }
   },
   {
