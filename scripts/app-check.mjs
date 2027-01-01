@@ -1,13 +1,15 @@
-// Runs the real desktop app on Linux and uses it: every page, a PDF, a scan and a folder in Chat, and what a
+// Runs the real desktop app on Linux or Windows and uses it: every page, a PDF, a scan and a folder in Chat, and what a
 // restart must keep. The unit tests replace the Rust side and the browser preview has sample data;
 // this is the only check where the window, the commands and the files on disk work together.
 //
 //   pnpm build && cargo build -p anvil-app --features tauri/custom-protocol
 //   dbus-run-session -- xvfb-run -a node scripts/app-check.mjs [--app PATH] [--out FOLDER]
 //
-// Needs `webkit2gtk-driver` and `xvfb`. No engine, model or download: a small server here answers
+// Needs `webkit2gtk-driver` and `xvfb`. On Windows, run it with node and give the folder of a
+// msedgedriver.exe that matches the WebView2 version in EDGEWEBDRIVER. There, the language and
+// text size belong to the person and not to the data folder, and this changes both. No engine, model or download: a small server here answers
 // as llama.cpp would. Everything the app stores goes to a new temporary folder.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -15,15 +17,17 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const flag = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
-const APP = resolve(flag("--app") ?? "target/debug/anvil-app");
+const WIN = process.platform === "win32";
+const APP = resolve(flag("--app") ?? `target/debug/anvil-app${WIN ? ".exe" : ""}`);
 const OUT = flag("--out");
 const ENGINE_PORT = 8080; // Where Anvil looks for llama.cpp.
 const DRIVER_PORT = 4445;
+const DEBUG_PORT = 9333; // WebView2 only.
 const MODEL = "stand-in";
 const SECOND = "another-stand-in";
 const ANSWER = "Refunds are paid within ten days.";
 const WRITTEN = "**Refunds** are paid within ten days."; // As a model writes it.
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A one-font PDF with a line of text per page; a page of null is only a picture, as a scan. */
 export function pdf(pages) {
@@ -64,19 +68,75 @@ function standIn(requests) {
   return new Promise((ok, no) => server.once("error", no).listen(ENGINE_PORT, "127.0.0.1", () => ok(server)));
 }
 
-/** One run of the app, through WebKit's WebDriver. */
+/** A data folder of its own for the app, and nothing of the person's. */
+export function appEnv(work, home) {
+  const env = { ...process.env, ANVIL_HOME: home };
+  return WIN ? env : { ...env, HOME: work, XDG_DATA_HOME: join(work, "data"), XDG_CONFIG_HOME: join(work, "config"), XDG_CACHE_HOME: join(work, "cache"), LANG: "en_US.UTF-8", TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true", LIBGL_ALWAYS_SOFTWARE: "1" };
+}
+
+export async function startDriver(env) {
+  Window.env = env;
+  const bin = WIN ? join(process.env.EDGEWEBDRIVER ?? "", "msedgedriver.exe") : "WebKitWebDriver";
+  const driver = spawn(bin, [`--port=${DRIVER_PORT}`], { env, stdio: "ignore" });
+  const gone = new Promise((_, no) => driver.once("error", () => no(new Error(`${bin} is missing (see the top of scripts/app-check.mjs)`))));
+  await Promise.race([sleep(1500), gone]);
+  return driver;
+}
+
+/** One run of the app, through WebDriver. WebKit's driver starts the app itself; on Windows the app
+ *  starts as a person starts it, and the driver joins its WebView2. */
 export class Window {
   static async open() {
     const w = new Window();
-    const { sessionId } = await w.call("POST", "/session", { capabilities: { alwaysMatch: { "webkitgtk:browserOptions": { binary: APP, args: [] } } } });
+    let match = { "webkitgtk:browserOptions": { binary: APP, args: [] } };
+    if (WIN) {
+      w.app = w.launch();
+      for (let i = 0; ; i++) {
+        if (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`).then((r) => r.ok, () => false)) break;
+        if (w.app.exitCode !== null) throw new Error(`the app ended with code ${w.app.exitCode}`);
+        if (i > 120) { const why = w.state(); w.app.kill(); throw new Error(`WebView2 did not listen within a minute. ${why}`); }
+        await sleep(500);
+      }
+      match = { browserName: "webview2", "ms:edgeOptions": { debuggerAddress: `127.0.0.1:${DEBUG_PORT}` } };
+    }
+    const { sessionId } = await w.call("POST", "/session", { capabilities: { alwaysMatch: match } });
     w.base = `/session/${sessionId}`;
+    // By title and once: another window of the app's can come first while this one is minimized.
+    if (WIN) w.handle = w.win32("$h.ToInt64()");
     await w.until("the menu", () => document.querySelectorAll("nav button").length > 3);
     await w.js(() => { window.failures = []; addEventListener("error", (e) => window.failures.push(e.message)); addEventListener("unhandledrejection", (e) => window.failures.push(String(e.reason))); });
     return w;
   }
+  static env = process.env;
   base = "";
+  launch() { return spawn(APP, [], { env: { ...Window.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${DEBUG_PORT}` }, stdio: "ignore" }); }
+  /** Windows only: run user32 calls on the app's own window, as $h. */
+  win32(body) {
+    const script = `Add-Type -Namespace W -Name U -MemberDefinition '
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r);
+[DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int t, bool p);
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+[DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr a, IntPtr b);'
+${this.handle ? `$h = [IntPtr]${this.handle}` : `$h = [W.U]::FindWindow([NullString]::Value, 'Anvil')`}
+${body}`;
+    return execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).trim();
+  }
+  /** What Windows says about the app and its WebView2, for a start that went wrong. */
+  state() {
+    return execFileSync("powershell", ["-NoProfile", "-Command", `Get-Process -Id ${this.app.pid} | Format-List MainWindowTitle, MainWindowHandle, Responding; Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 2 | ForEach-Object { $_.CommandLine }; Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 9333, 4445, 8080 | Format-Table LocalAddress, LocalPort, OwningProcess; [Environment]::GetEnvironmentVariables().Keys -match 'WEBVIEW'`], { encoding: "utf8" });
+  }
+  rect() { return this.win32("$r = New-Object int[] 4; [void][W.U]::GetWindowRect($h, $r); $r -join ','"); }
+  async resize(width, height) {
+    if (WIN) this.win32(`[void][W.U]::MoveWindow($h, 40, 30, ${width}, ${height}, $true)`);
+    else await this.call("POST", "/window/rect", { width, height });
+    await sleep(500);
+  }
   async call(method, path, body) {
-    const r = await fetch(`http://127.0.0.1:${DRIVER_PORT}${this.base}${path}`, { method, body: body && JSON.stringify(body) });
+    const r = await fetch(`http://127.0.0.1:${DRIVER_PORT}${this.base}${path}`, { method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(90_000) });
     const { value } = await r.json();
     if (value?.error) throw new Error(`${value.error}: ${value.message}`);
     return value;
@@ -102,10 +162,19 @@ export class Window {
   async click(css) { await this.call("POST", `/element/${await this.element(css)}/click`, {}); }
   text(css = "body") { return this.js((c) => document.querySelector(c)?.innerText ?? "", css); }
   async picture(name) { if (OUT) writeFileSync(join(OUT, `${name}.png`), Buffer.from(await this.call("GET", "/screenshot"), "base64")); }
-  async close() { await this.call("DELETE", ""); await sleep(1000); }
+  async close() {
+    await this.call("DELETE", "");
+    if (WIN && this.app.exitCode === null) {
+      // The close button's message, so the app ends as it does for a person.
+      const ended = new Promise((ok) => this.app.once("exit", () => ok(true)));
+      this.win32("[void][W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)");
+      if (!(await Promise.race([ended, sleep(20000).then(() => false)]))) { const why = this.state(); this.app.kill(); throw new Error(`the app did not end 20 seconds after its window was closed. ${why}`); }
+    }
+    await sleep(1000);
+  }
 }
 
-const need = (ok, what) => { if (!ok) throw new Error(what); };
+export const need = (ok, what) => { if (!ok) throw new Error(what); };
 
 async function main() {
   need(existsSync(APP), `no app at ${APP}: build it first (see the top of this file)`);
@@ -126,10 +195,7 @@ async function main() {
 
   const requests = [];
   const server = await standIn(requests);
-  const env = { ...process.env, ANVIL_HOME: home, HOME: work, XDG_DATA_HOME: join(work, "data"), XDG_CONFIG_HOME: join(work, "config"), XDG_CACHE_HOME: join(work, "cache"), LANG: "en_US.UTF-8", TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true", LIBGL_ALWAYS_SOFTWARE: "1" };
-  const driver = spawn("WebKitWebDriver", [`--port=${DRIVER_PORT}`], { env, stdio: "ignore" });
-  const gone = new Promise((_, no) => driver.once("error", () => no(new Error("WebKitWebDriver is missing: install webkit2gtk-driver"))));
-  await Promise.race([sleep(1000), gone]);
+  const driver = await startDriver(appEnv(work, home));
 
   let w;
   let failed = 0;
@@ -142,6 +208,7 @@ async function main() {
       failed++;
       console.log(`FAIL  ${name}: ${e.message}`);
       await w?.picture(`failed-${failed}`).catch(() => undefined);
+      if (!w) throw new Error("no window to go on with");
     }
   };
   const send = async (text) => {
@@ -163,6 +230,9 @@ async function main() {
       await w.until("the model in the status bar", (m) => document.body.innerText.includes(m), MODEL);
     });
     await step("every page opens", async () => {
+      // The shorter menu for newcomers keeps the rest behind More.
+      await w.js(() => { if (document.querySelectorAll("nav button").length < 15) [...document.querySelectorAll("nav button")].find((b) => b.textContent.trim() === "More")?.click(); });
+      await sleep(300);
       const pages = await w.js(() => [...document.querySelectorAll("nav button")].map((b) => b.textContent.trim().replace(/\d+$/, "")).filter(Boolean));
       need(pages.length >= 15, `only ${pages.length} pages in the menu: ${pages}`);
       for (const page of pages) {
@@ -292,7 +362,7 @@ async function main() {
       await w.js(() => localStorage.setItem("anvil.textSize", "175"));
       await w.close();
       w = await Window.open();
-      await w.call("POST", "/window/rect", { width: 900, height: 600 });
+      await w.resize(900, 600);
       await w.press("Chat");
       await w.until("the message box", () => !!document.querySelector(".composer textarea"));
       await sleep(500);
@@ -300,6 +370,60 @@ async function main() {
       const seen = await w.js(() => { const b = document.querySelector(".composer textarea"); b.scrollIntoView({ block: "nearest" }); const r = b.getBoundingClientRect(); return [r.top >= 0, r.bottom <= innerHeight, r.width > 80, devicePixelRatio, innerWidth, innerHeight]; });
       need(seen.slice(0, 3).every(Boolean), `the message box is out of view (${seen})`);
     });
+    if (WIN) {
+      await step("the text size survives a restart", async () => {
+        const size = await w.js(() => [devicePixelRatio, innerWidth, localStorage.getItem("anvil.textSize")]);
+        need(size[2] === "175" && size[1] < 600, `zoom after the restart: ${size}`);
+      });
+      await step("a second launch brings the window back and ends", async () => {
+        w.win32("[void][W.U]::ShowWindow($h, 6)");
+        await sleep(1000);
+        need(w.win32("[W.U]::IsIconic($h)") === "True", "the window was not minimized");
+        const second = w.launch();
+        const ended = await Promise.race([new Promise((ok) => second.once("exit", () => ok(true))), sleep(15000)]);
+        if (!ended) second.kill();
+        need(ended, "the second copy kept running");
+        await sleep(1000);
+        need(w.win32("[W.U]::IsIconic($h)") === "False", "the first window stayed minimized");
+        console.log(`      in front: ${w.win32("[W.U]::GetForegroundWindow() -eq $h")}`);
+      });
+      await step("a notification shows only in the background, and only when wanted", async () => {
+        const tell = () => w.call("POST", "/execute/async", { script: "const done = arguments[0]; window.__TAURI_INTERNALS__.invoke('notify_user', { title: 'Benchmark finished', body: 'App check' }).then(done, (e) => done(String(e)));", args: [] });
+        const front = w.win32("[W.U]::GetForegroundWindow() -eq $h") === "True";
+        const shown = await tell();
+        need(!front || shown === false, `in front it answered ${shown}`);
+        w.win32("[void][W.U]::ShowWindow($h, 6)");
+        await sleep(1000);
+        need((await tell()) === true, "none while minimized");
+        const set = (on) => w.call("POST", "/execute/async", { script: "const [on, done] = arguments; const i = window.__TAURI_INTERNALS__.invoke; i('settings_get').then((s) => i('settings_save', { settings: { ...s, notifications: on } })).then(() => done(null), (e) => done(String(e)));", args: [on] });
+        need((await set(false)) === null, "the setting was not saved");
+        need((await tell()) === false, "one came with the setting off");
+        await set(true);
+        w.win32("[void][W.U]::ShowWindow($h, 9)");
+        console.log(`      checked in front: ${front}`);
+      });
+      await step("the window keeps its size, place and maximized state", async () => {
+        await w.resize(980, 660);
+        const before = w.rect();
+        await w.close();
+        w = await Window.open();
+        const after = w.rect();
+        need(before.split(",").every((n, i) => Math.abs(n - after.split(",")[i]) <= 2), `was ${before}, came back as ${after}`);
+        w.win32("[void][W.U]::ShowWindow($h, 3)");
+        await sleep(1000);
+        await w.close();
+        w = await Window.open();
+        need(w.win32("[W.U]::IsZoomed($h)") === "True", "it did not come back maximized");
+      });
+      await step("closing it while minimized ends the app, and it opens in sight again", async () => {
+        w.win32("[void][W.U]::ShowWindow($h, 6)");
+        await sleep(1000);
+        await w.close();
+        w = await Window.open();
+        const at = w.rect().split(",").map(Number);
+        need(at[0] > -1000 && at[1] > -1000 && at[2] - at[0] >= 600, `it came back at ${at}`);
+      });
+    }
     await w?.close().catch(() => undefined);
     await step("the log has no errors", async () => {
       const logs = readdirSync(home, { recursive: true }).filter((f) => /\.log$/.test(f)).map((f) => readFileSync(join(home, f), "utf8")).join("\n");
@@ -317,4 +441,7 @@ async function main() {
   process.exitCode = failed ? 1 : 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main().catch((e) => { console.error(e.message); process.exitCode = 1; });
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await main().catch((e) => { console.error(e.message); process.exitCode = 1; });
+  process.exit(); // Nothing left behind may keep this waiting.
+}
