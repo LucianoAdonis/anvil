@@ -55,7 +55,7 @@ for (const page of ["index.html", "es/index.html"]) {
       const links = [...document.querySelectorAll("#cite a")].map((link) => link.href);
       assert.ok(links.includes(source + "CITATION.cff"));
       assert.ok(links.includes("https://orcid.org/0009-0008-8239-8011"));
-      assert.ok(links.includes("https://doi.org/10.5281/zenodo.25843091"));
+      assert.ok(links.includes("https://doi.org/10.5281/zenodo.25865040"));
       assert.ok(links.some((link) => link.split("#")[0] === source + "docs/REPEAT-FIELD-GUIDE.md"));
       assert.match(document.querySelector("#sign-note").textContent, /Code signing policy/);
     });
@@ -101,7 +101,7 @@ for (const page of ["index.html", "es/index.html"]) {
       assert.match(guide.textContent, /thinking|razonamiento/);
       const pilot = document.getElementById("pilot");
       assert.ok(pilot.querySelector('a[href="blog/llama-cpp-update/"]'));
-      assert.ok(pilot.querySelector('a[download][href="blog/anvil-0-13-1/comparison.md"]'));
+      assert.ok(pilot.querySelector('a[download][href="blog/anvil-0-14-0/comparison.md"]'));
       assert.ok(pilot.querySelector('[data-pilot-until] a[href="https://github.com/LucianoAdonis/anvil/issues/new?template=benchmark-pilot.yml"]'));
     } finally {
       window.close();

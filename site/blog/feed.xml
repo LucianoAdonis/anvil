@@ -5,8 +5,16 @@
   <link href="https://anvil.neorgon.org/blog/feed.xml" rel="self" />
   <link href="https://anvil.neorgon.org/blog/" />
   <id>https://anvil.neorgon.com/blog/</id>
-  <updated>2026-12-31T00:00:00Z</updated>
+  <updated>2027-01-01T00:00:00Z</updated>
   <author><name>Anvil</name></author>
+  <entry>
+    <title>Compare two answers in Anvil v0.14.0</title>
+    <link href="https://anvil.neorgon.org/blog/anvil-0-14-0/" />
+    <id>https://anvil.neorgon.com/blog/anvil-0-14-0/</id>
+    <published>2027-01-01T00:00:00Z</published>
+    <updated>2027-01-01T00:00:00Z</updated>
+    <summary>Ask two models the same question, attach a spreadsheet and refresh the news feed at its new address.</summary>
+  </entry>
   <entry>
     <title>Check your setup before a repeat with Anvil v0.13.1</title>
     <link href="https://anvil.neorgon.org/blog/anvil-0-13-1/" />
