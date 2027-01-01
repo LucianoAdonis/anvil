@@ -2,14 +2,14 @@
 <feed xmlns="http://www.w3.org/2005/Atom" xml:lang="es">
   <title>Blog de Anvil: motores y modelos de IA local, medidos</title>
   <subtitle>Comparaciones breves, lado a lado, de motores y modelos de IA local, medidos en hardware real con las pruebas de Anvil.</subtitle>
-  <link href="https://anvil.neorgon.com/es/blog/feed.xml" rel="self" />
-  <link href="https://anvil.neorgon.com/es/blog/" />
+  <link href="https://anvil.neorgon.org/es/blog/feed.xml" rel="self" />
+  <link href="https://anvil.neorgon.org/es/blog/" />
   <id>https://anvil.neorgon.com/es/blog/</id>
   <updated>2026-12-31T00:00:00Z</updated>
   <author><name>Anvil</name></author>
   <entry>
     <title>Revisa los ajustes antes de repetir una prueba con Anvil v0.13.1</title>
-    <link href="https://anvil.neorgon.com/es/blog/anvil-0-13-1/" />
+    <link href="https://anvil.neorgon.org/es/blog/anvil-0-13-1/" />
     <id>https://anvil.neorgon.com/es/blog/anvil-0-13-1/</id>
     <published>2026-12-31T00:00:00Z</published>
     <updated>2026-12-31T00:00:00Z</updated>
@@ -17,7 +17,7 @@
   </entry>
   <entry>
     <title>Prueba una actualización de llama.cpp con Anvil v0.13.0</title>
-    <link href="https://anvil.neorgon.com/es/blog/anvil-0-13-0/" />
+    <link href="https://anvil.neorgon.org/es/blog/anvil-0-13-0/" />
     <id>https://anvil.neorgon.com/es/blog/anvil-0-13-0/</id>
     <published>2026-12-31T00:00:00Z</published>
     <updated>2026-12-31T00:00:00Z</updated>
@@ -25,7 +25,7 @@
   </entry>
   <entry>
     <title>¿Cambió la espera hasta el primer token al actualizar llama.cpp?</title>
-    <link href="https://anvil.neorgon.com/es/blog/llama-cpp-update/" />
+    <link href="https://anvil.neorgon.org/es/blog/llama-cpp-update/" />
     <id>https://anvil.neorgon.com/es/blog/llama-cpp-update/</id>
     <published>2026-12-29T00:00:00Z</published>
     <updated>2026-12-31T00:00:00Z</updated>
@@ -33,7 +33,7 @@
   </entry>
   <entry>
     <title>Dos agentes de programación pasaron la primera prueba. ¿Y al repetirla?</title>
-    <link href="https://anvil.neorgon.com/es/blog/how-many-coding-agents/" />
+    <link href="https://anvil.neorgon.org/es/blog/how-many-coding-agents/" />
     <id>https://anvil.neorgon.com/es/blog/how-many-coding-agents/</id>
     <published>2026-12-26T00:00:00Z</published>
     <updated>2026-12-26T00:00:00Z</updated>
@@ -41,7 +41,7 @@
   </entry>
   <entry>
     <title>Basalt vs Strata: lo que gana el fork para Blackwell en una RTX 5090</title>
-    <link href="https://anvil.neorgon.com/es/blog/basalt-vs-strata-rtx-5090/" />
+    <link href="https://anvil.neorgon.org/es/blog/basalt-vs-strata-rtx-5090/" />
     <id>https://anvil.neorgon.com/es/blog/basalt-vs-strata-rtx-5090/</id>
     <published>2026-12-21T00:00:00Z</published>
     <updated>2026-12-21T00:00:00Z</updated>
@@ -49,7 +49,7 @@
   </entry>
   <entry>
     <title>Deja que Anvil encuentre tu configuración más rápida de llama.cpp</title>
-    <link href="https://anvil.neorgon.com/es/blog/anvil-tuner-llama-cpp/" />
+    <link href="https://anvil.neorgon.org/es/blog/anvil-tuner-llama-cpp/" />
     <id>https://anvil.neorgon.com/es/blog/anvil-tuner-llama-cpp/</id>
     <published>2026-12-20T00:00:00Z</published>
     <updated>2026-12-20T00:00:00Z</updated>
@@ -57,7 +57,7 @@
   </entry>
   <entry>
     <title>Drafting MTP: el doble de rápido, o 2,5 veces más lento</title>
-    <link href="https://anvil.neorgon.com/es/blog/mtp-drafting-big-models/" />
+    <link href="https://anvil.neorgon.org/es/blog/mtp-drafting-big-models/" />
     <id>https://anvil.neorgon.com/es/blog/mtp-drafting-big-models/</id>
     <published>2026-12-20T00:00:00Z</published>
     <updated>2026-12-20T00:00:00Z</updated>
@@ -65,7 +65,7 @@
   </entry>
   <entry>
     <title>Basalt vs llama.cpp, LM Studio y Ollama en una RTX 5090</title>
-    <link href="https://anvil.neorgon.com/es/blog/basalt-vs-llama-cpp-rtx-5090/" />
+    <link href="https://anvil.neorgon.org/es/blog/basalt-vs-llama-cpp-rtx-5090/" />
     <id>https://anvil.neorgon.com/es/blog/basalt-vs-llama-cpp-rtx-5090/</id>
     <published>2026-12-20T00:00:00Z</published>
     <updated>2026-12-21T00:00:00Z</updated>

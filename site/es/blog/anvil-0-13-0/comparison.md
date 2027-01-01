@@ -1,6 +1,6 @@
 # ¿Me quedaría con esta actualización de llama.cpp?
 
-[Anvil v0.13.0](https://doi.org/10.5281/zenodo.25834240) · [Cómo hacer la prueba](https://anvil.neorgon.com/es/blog/anvil-0-13-0/)
+[Anvil v0.13.0](https://doi.org/10.5281/zenodo.25834240) · [Cómo hacer la prueba](https://anvil.neorgon.org/es/blog/anvil-0-13-0/)
 
 Usa esta cita solo si hiciste ambas pruebas con la v0.13.0. Si usaste otra versión, cambia el enlace. Puedes guardar este archivo en tu equipo o compartir una copia revisada. Elimina nombres privados, rutas, identificadores del equipo, direcciones, conversaciones, capturas, registros y credenciales.
 

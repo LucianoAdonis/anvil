@@ -3,23 +3,24 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <script src="/domain.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Anvil blog: local AI engines and models, measured</title>
   <meta name="description" content="Short, side-by-side comparisons of local AI engines and models, measured on real hardware with Anvil&#x27;s benchmark suites." />
-  <link rel="canonical" href="https://anvil.neorgon.com/blog/" />
-  <link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/" />
-  <link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/" />
-  <link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.com/blog/" />
-  <link rel="alternate" type="application/atom+xml" title="Anvil blog: local AI engines and models, measured" href="https://anvil.neorgon.com/blog/feed.xml" />
+  <link rel="canonical" href="https://anvil.neorgon.org/blog/" />
+  <link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/" />
+  <link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/" />
+  <link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.org/blog/" />
+  <link rel="alternate" type="application/atom+xml" title="Anvil blog: local AI engines and models, measured" href="https://anvil.neorgon.org/blog/feed.xml" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Anvil" />
-  <meta property="og:url" content="https://anvil.neorgon.com/blog/" />
+  <meta property="og:url" content="https://anvil.neorgon.org/blog/" />
   <meta property="og:title" content="Anvil blog: local AI engines and models, measured" />
   <meta property="og:description" content="Short, side-by-side comparisons of local AI engines and models, measured on real hardware with Anvil&#x27;s benchmark suites." />
   <meta property="og:locale" content="en_US" />
-  <meta property="og:image" content="https://anvil.neorgon.com/screenshots/benchmarks-light.png" />
+  <meta property="og:image" content="https://anvil.neorgon.org/screenshots/benchmarks-light.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Blog", "name": "Anvil blog: local AI engines and models, measured", "url": "https://anvil.neorgon.com/blog/", "inLanguage": "en", "blogPost": [{"@type": "BlogPosting", "headline": "Check your setup before a repeat with Anvil v0.13.1", "url": "https://anvil.neorgon.com/blog/anvil-0-13-1/", "datePublished": "2026-12-31"}, {"@type": "BlogPosting", "headline": "Test a llama.cpp update with Anvil v0.13.0", "url": "https://anvil.neorgon.com/blog/anvil-0-13-0/", "datePublished": "2026-12-31"}, {"@type": "BlogPosting", "headline": "Did your llama.cpp update change the wait for the first token?", "url": "https://anvil.neorgon.com/blog/llama-cpp-update/", "datePublished": "2026-12-29"}, {"@type": "BlogPosting", "headline": "Two coding agents passed the first test. Then we ran it again.", "url": "https://anvil.neorgon.com/blog/how-many-coding-agents/", "datePublished": "2026-12-26"}, {"@type": "BlogPosting", "headline": "Basalt vs Strata: what the Blackwell fork buys you on an RTX 5090", "url": "https://anvil.neorgon.com/blog/basalt-vs-strata-rtx-5090/", "datePublished": "2026-12-21"}, {"@type": "BlogPosting", "headline": "Let Anvil find your fastest llama.cpp settings", "url": "https://anvil.neorgon.com/blog/anvil-tuner-llama-cpp/", "datePublished": "2026-12-20"}, {"@type": "BlogPosting", "headline": "MTP drafting: twice as fast, or 2.5 times slower", "url": "https://anvil.neorgon.com/blog/mtp-drafting-big-models/", "datePublished": "2026-12-20"}, {"@type": "BlogPosting", "headline": "Basalt vs llama.cpp, LM Studio and Ollama on an RTX 5090", "url": "https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/", "datePublished": "2026-12-20"}]}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Blog", "name": "Anvil blog: local AI engines and models, measured", "url": "https://anvil.neorgon.org/blog/", "inLanguage": "en", "blogPost": [{"@type": "BlogPosting", "headline": "Check your setup before a repeat with Anvil v0.13.1", "url": "https://anvil.neorgon.org/blog/anvil-0-13-1/", "datePublished": "2026-12-31"}, {"@type": "BlogPosting", "headline": "Test a llama.cpp update with Anvil v0.13.0", "url": "https://anvil.neorgon.org/blog/anvil-0-13-0/", "datePublished": "2026-12-31"}, {"@type": "BlogPosting", "headline": "Did your llama.cpp update change the wait for the first token?", "url": "https://anvil.neorgon.org/blog/llama-cpp-update/", "datePublished": "2026-12-29"}, {"@type": "BlogPosting", "headline": "Two coding agents passed the first test. Then we ran it again.", "url": "https://anvil.neorgon.org/blog/how-many-coding-agents/", "datePublished": "2026-12-26"}, {"@type": "BlogPosting", "headline": "Basalt vs Strata: what the Blackwell fork buys you on an RTX 5090", "url": "https://anvil.neorgon.org/blog/basalt-vs-strata-rtx-5090/", "datePublished": "2026-12-21"}, {"@type": "BlogPosting", "headline": "Let Anvil find your fastest llama.cpp settings", "url": "https://anvil.neorgon.org/blog/anvil-tuner-llama-cpp/", "datePublished": "2026-12-20"}, {"@type": "BlogPosting", "headline": "MTP drafting: twice as fast, or 2.5 times slower", "url": "https://anvil.neorgon.org/blog/mtp-drafting-big-models/", "datePublished": "2026-12-20"}, {"@type": "BlogPosting", "headline": "Basalt vs llama.cpp, LM Studio and Ollama on an RTX 5090", "url": "https://anvil.neorgon.org/blog/basalt-vs-llama-cpp-rtx-5090/", "datePublished": "2026-12-20"}]}</script>
   <meta name="theme-color" content="#0b0a12" />
   <link rel="icon" href="../favicon.ico" sizes="48x48" />
   <link rel="icon" href="../favicon.svg" type="image/svg+xml" />

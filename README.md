@@ -2,9 +2,9 @@
 
 **Is your local AI faster now?** Anvil is a free, open-source desktop app and CLI for Windows and macOS. Test the model you already run, change one setting and see what improved. Starting from scratch? Find a model that fits and chat on your own machine. No account or telemetry.
 
-**Website and downloads: https://anvil.neorgon.com/** · [Code signing policy](CODE_SIGNING_POLICY.md)
+**Website and downloads: https://anvil.neorgon.org/** · [Code signing policy](CODE_SIGNING_POLICY.md)
 
-Direct downloads of the newest release: [Windows installer](https://anvil.neorgon.com/download/windows/) · [macOS disk image](https://anvil.neorgon.com/download/macos/) · [all files](https://github.com/LucianoAdonis/anvil/releases/latest)
+Direct downloads of the newest release: [Windows installer](https://anvil.neorgon.org/download/windows/) · [macOS disk image](https://anvil.neorgon.org/download/macos/) · [all files](https://github.com/LucianoAdonis/anvil/releases/latest)
 
 [![Latest release](https://img.shields.io/github/v/release/LucianoAdonis/anvil?label=latest&sort=semver)](https://github.com/LucianoAdonis/anvil/releases/latest) [![ci](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml/badge.svg)](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
@@ -40,7 +40,7 @@ For more control, try a task preset in **Profiles**, or choose **Plain chat** in
 
 ## News and new engine listings
 
-Choose **Refresh feed** on Home or Engines to get news, blog articles and independent engine listings from the [Anvil website](https://anvil.neorgon.com/#updates). The last successful refresh stays available offline. Engine listings link to projects on GitHub and are separate from the install catalog. [How to publish an entry](docs/FEED.md).
+Choose **Refresh feed** on Home or Engines to get news, blog articles and independent engine listings from the [Anvil website](https://anvil.neorgon.org/#updates). The last successful refresh stays available offline. Engine listings link to projects on GitHub and are separate from the install catalog. [How to publish an entry](docs/FEED.md).
 
 ## Share your computer’s performance
 
@@ -71,7 +71,7 @@ The benchmark method and the engine findings behind its defaults (thinking off, 
 
 ## Install and update
 
-1. **Install**: download the [Windows installer](https://anvil.neorgon.com/download/windows/) or the [macOS disk image](https://anvil.neorgon.com/download/macos/) from the official release. The Windows installer is currently unsigned. [Check your download](CODE_SIGNING_POLICY.md#verify-a-windows-download) before opening it.
+1. **Install**: download the [Windows installer](https://anvil.neorgon.org/download/windows/) or the [macOS disk image](https://anvil.neorgon.org/download/macos/) from the official release. The Windows installer is currently unsigned. [Check your download](CODE_SIGNING_POLICY.md#verify-a-windows-download) before opening it.
 2. **Update (0.5.0 and newer)**: click the version number at the bottom of the sidebar. Anvil checks for a new release, shows what's new and installs it with one click, then restarts. It also checks on its own at start and every 6 hours (Settings can turn that off), and an "Update ready" button appears in the sidebar when one is waiting. An update waits for running downloads, benchmarks and installs to finish.
 3. **Update from 0.4.x**: those versions cannot update themselves (the update key changed in 0.5.0). Download the installer again and run it over the old copy. Your settings, profiles and models stay.
 
@@ -233,7 +233,7 @@ Most of `anvil-core`'s parsers and the UI pages were written by a local model (Q
 
 [MIT](LICENSE). The license covers only original repository content. Model weights and third-party software that Anvil downloads remain under their own licenses and terms.
 
-See the [Windows and Mac dependency review](docs/licensing/README.md) and [third-party notices](docs/licensing/THIRD-PARTY-NOTICES.txt) for bundled components. [Download the Windows source archive and notices](https://anvil.neorgon.com/licenses/windows/). From v0.11.4, use `anvil licenses` for an offline copy. In the desktop app, find `THIRD-PARTY-NOTICES.txt` next to the Windows executable or in `Anvil.app/Contents/Resources` on Mac.
+See the [Windows and Mac dependency review](docs/licensing/README.md) and [third-party notices](docs/licensing/THIRD-PARTY-NOTICES.txt) for bundled components. [Download the Windows source archive and notices](https://anvil.neorgon.org/licenses/windows/). From v0.11.4, use `anvil licenses` for an offline copy. In the desktop app, find `THIRD-PARTY-NOTICES.txt` next to the Windows executable or in `Anvil.app/Contents/Resources` on Mac.
 
 ## Screenshots and website
 

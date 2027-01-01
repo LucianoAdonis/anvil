@@ -4,16 +4,16 @@
 
 ## Main pages
 
-- [Home and downloads](https://anvil.neorgon.com/): what Anvil does, screenshots, download links
-- [Inicio en español](https://anvil.neorgon.com/es/): the same page in Spanish
-- [Speed simulator](https://anvil.neorgon.com/simulator/): expected tokens per second for 14 models on Macs, PC GPUs and CPU-only machines, engine by engine
-- [Simulator dataset](https://anvil.neorgon.com/simulator/simulator.json): the data behind the simulator, with sources
+- [Home and downloads](https://anvil.neorgon.org/): what Anvil does, screenshots, download links
+- [Inicio en español](https://anvil.neorgon.org/es/): the same page in Spanish
+- [Speed simulator](https://anvil.neorgon.org/simulator/): expected tokens per second for 14 models on Macs, PC GPUs and CPU-only machines, engine by engine
+- [Simulator dataset](https://anvil.neorgon.org/simulator/simulator.json): the data behind the simulator, with sources
 
 ## Anvil v0.13.1
 
-- [What changed in Quick](https://anvil.neorgon.com/blog/anvil-0-13-1/) · [Novedades en español](https://anvil.neorgon.com/es/blog/anvil-0-13-1/)
+- [What changed in Quick](https://anvil.neorgon.org/blog/anvil-0-13-1/) · [Novedades en español](https://anvil.neorgon.org/es/blog/anvil-0-13-1/)
 - [Version DOI](https://doi.org/10.5281/zenodo.25843091) · [Luciano Adonis Villarroel on ORCID](https://orcid.org/0009-0008-8239-8011)
-- [Independent comparisons](https://anvil.neorgon.com/blog/llama-cpp-update/) · [First contributions](https://github.com/LucianoAdonis/anvil/blob/main/CONTRIBUTING.md#first-contribution-without-an-installation)
+- [Independent comparisons](https://anvil.neorgon.org/blog/llama-cpp-update/) · [First contributions](https://github.com/LucianoAdonis/anvil/blob/main/CONTRIBUTING.md#first-contribution-without-an-installation)
 
 ## Docs
 

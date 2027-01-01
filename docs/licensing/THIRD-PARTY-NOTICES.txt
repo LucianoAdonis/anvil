@@ -6,7 +6,7 @@ See docs/licensing/windows.csv and macos.csv in the matching source tag for pack
 
 ======================================================================
 
-Anvil distributes corresponding source and notices at https://anvil.neorgon.com/licenses/windows/
+Anvil distributes corresponding source and notices at https://anvil.neorgon.org/licenses/windows/
 See the Windows source archive on the matching GitHub release for new builds.
 
 ======================================================================

@@ -1,4 +1,4 @@
-// Short download links: anvil.neorgon.com/download/ (picks Windows or macOS from the browser),
+// Short download links: anvil.neorgon.org/download/ (picks Windows or macOS from the browser),
 // /download/windows/ and /download/macos/. GitHub Pages cannot send server redirects, so each page
 // sends the browser straight to the installer file.
 //
@@ -8,6 +8,7 @@
 // no API call. The GitHub API is asked first only so older releases with versioned names still
 // work; when it is slow, rate-limited or blocked, the fixed-name link is used.
 (function () {
+  if (window.anvilMoving) return;
   var REPO = "LucianoAdonis/anvil";
   var STABLE = "https://github.com/" + REPO + "/releases/latest/download/";
   var TARGETS = {

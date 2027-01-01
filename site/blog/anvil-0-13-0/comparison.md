@@ -1,6 +1,6 @@
 # Would I keep this llama.cpp update?
 
-[Anvil v0.13.0](https://doi.org/10.5281/zenodo.25834240) · [How to run the test](https://anvil.neorgon.com/blog/anvil-0-13-0/)
+[Anvil v0.13.0](https://doi.org/10.5281/zenodo.25834240) · [How to run the test](https://anvil.neorgon.org/blog/anvil-0-13-0/)
 
 Use this citation only if both runs used v0.13.0. Otherwise replace it with the release you used. Keep this file local or share a reviewed copy. Remove private names, paths, device identifiers, addresses, prompts, screenshots, logs and credentials.
 

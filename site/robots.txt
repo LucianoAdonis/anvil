@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://anvil.neorgon.com/sitemap.xml
+Sitemap: https://anvil.neorgon.org/sitemap.xml

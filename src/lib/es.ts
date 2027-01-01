@@ -117,7 +117,7 @@ export const ES: Record<string, string> = {
   "Chats": "Chats",
   "Chats you send are kept here, on this PC.": "Los chats que envías se guardan aquí, en este PC.",
   "Check again": "Revisar otra vez",
-  "Check anvil.neorgon.com for news and engine listings": "Buscar novedades y motores en anvil.neorgon.com",
+  "Check anvil.neorgon.org for news and engine listings": "Buscar novedades y motores en anvil.neorgon.org",
   "Check for Anvil updates": "Buscar actualizaciones de Anvil",
   "Check for updates and see what's new": "Buscar actualizaciones y ver las novedades",
   "Check the waiting call and retry, or stop the run.": "Revisa la llamada pendiente e inténtalo otra vez, o detén la respuesta.",

@@ -3,21 +3,22 @@
 <html lang="es">
 <head>
   <meta charset="utf-8" />
+  <script src="/domain.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Deja que Anvil encuentre tu configuración más rápida de llama.cpp | Anvil</title>
   <meta name="description" content="El nuevo afinador de Anvil inicia llama-server una vez por cada configuración candidata, mide cada una en menos de un minuto y se queda con un cambio solo si gana con claridad. En una RTX 5090 encontró solo el drafting MTP y llevó Qwen3.8-27B de 80 a 150 tokens por segundo en un minuto y medio." />
-  <link rel="canonical" href="https://anvil.neorgon.com/es/blog/anvil-tuner-llama-cpp/" />
-  <link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/anvil-tuner-llama-cpp/" />
-  <link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/anvil-tuner-llama-cpp/" />
-  <link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.com/blog/anvil-tuner-llama-cpp/" />
-  <link rel="alternate" type="application/atom+xml" title="Blog de Anvil: motores y modelos de IA local, medidos" href="https://anvil.neorgon.com/es/blog/feed.xml" />
+  <link rel="canonical" href="https://anvil.neorgon.org/es/blog/anvil-tuner-llama-cpp/" />
+  <link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/anvil-tuner-llama-cpp/" />
+  <link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/anvil-tuner-llama-cpp/" />
+  <link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.org/blog/anvil-tuner-llama-cpp/" />
+  <link rel="alternate" type="application/atom+xml" title="Blog de Anvil: motores y modelos de IA local, medidos" href="https://anvil.neorgon.org/es/blog/feed.xml" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Anvil" />
-  <meta property="og:url" content="https://anvil.neorgon.com/es/blog/anvil-tuner-llama-cpp/" />
+  <meta property="og:url" content="https://anvil.neorgon.org/es/blog/anvil-tuner-llama-cpp/" />
   <meta property="og:title" content="Deja que Anvil encuentre tu configuración más rápida de llama.cpp | Anvil" />
   <meta property="og:description" content="El nuevo afinador de Anvil inicia llama-server una vez por cada configuración candidata, mide cada una en menos de un minuto y se queda con un cambio solo si gana con claridad. En una RTX 5090 encontró solo el drafting MTP y llevó Qwen3.8-27B de 80 a 150 tokens por segundo en un minuto y medio." />
   <meta property="og:locale" content="es_419" />
-  <meta property="og:image" content="https://anvil.neorgon.com/screenshots/benchmarks-light.png" />
+  <meta property="og:image" content="https://anvil.neorgon.org/screenshots/benchmarks-light.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta property="article:published_time" content="2026-12-20" />
   <meta property="article:tag" content="afinador" />
@@ -26,7 +27,7 @@
   <meta property="article:tag" content="decodificación especulativa" />
   <meta property="article:tag" content="RTX 5090" />
   <meta property="article:tag" content="Optimizador" />
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Deja que Anvil encuentre tu configuración más rápida de llama.cpp", "description": "El nuevo afinador de Anvil inicia llama-server una vez por cada configuración candidata, mide cada una en menos de un minuto y se queda con un cambio solo si gana con claridad. En una RTX 5090 encontró solo el drafting MTP y llevó Qwen3.8-27B de 80 a 150 tokens por segundo en un minuto y medio.", "datePublished": "2026-12-20", "dateModified": "2026-12-20", "inLanguage": "es", "mainEntityOfPage": "https://anvil.neorgon.com/es/blog/anvil-tuner-llama-cpp/", "url": "https://anvil.neorgon.com/es/blog/anvil-tuner-llama-cpp/", "image": "https://anvil.neorgon.com/screenshots/benchmarks-light.png", "keywords": "afinador, llama.cpp, MTP, decodificación especulativa, RTX 5090, Optimizador", "author": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.com/"}, "publisher": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.com/", "logo": {"@type": "ImageObject", "url": "https://anvil.neorgon.com/icon-512.png"}}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Deja que Anvil encuentre tu configuración más rápida de llama.cpp", "description": "El nuevo afinador de Anvil inicia llama-server una vez por cada configuración candidata, mide cada una en menos de un minuto y se queda con un cambio solo si gana con claridad. En una RTX 5090 encontró solo el drafting MTP y llevó Qwen3.8-27B de 80 a 150 tokens por segundo en un minuto y medio.", "datePublished": "2026-12-20", "dateModified": "2026-12-20", "inLanguage": "es", "mainEntityOfPage": "https://anvil.neorgon.org/es/blog/anvil-tuner-llama-cpp/", "url": "https://anvil.neorgon.org/es/blog/anvil-tuner-llama-cpp/", "image": "https://anvil.neorgon.org/screenshots/benchmarks-light.png", "keywords": "afinador, llama.cpp, MTP, decodificación especulativa, RTX 5090, Optimizador", "author": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.org/"}, "publisher": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.org/", "logo": {"@type": "ImageObject", "url": "https://anvil.neorgon.org/icon-512.png"}}}</script>
   <meta name="theme-color" content="#0b0a12" />
   <link rel="icon" href="../../../favicon.ico" sizes="48x48" />
   <link rel="icon" href="../../../favicon.svg" type="image/svg+xml" />

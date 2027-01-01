@@ -3,21 +3,22 @@
 <html lang="es">
 <head>
   <meta charset="utf-8" />
+  <script src="/domain.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Drafting MTP: el doble de rápido, o 2,5 veces más lento | Anvil</title>
   <meta name="description" content="En una RTX 5090, el drafting MTP de llama.cpp duplicó la velocidad de los modelos densos que caben en la VRAM y dejó 2,5 veces más lento a un MoE de 95B que se desborda a la RAM. Y en ese modelo grande la división entre GPU y RAM casi no importó: importó el motor." />
-  <link rel="canonical" href="https://anvil.neorgon.com/es/blog/mtp-drafting-big-models/" />
-  <link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/mtp-drafting-big-models/" />
-  <link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/mtp-drafting-big-models/" />
-  <link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.com/blog/mtp-drafting-big-models/" />
-  <link rel="alternate" type="application/atom+xml" title="Blog de Anvil: motores y modelos de IA local, medidos" href="https://anvil.neorgon.com/es/blog/feed.xml" />
+  <link rel="canonical" href="https://anvil.neorgon.org/es/blog/mtp-drafting-big-models/" />
+  <link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/mtp-drafting-big-models/" />
+  <link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/mtp-drafting-big-models/" />
+  <link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.org/blog/mtp-drafting-big-models/" />
+  <link rel="alternate" type="application/atom+xml" title="Blog de Anvil: motores y modelos de IA local, medidos" href="https://anvil.neorgon.org/es/blog/feed.xml" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Anvil" />
-  <meta property="og:url" content="https://anvil.neorgon.com/es/blog/mtp-drafting-big-models/" />
+  <meta property="og:url" content="https://anvil.neorgon.org/es/blog/mtp-drafting-big-models/" />
   <meta property="og:title" content="Drafting MTP: el doble de rápido, o 2,5 veces más lento | Anvil" />
   <meta property="og:description" content="En una RTX 5090, el drafting MTP de llama.cpp duplicó la velocidad de los modelos densos que caben en la VRAM y dejó 2,5 veces más lento a un MoE de 95B que se desborda a la RAM. Y en ese modelo grande la división entre GPU y RAM casi no importó: importó el motor." />
   <meta property="og:locale" content="es_419" />
-  <meta property="og:image" content="https://anvil.neorgon.com/screenshots/benchmarks-light.png" />
+  <meta property="og:image" content="https://anvil.neorgon.org/screenshots/benchmarks-light.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta property="article:published_time" content="2026-12-20" />
   <meta property="article:tag" content="MTP" />
@@ -26,7 +27,7 @@
   <meta property="article:tag" content="MoE" />
   <meta property="article:tag" content="offload" />
   <meta property="article:tag" content="RTX 5090" />
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Drafting MTP: el doble de rápido, o 2,5 veces más lento", "description": "En una RTX 5090, el drafting MTP de llama.cpp duplicó la velocidad de los modelos densos que caben en la VRAM y dejó 2,5 veces más lento a un MoE de 95B que se desborda a la RAM. Y en ese modelo grande la división entre GPU y RAM casi no importó: importó el motor.", "datePublished": "2026-12-20", "dateModified": "2026-12-20", "inLanguage": "es", "mainEntityOfPage": "https://anvil.neorgon.com/es/blog/mtp-drafting-big-models/", "url": "https://anvil.neorgon.com/es/blog/mtp-drafting-big-models/", "image": "https://anvil.neorgon.com/screenshots/benchmarks-light.png", "keywords": "MTP, decodificación especulativa, llama.cpp, MoE, offload, RTX 5090", "author": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.com/"}, "publisher": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.com/", "logo": {"@type": "ImageObject", "url": "https://anvil.neorgon.com/icon-512.png"}}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Drafting MTP: el doble de rápido, o 2,5 veces más lento", "description": "En una RTX 5090, el drafting MTP de llama.cpp duplicó la velocidad de los modelos densos que caben en la VRAM y dejó 2,5 veces más lento a un MoE de 95B que se desborda a la RAM. Y en ese modelo grande la división entre GPU y RAM casi no importó: importó el motor.", "datePublished": "2026-12-20", "dateModified": "2026-12-20", "inLanguage": "es", "mainEntityOfPage": "https://anvil.neorgon.org/es/blog/mtp-drafting-big-models/", "url": "https://anvil.neorgon.org/es/blog/mtp-drafting-big-models/", "image": "https://anvil.neorgon.org/screenshots/benchmarks-light.png", "keywords": "MTP, decodificación especulativa, llama.cpp, MoE, offload, RTX 5090", "author": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.org/"}, "publisher": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.org/", "logo": {"@type": "ImageObject", "url": "https://anvil.neorgon.org/icon-512.png"}}}</script>
   <meta name="theme-color" content="#0b0a12" />
   <link rel="icon" href="../../../favicon.ico" sizes="48x48" />
   <link rel="icon" href="../../../favicon.svg" type="image/svg+xml" />

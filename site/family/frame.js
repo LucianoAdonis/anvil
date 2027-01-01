@@ -1,9 +1,12 @@
 // One set of section links serves both the rail and the native mobile menu.
 (() => {
   const rail = document.querySelector(".rail");
+  // WebKit can run deferred scripts after a domain or language redirect stops parsing.
+  const nav = rail?.querySelector("nav");
+  if (!nav) return;
   const menu = rail.querySelector("details");
   const close = () => { menu.open = false; };
-  rail.querySelector("nav").addEventListener("click", event => {
+  nav.addEventListener("click", event => {
     if (event.target.closest("a")) close();
   });
   document.addEventListener("keydown", event => {

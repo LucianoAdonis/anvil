@@ -12,7 +12,7 @@ The following goals are experiments for one maintainer. [SignPath Foundation](ht
 
 ## v0.13.0 outreach
 
-On 31 December 2026 the [English announcement](https://anvil.neorgon.com/blog/anvil-0-13-0/) and [Spanish announcement](https://anvil.neorgon.com/es/blog/anvil-0-13-0/) paired the [app feed](https://anvil.neorgon.com/feed/v1.json) with a worksheet, [pilot](https://anvil.neorgon.com/blog/llama-cpp-update/) and [first contribution](../CONTRIBUTING.md#first-contribution-without-an-installation). At the pre-announcement check there were no public pilot issues or submitted benchmark issues. Private use is unknown.
+On 31 December 2026 the [English announcement](https://anvil.neorgon.org/blog/anvil-0-13-0/) and [Spanish announcement](https://anvil.neorgon.org/es/blog/anvil-0-13-0/) paired the [app feed](https://anvil.neorgon.org/feed/v1.json) with a worksheet, [pilot](https://anvil.neorgon.org/blog/llama-cpp-update/) and [first contribution](../CONTRIBUTING.md#first-contribution-without-an-installation). At the pre-announcement check there were no public pilot issues or submitted benchmark issues. Private use is unknown.
 
 At the January 28, 2027 pilot close, review [pilot threads](https://github.com/LucianoAdonis/anvil/issues?q=is%3Aissue+%22%5BPilot%5D%22+in%3Atitle), [benchmark submissions](https://github.com/LucianoAdonis/local-llm-benchmarks/issues?q=is%3Aissue+label%3Abenchmark-result) and [candidate contributions](https://github.com/LucianoAdonis/anvil/pulls?q=is%3Apr+is%3Amerged+-author%3ALucianoAdonis+-author%3Aapp%2Fdependabot). Check authorship and relevance to Anvil before adding a source to the [weekly record](#weekly-record). An invitation, a signup and a completed comparison are different stages. Count each outcome once. A public download, a Zenodo deposit or an automatic ORCID entry cannot establish independent use.
 
@@ -50,7 +50,7 @@ Use these links after the guide lands on main. Include [current Windows signing 
 
 ### Pilot intake
 
-[English launch](https://anvil.neorgon.com/blog/llama-cpp-update/) · [Convocatoria en español](https://anvil.neorgon.com/es/blog/llama-cpp-update/) · [Public signup form](https://github.com/LucianoAdonis/anvil/issues/new?template=benchmark-pilot.yml)
+[English launch](https://anvil.neorgon.org/blog/llama-cpp-update/) · [Convocatoria en español](https://anvil.neorgon.org/es/blog/llama-cpp-update/) · [Public signup form](https://github.com/LucianoAdonis/anvil/issues/new?template=benchmark-pilot.yml)
 
 Recruit from 29 December 2026 through 28 January 2027 UTC. Confirm the first five volunteers who run llama.cpp on Windows or macOS and can compare two builds. Reply in the public thread in the volunteer’s language. Never ask for private contact details. Count a signup separately from a saved baseline or completed test. If someone cannot finish, retain their feedback and offer the place to the next eligible person.
 
