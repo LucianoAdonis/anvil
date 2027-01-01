@@ -18,6 +18,8 @@
   function detectOS() {
     var p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent;
     p = String(p).toLowerCase();
+    if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+        (p.includes("mac") && navigator.maxTouchPoints > 1)) return null;
     if (p.indexOf("win") !== -1) return "windows";
     if (p.indexOf("mac") !== -1) return "macos";
     return null;
@@ -48,7 +50,7 @@
     .then(function (rel) {
       // Same choice as the home page and releases/latest/download/: the latest stable release,
       // never a release candidate or beta.
-      var asset = rel && (rel.assets || []).find(function (x) { return x.name === target.file || target.match.test(x.name); });
+      var asset = rel && !rel.draft && !rel.prerelease && (rel.assets || []).find(function (x) { return x.name === target.file || target.match.test(x.name); });
       clearTimeout(fallback);
       go(asset ? asset.browser_download_url : STABLE + target.file);
     })
