@@ -10,7 +10,7 @@ const mem = (text: string, folder_id: string | null, enabled = true): ChatMemory
 describe("chat prompt", () => {
   it("resolves settings chat over folder over defaults", () => {
     const s = effectiveSettings({ temperature: 0.2, system_prompt: null }, { system_prompt: "Folder prompt", model: "m1", temperature: 0.9, thinking: "on" });
-    expect(s).toEqual({ engine_url: null, model: "m1", system_prompt: "Folder prompt", temperature: 0.2, thinking: "on", max_tokens: 4096, history: null, use_memories: true });
+    expect(s).toEqual({ engine_url: null, model: "m1", system_prompt: "Folder prompt", temperature: 0.2, thinking: "on", max_tokens: 4096, max_tokens_set: false, history: null, use_memories: true });
     expect(effectiveSettings({}).thinking).toBe("off");
     expect(effectiveSettings({ system_prompt: "" }, { system_prompt: "x" }).system_prompt).toBe("");
   });
@@ -122,6 +122,24 @@ describe("chat prompt", () => {
     expect(p.breakdown.history).toBe(208);
     expect(p.breakdown.dropped).toBe(0);
     expect(p.breakdown.system + p.breakdown.memories + p.breakdown.history + p.breakdown.newest).toBe(p.promptTokens);
+  });
+
+  it("leaves room to ask in a small context, and asks for no more than fits", () => {
+    const hi = [msg("user", "hi")];
+    const standard = effectiveSettings({});
+    for (const context of [2048, 4096, 8192]) {
+      const p = planRequest(hi, standard, [], context);
+      expect(p.overflow).toBe(false);
+      expect(p.reserve).toBe(Math.floor(context / 3));
+      // A short question can still get a long reply.
+      expect(p.replyTokens).toBeGreaterThan(Math.min(4000, context * 0.9));
+      expect(p.replyTokens + p.promptTokens).toBeLessThanOrEqual(context);
+    }
+    // Nothing changes where there is plenty, or where the context is not known.
+    for (const context of [32768, null]) expect(planRequest(hi, standard, [], context)).toMatchObject({ reserve: 4096, replyTokens: 4096 });
+    // A number someone chose is kept, as long as there is anything left to ask with.
+    expect(planRequest(hi, effectiveSettings({ max_tokens: 6000 }), [], 8192)).toMatchObject({ reserve: 6000, replyTokens: 6000, overflow: false });
+    expect(planRequest(hi, effectiveSettings({}, { max_tokens: 9000 }), [], 8192)).toMatchObject({ reserve: 6144, overflow: false });
   });
 
   it("drops the oldest messages to fit the context and flags overflow", () => {

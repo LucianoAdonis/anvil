@@ -55,10 +55,10 @@ export function ChatSettingsPanel({ settings, folder, folders, folderId, effecti
   reading?: ReactNode;
 }) {
   const context = caps?.context_length ?? loaded.find((m) => m.id === model)?.context_length ?? null;
-  const budget = context !== null ? context - effective.max_tokens : null;
+  const budget = context !== null ? context - plan.reserve : null;
   const used = plan.promptTokens;
-  const fill = context ? Math.min(1, (used + effective.max_tokens) / context) : 0;
-  const over = context !== null && plan.conversationTokens + effective.max_tokens > context;
+  const fill = context ? Math.min(1, (used + plan.replyTokens) / context) : 0;
+  const over = context !== null && plan.conversationTokens + plan.reserve > context;
   const folderPrompt = folder?.settings.system_prompt ?? "";
 
   return (
@@ -89,11 +89,11 @@ export function ChatSettingsPanel({ settings, folder, folders, folderId, effecti
       <Card>
         <CardHeader title={t("Context")} />
         <div className="stack">
-          <div className="ctx-meter" role="meter" aria-label={t("Context used by the next request")} aria-valuemin={0} aria-valuemax={context ?? 0} aria-valuenow={used + effective.max_tokens}>
+          <div className="ctx-meter" role="meter" aria-label={t("Context used by the next request")} aria-valuemin={0} aria-valuemax={context ?? 0} aria-valuenow={used + plan.replyTokens}>
             <div className={`ctx-fill${fill > 0.9 ? " hot" : ""}`} style={{ width: `${Math.round(fill * 100)}%` }} />
           </div>
           <p className="small muted num">
-            {plan.dropped > 0 ? plan.dropped === 1 ? context ? t("About {used} tokens sent ({dropped} older message left out) + up to {max_tokens} for the reply of {context}.", { used: used.toLocaleString(), dropped: plan.dropped, max_tokens: effective.max_tokens.toLocaleString(), context: context.toLocaleString() }) : t("About {used} tokens sent ({dropped} older message left out) + up to {max_tokens} for the reply.", { used: used.toLocaleString(), dropped: plan.dropped, max_tokens: effective.max_tokens.toLocaleString() }) : context ? t("About {used} tokens sent ({dropped} older messages left out) + up to {max_tokens} for the reply of {context}.", { used: used.toLocaleString(), dropped: plan.dropped, max_tokens: effective.max_tokens.toLocaleString(), context: context.toLocaleString() }) : t("About {used} tokens sent ({dropped} older messages left out) + up to {max_tokens} for the reply.", { used: used.toLocaleString(), dropped: plan.dropped, max_tokens: effective.max_tokens.toLocaleString() }) : context ? t("About {used} tokens sent + up to {max_tokens} for the reply of {context}.", { used: used.toLocaleString(), max_tokens: effective.max_tokens.toLocaleString(), context: context.toLocaleString() }) : t("About {used} tokens sent + up to {max_tokens} for the reply.", { used: used.toLocaleString(), max_tokens: effective.max_tokens.toLocaleString() })}
+            {plan.dropped > 0 ? plan.dropped === 1 ? context ? t("About {used} tokens sent ({dropped} older message left out) + up to {max_tokens} for the reply of {context}.", { used: used.toLocaleString(), dropped: plan.dropped, max_tokens: plan.replyTokens.toLocaleString(), context: context.toLocaleString() }) : t("About {used} tokens sent ({dropped} older message left out) + up to {max_tokens} for the reply.", { used: used.toLocaleString(), dropped: plan.dropped, max_tokens: plan.replyTokens.toLocaleString() }) : context ? t("About {used} tokens sent ({dropped} older messages left out) + up to {max_tokens} for the reply of {context}.", { used: used.toLocaleString(), dropped: plan.dropped, max_tokens: plan.replyTokens.toLocaleString(), context: context.toLocaleString() }) : t("About {used} tokens sent ({dropped} older messages left out) + up to {max_tokens} for the reply.", { used: used.toLocaleString(), dropped: plan.dropped, max_tokens: plan.replyTokens.toLocaleString() }) : context ? t("About {used} tokens sent + up to {max_tokens} for the reply of {context}.", { used: used.toLocaleString(), max_tokens: plan.replyTokens.toLocaleString(), context: context.toLocaleString() }) : t("About {used} tokens sent + up to {max_tokens} for the reply.", { used: used.toLocaleString(), max_tokens: plan.replyTokens.toLocaleString() })}
           </p>
           {over && (
             <p className="small warn-text" role="status">
