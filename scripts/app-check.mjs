@@ -6,7 +6,8 @@
 //   dbus-run-session -- xvfb-run -a node scripts/app-check.mjs [--app PATH] [--out FOLDER]
 //
 // Needs `webkit2gtk-driver` and `xvfb`. On Windows, run it with node and give the folder of a
-// msedgedriver.exe that matches the WebView2 version in EDGEWEBDRIVER. No engine, model or download: a small server here answers
+// msedgedriver.exe that matches the WebView2 version in EDGEWEBDRIVER. There, the language and
+// text size belong to the person and not to the data folder, and this changes both. No engine, model or download: a small server here answers
 // as llama.cpp would. Everything the app stores goes to a new temporary folder.
 import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -100,6 +101,8 @@ export class Window {
     }
     const { sessionId } = await w.call("POST", "/session", { capabilities: { alwaysMatch: match } });
     w.base = `/session/${sessionId}`;
+    // By title and once: another window of the app's can come first while this one is minimized.
+    if (WIN) w.handle = w.win32("$h.ToInt64()");
     await w.until("the menu", () => document.querySelectorAll("nav button").length > 3);
     await w.js(() => { window.failures = []; addEventListener("error", (e) => window.failures.push(e.message)); addEventListener("unhandledrejection", (e) => window.failures.push(String(e.reason))); });
     return w;
@@ -115,8 +118,10 @@ export class Window {
 [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
 [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
 [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
-[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();'
-$h = (Get-Process -Id ${this.app.pid}).MainWindowHandle
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr a, IntPtr b);'
+${this.handle ? `$h = [IntPtr]${this.handle}` : `$h = [W.U]::FindWindow([NullString]::Value, 'Anvil')`}
 ${body}`;
     return execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).trim();
   }
@@ -162,8 +167,8 @@ ${body}`;
     if (WIN && this.app.exitCode === null) {
       // The close button's message, so the app ends as it does for a person.
       const ended = new Promise((ok) => this.app.once("exit", () => ok(true)));
-      execFileSync("taskkill", ["/PID", String(this.app.pid)], { stdio: "ignore" });
-      if (!(await Promise.race([ended, sleep(20000).then(() => false)]))) { this.app.kill(); throw new Error("the app did not end 20 seconds after its window was closed"); }
+      this.win32("[void][W.U]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)");
+      if (!(await Promise.race([ended, sleep(20000).then(() => false)]))) { const why = this.state(); this.app.kill(); throw new Error(`the app did not end 20 seconds after its window was closed. ${why}`); }
     }
     await sleep(1000);
   }
@@ -406,6 +411,14 @@ async function main() {
         await w.close();
         w = await Window.open();
         need(w.win32("[W.U]::IsZoomed($h)") === "True", "it did not come back maximized");
+      });
+      await step("closing it while minimized ends the app, and it opens in sight again", async () => {
+        w.win32("[void][W.U]::ShowWindow($h, 6)");
+        await sleep(1000);
+        await w.close();
+        w = await Window.open();
+        const at = w.rect().split(",").map(Number);
+        need(at[0] > -1000 && at[1] > -1000 && at[2] - at[0] >= 600, `it came back at ${at}`);
       });
     }
     await w?.close().catch(() => undefined);

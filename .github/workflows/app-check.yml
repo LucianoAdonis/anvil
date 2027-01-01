@@ -40,13 +40,13 @@ jobs:
           New-Item $policy -Force | Out-Null
           New-ItemProperty $policy -Name 'anvil-app.exe' -Value '--remote-debugging-port=9333' -Force | Out-Null
           "ANVIL_HOME is '$env:ANVIL_HOME'; engines on PATH: $(Get-Command llama-server, ollama, lms -ErrorAction SilentlyContinue)"
-      - name: Every page, Chat and the window, with a stand-in engine
-        timeout-minutes: 15
-        run: node scripts/app-check.mjs --out shots/app
-      - name: One-button setup with a real engine and model
-        if: success() || failure()
+      - name: One-button setup with a real engine and model (first, while the machine is new)
         timeout-minutes: 60
         run: node scripts/setup-check.mjs --out shots/setup
+      - name: Every page, Chat and the window, with a stand-in engine
+        if: success() || failure()
+        timeout-minutes: 15
+        run: node scripts/app-check.mjs --out shots/app
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

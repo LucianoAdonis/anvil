@@ -60,6 +60,7 @@ try {
     await wait("the offer on Home", 30_000, async () => (await phase()) === "offer");
     console.log(`      ${(await panel()).replaceAll("\n", " | ")}`);
   });
+  need(!failed, "the setup was not offered, so there is nothing to go on with");
   await step("Stop while the engine installs leaves the offer", async () => {
     await w.press("Set it up for me");
     await w.press("Stop");
