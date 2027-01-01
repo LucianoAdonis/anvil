@@ -39,7 +39,7 @@ const supplements = new Map([
   ["cargo:mac-notification-sys@0.6.16", "mac-notification-sys"],
   ...["block2@0.6.2", "dispatch2@0.3.1", "objc2@0.6.5", "objc2-encode@4.1.0",
     "objc2-exception-helper@0.1.1", "objc2-app-kit@0.3.2", "objc2-core-foundation@0.3.2",
-    "objc2-foundation@0.3.2", "objc2-io-kit@0.3.2", "objc2-osa-kit@0.3.2",
+    "objc2-foundation@0.3.2", "objc2-io-kit@0.3.2", "objc2-open-directory@0.3.2", "objc2-osa-kit@0.3.2",
     "objc2-quartz-core@0.3.2", "objc2-uniform-type-identifiers@0.3.2", "objc2-web-kit@0.3.2"].map(pkg => ["cargo:" + pkg, "objc2"]),
   ["npm:@react-three/fiber@9.8.2", "fiber"],
   ["npm:qrcode-generator@2.0.4", "qrcode"],

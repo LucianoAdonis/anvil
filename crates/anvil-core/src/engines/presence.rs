@@ -350,7 +350,7 @@ pub fn summary_line(all: &[EnginePresence]) -> String {
 /// Take a process snapshot, with window visibility on Windows.
 pub fn snapshot_processes() -> Vec<ProcessInfo> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-    let mut sys = System::new();
+    let Ok(mut sys) = System::new() else { return Vec::new() };
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
     let windows = windowed_pids();
     sys.processes()

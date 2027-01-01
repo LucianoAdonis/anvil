@@ -206,8 +206,8 @@ async function withPdf<T>(data: ArrayBuffer, read: (doc: Pdf, lib: typeof import
     return await read(await task.promise, pdf);
   } catch (e) {
     const name = (e as { name?: string } | null)?.name;
-    if (name === "PasswordException") throw new Error(t("it is locked with a password. Save a copy without one and attach that"));
-    throw new Error(t("this PDF could not be read. It may be damaged"));
+    if (name === "PasswordException") throw new Error(t("it is locked with a password. Save a copy without one and attach that"), { cause: e });
+    throw new Error(t("this PDF could not be read. It may be damaged"), { cause: e });
   } finally {
     await task.destroy().catch(() => undefined);
     port.terminate();
@@ -266,7 +266,7 @@ export async function scanPages(file: File, only?: number[]): Promise<{ pictures
       return { pictures, pages: doc.numPages };
     });
   } catch (e) {
-    throw new Error(`${file.name}: ${(e as Error).message}`);
+    throw new Error(`${file.name}: ${(e as Error).message}`, { cause: e });
   }
 }
 
@@ -371,8 +371,8 @@ export async function readDocument(kind: DocumentKind, file: File, onScanned?: O
     const data = await file.arrayBuffer();
     text = kind === "pdf" ? await readPdf(data, onScanned) : await readZipped(kind, data);
   } catch (e) {
-    if (kind === "pdf" && e instanceof Error) throw new Error(`${file.name}: ${e.message}`);
-    throw new Error(t("{name} could not be read. It may be damaged or locked with a password", { name: file.name }));
+    if (kind === "pdf" && e instanceof Error) throw new Error(`${file.name}: ${e.message}`, { cause: e });
+    throw new Error(t("{name} could not be read. It may be damaged or locked with a password", { name: file.name }), { cause: e });
   }
   if (!text.trim()) {
     if (kind === "pdf") throw new ScannedPdf(t("{name} has no text in it, only pictures of its pages", { name: file.name }));

@@ -200,7 +200,12 @@ fn gpu_memory_by_pid() -> Vec<(u32, u64)> {
 /// Sample processes for about one second and assess them.
 pub fn check(exclude: &[&str]) -> Preflight {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
-    let mut sys = System::new();
+    let Ok(mut sys) = System::new() else {
+        return Preflight {
+            summary: "Could not measure background activity on this computer.".into(),
+            ..assess(&[], exclude)
+        };
+    };
     let kind = ProcessRefreshKind::nothing().with_cpu().with_memory();
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
     std::thread::sleep(std::time::Duration::from_millis(900));

@@ -143,7 +143,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ======================================================================
 
-vite@8.4.5 (desktop runtime helpers)
+vite@8.4.6 (desktop runtime helpers)
 # Vite core license
 Vite is released under the MIT license:
 
@@ -171,7 +171,7 @@ SOFTWARE.
 
 ======================================================================
 
-rolldown@1.5.1 (desktop runtime helpers)
+rolldown@1.6.0 (desktop runtime helpers)
 MIT License
 
 Copyright (c) 2024-present VoidZero Inc. & Contributors
@@ -716,14 +716,14 @@ cargo:once_cell@1.21.4 / LICENSE-MIT
 cargo:pin-project-lite@0.2.19 / LICENSE-MIT
 cargo:process-wrap@11.1.0 / LICENSE-MIT
 cargo:ref-cast@1.0.27 / LICENSE-MIT
-cargo:rustix@1.1.6 / LICENSE-MIT
+cargo:rustix@1.1.7 / LICENSE-MIT
 cargo:semver@1.0.28 / LICENSE-MIT
 cargo:serde-untagged@0.1.9 / LICENSE-MIT
 cargo:serde@1.0.230 / LICENSE-MIT
 cargo:serde_core@1.0.230 / LICENSE-MIT
 cargo:serde_json@1.0.157 / LICENSE-MIT
 cargo:serde_path_to_error@0.1.20 / LICENSE-MIT
-cargo:thiserror@2.0.21 / LICENSE-MIT
+cargo:thiserror@2.0.30 / LICENSE-MIT
 cargo:typed-path@0.13.0 / LICENSE-MIT
 cargo:typeid@1.0.3 / LICENSE-MIT
 cargo:yaml_serde@0.10.7 / LICENSE-MIT
@@ -869,7 +869,7 @@ cargo:constant_time_eq@0.6.2 / LICENSE-APACHE
 cargo:dyn-clone@1.0.20 / LICENSE-APACHE
 cargo:erased-serde@0.4.11 / LICENSE-APACHE
 cargo:itoa@1.0.19 / LICENSE-APACHE
-cargo:libc@0.2.191 / LICENSE-APACHE
+cargo:libc@0.2.192 / LICENSE-APACHE
 cargo:osakit@0.3.1 / LICENSE-APACHE
 cargo:process-wrap@11.1.0 / LICENSE-APACHE
 cargo:ref-cast@1.0.27 / LICENSE-APACHE
@@ -881,7 +881,7 @@ cargo:serde_core@1.0.230 / LICENSE-APACHE
 cargo:serde_json@1.0.157 / LICENSE-APACHE
 cargo:serde_path_to_error@0.1.20 / LICENSE-APACHE
 cargo:serde_urlencoded@0.7.1 / LICENSE-APACHE
-cargo:thiserror@2.0.21 / LICENSE-APACHE
+cargo:thiserror@2.0.30 / LICENSE-APACHE
 cargo:typed-path@0.13.0 / LICENSE-APACHE
 cargo:typeid@1.0.3 / LICENSE-APACHE
 cargo:yaml_serde@0.10.7 / LICENSE-APACHE
@@ -1066,7 +1066,6 @@ END OF TERMS AND CONDITIONS
 ======================================================================
 
 cargo:atomic-waker@1.1.2 / LICENSE-APACHE
-cargo:base64@0.22.1 / LICENSE-APACHE
 cargo:base64@0.23.1 / LICENSE-APACHE
 cargo:bitflags@2.13.2 / LICENSE-APACHE
 cargo:bstr@1.14.0 / LICENSE-APACHE
@@ -1085,7 +1084,7 @@ cargo:equivalent@1.0.3 / LICENSE-APACHE
 cargo:errno@0.3.15 / LICENSE-APACHE
 cargo:fastrand@2.5.0 / LICENSE-APACHE
 cargo:filetime@0.2.30 / LICENSE-APACHE
-cargo:flate2@1.1.11 / LICENSE-APACHE
+cargo:flate2@1.2.0 / LICENSE-APACHE
 cargo:fnv@1.0.7 / LICENSE-APACHE
 cargo:form_urlencoded@1.2.3 / LICENSE-APACHE
 cargo:glob@0.3.4 / LICENSE-APACHE
@@ -1111,7 +1110,7 @@ cargo:regex-automata@0.4.19 / LICENSE-APACHE
 cargo:regex-syntax@0.8.12 / LICENSE-APACHE
 cargo:regex@1.13.2 / LICENSE-APACHE
 cargo:ring@0.17.14 / src/polyfill/once_cell/LICENSE-APACHE
-cargo:rustix@1.1.6 / LICENSE-APACHE
+cargo:rustix@1.1.7 / LICENSE-APACHE
 cargo:rustls@0.23.46 / LICENSE-APACHE
 cargo:scopeguard@1.2.0 / LICENSE-APACHE
 cargo:security-framework-sys@2.17.0 / LICENSE-APACHE
@@ -1128,7 +1127,7 @@ cargo:tempfile@3.27.0 / LICENSE-APACHE
 cargo:unicode-normalization@0.1.26 / LICENSE-APACHE
 cargo:unicode-segmentation@1.13.3 / LICENSE-APACHE
 cargo:url@2.5.9 / LICENSE-APACHE
-cargo:uuid@1.29.3 / LICENSE-APACHE
+cargo:uuid@1.30.1 / LICENSE-APACHE
 cargo:window-vibrancy@0.8.1 / LICENSE-APACHE
 cargo:wry@0.58.2 / LICENSE-APACHE
 cargo:xattr@1.7.0 / LICENSE-APACHE
@@ -1384,32 +1383,6 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
-
-======================================================================
-
-cargo:base64@0.22.1 / LICENSE-MIT
-
-The MIT License (MIT)
-
-Copyright (c) 2015 Alice Maz
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 
 ======================================================================
 
@@ -1727,6 +1700,7 @@ cargo:objc2-encode@4.1.0 / upstream/objc2.txt
 cargo:objc2-exception-helper@0.1.1 / upstream/objc2.txt
 cargo:objc2-foundation@0.3.2 / upstream/objc2.txt
 cargo:objc2-io-kit@0.3.2 / upstream/objc2.txt
+cargo:objc2-open-directory@0.3.2 / upstream/objc2.txt
 cargo:objc2-osa-kit@0.3.2 / upstream/objc2.txt
 cargo:objc2-quartz-core@0.3.2 / upstream/objc2.txt
 cargo:objc2-uniform-type-identifiers@0.3.2 / upstream/objc2.txt
@@ -1778,6 +1752,7 @@ cargo:objc2-encode@4.1.0 / MIT terms
 cargo:objc2-exception-helper@0.1.1 / MIT terms
 cargo:objc2-foundation@0.3.2 / MIT terms
 cargo:objc2-io-kit@0.3.2 / MIT terms
+cargo:objc2-open-directory@0.3.2 / MIT terms
 cargo:objc2-osa-kit@0.3.2 / MIT terms
 cargo:objc2-quartz-core@0.3.2 / MIT terms
 cargo:objc2-uniform-type-identifiers@0.3.2 / MIT terms
@@ -4975,7 +4950,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ======================================================================
 
-cargo:flate2@1.1.11 / LICENSE-MIT
+cargo:flate2@1.2.0 / LICENSE-MIT
 
 Copyright (c) 2014-2026 Alex Crichton
 
@@ -7297,7 +7272,7 @@ DEALINGS IN THE SOFTWARE.
 
 ======================================================================
 
-cargo:libc@0.2.191 / LICENSE-MIT
+cargo:libc@0.2.192 / LICENSE-MIT
 
 Copyright (c) The Rust Project Developers
 
@@ -9837,7 +9812,6 @@ written authorization of the copyright holder.
 
 ======================================================================
 
-cargo:reqwest@0.12.28 / LICENSE-APACHE
 cargo:reqwest@0.13.5 / LICENSE-APACHE
 
                               Apache License
@@ -10041,30 +10015,6 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
-
-======================================================================
-
-cargo:reqwest@0.12.28 / LICENSE-MIT
-
-Copyright (c) 2016-2025 Sean McArthur
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 
 ======================================================================
 
@@ -10501,7 +10451,7 @@ limitations under the License.
 
 ======================================================================
 
-cargo:rmcp@3.16.0 / LICENSE
+cargo:rmcp@3.17.1 / LICENSE
 
 The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed under Apache-2.0. Documentation contributions (excluding specifications) are licensed under CC-BY-4.0.
 
@@ -10780,7 +10730,7 @@ THE SOFTWARE.
 
 ======================================================================
 
-cargo:rustix@1.1.6 / COPYRIGHT
+cargo:rustix@1.1.7 / COPYRIGHT
 
 Short version for non-lawyers:
 
@@ -10814,7 +10764,7 @@ at your option.
 
 ======================================================================
 
-cargo:rustix@1.1.6 / LICENSE-Apache-2.0_WITH_LLVM-exception
+cargo:rustix@1.1.7 / LICENSE-Apache-2.0_WITH_LLVM-exception
 
 
                                  Apache License
@@ -12044,7 +11994,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ======================================================================
 
-cargo:sysinfo@0.37.2 / LICENSE
+cargo:sysinfo@0.40.5 / LICENSE
 
 The MIT License (MIT)
 
@@ -12622,7 +12572,7 @@ DEALINGS IN THE SOFTWARE.
 
 cargo:tokio-stream@0.1.19 / LICENSE
 cargo:tokio-util@0.7.20 / LICENSE
-cargo:tokio@1.55.0 / LICENSE
+cargo:tokio@1.55.1 / LICENSE
 
 MIT License
 
@@ -13235,7 +13185,7 @@ the individual files for PD/CC0-dedicated sections).
 
 ======================================================================
 
-cargo:uuid@1.29.3 / LICENSE-MIT
+cargo:uuid@1.30.1 / LICENSE-MIT
 
 Copyright (c) 2014 The Rust Project Developers
 Copyright (c) 2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon
@@ -13746,39 +13696,30 @@ Creator: Person: Daniel Thompson-Yvetot
 ======================================================================
 
 cargo:windows-collections@0.101.0 / license-apache-2.0
-cargo:windows-collections@0.2.0 / license-apache-2.0
 cargo:windows-collections@0.3.2 / license-apache-2.0
 cargo:windows-core@0.101.0 / license-apache-2.0
-cargo:windows-core@0.61.2 / license-apache-2.0
 cargo:windows-core@0.62.2 / license-apache-2.0
 cargo:windows-future@0.101.0 / license-apache-2.0
-cargo:windows-future@0.2.1 / license-apache-2.0
 cargo:windows-future@0.3.2 / license-apache-2.0
-cargo:windows-link@0.1.3 / license-apache-2.0
 cargo:windows-link@0.101.0 / license-apache-2.0
 cargo:windows-link@0.2.1 / license-apache-2.0
 cargo:windows-numerics@0.101.0 / license-apache-2.0
-cargo:windows-numerics@0.2.0 / license-apache-2.0
 cargo:windows-numerics@0.3.1 / license-apache-2.0
 cargo:windows-reference@0.101.0 / license-apache-2.0
 cargo:windows-registry@0.6.1 / license-apache-2.0
 cargo:windows-result@0.101.0 / license-apache-2.0
-cargo:windows-result@0.3.4 / license-apache-2.0
 cargo:windows-result@0.4.1 / license-apache-2.0
 cargo:windows-strings@0.101.0 / license-apache-2.0
-cargo:windows-strings@0.4.2 / license-apache-2.0
 cargo:windows-strings@0.5.1 / license-apache-2.0
 cargo:windows-sys@0.101.0 / license-apache-2.0
 cargo:windows-sys@0.60.2 / license-apache-2.0
 cargo:windows-sys@0.61.2 / license-apache-2.0
 cargo:windows-targets@0.53.5 / license-apache-2.0
-cargo:windows-threading@0.1.0 / license-apache-2.0
 cargo:windows-threading@0.101.0 / license-apache-2.0
 cargo:windows-threading@0.2.1 / license-apache-2.0
 cargo:windows-time@0.101.0 / license-apache-2.0
 cargo:windows-version@0.1.7 / license-apache-2.0
 cargo:windows@0.101.0 / license-apache-2.0
-cargo:windows@0.61.3 / license-apache-2.0
 cargo:windows@0.62.2 / license-apache-2.0
 cargo:windows_x86_64_msvc@0.53.1 / license-apache-2.0
 
@@ -13987,39 +13928,30 @@ cargo:windows_x86_64_msvc@0.53.1 / license-apache-2.0
 ======================================================================
 
 cargo:windows-collections@0.101.0 / license-mit
-cargo:windows-collections@0.2.0 / license-mit
 cargo:windows-collections@0.3.2 / license-mit
 cargo:windows-core@0.101.0 / license-mit
-cargo:windows-core@0.61.2 / license-mit
 cargo:windows-core@0.62.2 / license-mit
 cargo:windows-future@0.101.0 / license-mit
-cargo:windows-future@0.2.1 / license-mit
 cargo:windows-future@0.3.2 / license-mit
-cargo:windows-link@0.1.3 / license-mit
 cargo:windows-link@0.101.0 / license-mit
 cargo:windows-link@0.2.1 / license-mit
 cargo:windows-numerics@0.101.0 / license-mit
-cargo:windows-numerics@0.2.0 / license-mit
 cargo:windows-numerics@0.3.1 / license-mit
 cargo:windows-reference@0.101.0 / license-mit
 cargo:windows-registry@0.6.1 / license-mit
 cargo:windows-result@0.101.0 / license-mit
-cargo:windows-result@0.3.4 / license-mit
 cargo:windows-result@0.4.1 / license-mit
 cargo:windows-strings@0.101.0 / license-mit
-cargo:windows-strings@0.4.2 / license-mit
 cargo:windows-strings@0.5.1 / license-mit
 cargo:windows-sys@0.101.0 / license-mit
 cargo:windows-sys@0.60.2 / license-mit
 cargo:windows-sys@0.61.2 / license-mit
 cargo:windows-targets@0.53.5 / license-mit
-cargo:windows-threading@0.1.0 / license-mit
 cargo:windows-threading@0.101.0 / license-mit
 cargo:windows-threading@0.2.1 / license-mit
 cargo:windows-time@0.101.0 / license-mit
 cargo:windows-version@0.1.7 / license-mit
 cargo:windows@0.101.0 / license-mit
-cargo:windows@0.61.3 / license-mit
 cargo:windows@0.62.2 / license-mit
 cargo:windows_x86_64_msvc@0.53.1 / license-mit
 

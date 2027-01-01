@@ -209,7 +209,7 @@ export async function reattach(): Promise<void> {
   const session = ++epoch;
   set({ phase: "running", currentJob: running.job });
   if (!(await listen(session)) || session !== epoch) return;
-  let active: number | null = null;
+  let active: number | null;
   try {
     active = (await api.benchActive?.()) ?? null;
   } catch {

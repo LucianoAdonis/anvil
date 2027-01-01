@@ -87,7 +87,7 @@ let started = false;
 export function initTheme() {
   if (started) return;
   started = true;
-  let cached: string | null = null;
+  let cached: string | null;
   try {
     cached = localStorage.getItem(CACHE_KEY);
   } catch {

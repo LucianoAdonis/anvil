@@ -145,7 +145,7 @@ pub fn detect(ram_bytes: u64) -> Option<GpuLimit> {
 
 /// `detect` with this machine's RAM.
 pub fn detect_here() -> Option<GpuLimit> {
-    let mut sys = sysinfo::System::new();
+    let mut sys = sysinfo::System::new().ok()?;
     sys.refresh_memory();
     detect(sys.total_memory())
 }

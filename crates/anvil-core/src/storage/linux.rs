@@ -82,7 +82,7 @@ pub fn detect() -> Vec<Drive> {
     use std::path::Path;
     let read = |p: &Path| fs::read_to_string(p).ok().map(|s| s.trim().to_string());
     let hex = |p: &Path| read(p).and_then(|s| u16::from_str_radix(s.trim_start_matches("0x"), 16).ok());
-    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let disks = sysinfo::Disks::new_with_refreshed_list().map(Vec::from).unwrap_or_default();
     let mut out = Vec::new();
     let Ok(entries) = fs::read_dir("/sys/block") else { return out };
     for e in entries.flatten() {
