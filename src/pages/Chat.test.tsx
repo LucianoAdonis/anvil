@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor, act, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -381,6 +381,93 @@ describe("Chat", () => {
     expect(sent).toContain("three years");
     expect(sent).toContain("[Page 33]");
     expect(sent).not.toContain("[Page 39]");
+  });
+
+  describe("a document read whole, in parts", () => {
+    const text = Array.from({ length: 40 }, (_, i) => `[Page ${i + 1}]\n${"word ".repeat(200)}`).join("\n\n");
+    // The other tests get the usual stand-ins back.
+    afterEach(() => {
+      vi.mocked(chatApi.stream).mockReset().mockResolvedValue(31);
+      vi.mocked(api.onChatDelta).mockReset().mockResolvedValue(() => {});
+      vi.mocked(api.onJobDone).mockReset().mockResolvedValue(() => {});
+    });
+    /** Every listener hears every event, as in the app: Chat's own and the one that takes notes. */
+    function hearAll() {
+      const [deltas, dones] = [new Set<(e: ChatDelta) => void>(), new Set<(e: JobDoneEvent) => void>()];
+      vi.mocked(api.onChatDelta).mockImplementation(async (cb) => { deltas.add(cb); return () => { deltas.delete(cb); }; });
+      vi.mocked(api.onJobDone).mockImplementation(async (cb) => { dones.add(cb); return () => { dones.delete(cb); }; });
+      return {
+        listeners: () => deltas.size,
+        reply: (job: number, content: string, end: Partial<JobDoneEvent> = {}) => {
+          deltas.forEach((f) => f({ job, content, reasoning: "" }));
+          dones.forEach((f) => f({ job, kind: "chat", ok: true, message: "done", value: null, ...end }));
+        },
+      };
+    }
+    async function attachLong() {
+      vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: false, context_length: 8192, source: "engine" });
+      render(<Chat />);
+      const box = await screen.findByLabelText("Message");
+      const file = Object.assign(new File([text], "manual.txt", { type: "text/plain" }), { text: async () => text });
+      fireEvent.change(screen.getByTestId("attach-input"), { target: { files: [file] } });
+      const all = await screen.findByRole("button", { name: /^Read all of it in \d+ parts$/ });
+      return { box, all };
+    }
+
+    it("sends notes on every part in its place, about the question", async () => {
+      const engine = hearAll();
+      let job = 100;
+      vi.mocked(chatApi.stream).mockImplementation(async () => {
+        const id = ++job;
+        // The first answer is there before the call says which job it is.
+        if (id === 101) engine.reply(id, "fact 101");
+        else setTimeout(() => act(() => engine.reply(id, `fact ${id}`)), 0);
+        return id;
+      });
+      const { box, all } = await attachLong();
+      const parts = Number(/\d+/.exec(all.textContent!)![0]);
+      await userEvent.type(box, "What does it cost?");
+      await userEvent.click(all);
+      expect(await screen.findByRole("button", { name: "Remove manual.txt (notes)" })).toBeInTheDocument();
+      const asked = vi.mocked(chatApi.stream).mock.calls.map((c) => c[0]);
+      expect(asked).toHaveLength(parts);
+      expect(asked[0]).toMatchObject({ thinking: "off", model: "qwen3.6-35b-a3b" });
+      expect(JSON.stringify(asked[0].messages)).toContain("What does it cost?");
+      // Every page was read once.
+      const read = asked.map((a) => JSON.stringify(a.messages)).join("");
+      for (let n = 1; n <= 40; n++) expect(read.split(`[Page ${n}]`)).toHaveLength(2);
+      expect(engine.listeners()).toBe(1);
+      expect(chatApi.save).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      const sent = JSON.stringify(lastStream().messages);
+      expect(sent).toContain("[Notes on part 1 of");
+      expect(sent).toContain("pages 1 to ");
+      expect(sent).toContain(`fact ${100 + parts}`);
+      expect(sent).not.toContain("word word");
+    });
+
+    it("can be stopped, and says when it fails", async () => {
+      const engine = hearAll();
+      vi.mocked(chatApi.stream).mockResolvedValue(7);
+      const { all } = await attachLong();
+      await userEvent.click(all);
+      expect(await screen.findByText(/Taking notes on manual\.txt: part 1 of/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+      await waitFor(() => expect(chatApi.stream).toHaveBeenCalledTimes(1));
+      await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+      expect(api.jobCancel).toHaveBeenCalledWith(7);
+      await userEvent.click(await screen.findByRole("button", { name: /^Read all of it/ }));
+      await waitFor(() => expect(chatApi.stream).toHaveBeenCalledTimes(2));
+      act(() => engine.reply(7, "", { ok: false, message: "the engine went away" }));
+      expect(await screen.findByText(/Could not read all of manual\.txt: the engine went away/)).toBeInTheDocument();
+      // Taking the file off ends it as well.
+      await userEvent.click(await screen.findByRole("button", { name: /^Read all of it/ }));
+      await waitFor(() => expect(chatApi.stream).toHaveBeenCalledTimes(3));
+      await userEvent.click(screen.getByRole("button", { name: "Remove manual.txt" }));
+      await waitFor(() => expect(api.jobCancel).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.queryByText(/Taking notes/)).toBeNull());
+    });
   });
 
   it("attaches images and text files, and warns when the model cannot read images", async () => {

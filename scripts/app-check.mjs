@@ -119,6 +119,7 @@ async function main() {
   writeFileSync(join(shop, "prod.env"), "BANK_KEY=never-read-this\n");
   writeFileSync(join(shop, "docs", "supplier.pdf"), pdf(["Supplier agreement", "Refunds for damaged tea are paid within ten days"]));
   writeFileSync(join(work, "scan.pdf"), pdf([null]));
+  writeFileSync(join(work, "handbook.txt"), Array.from({ length: 60 }, (_, i) => `[Page ${i + 1}]\n${"A line of the handbook. ".repeat(90)}`).join("\n\n"));
   copyFileSync(new URL("./fixtures/budget.xlsx", import.meta.url), join(work, "budget.xlsx"));
   writeFileSync(join(work, "lease.pdf"), pdf(["Lease of the shop, signed in March by both sides, with two annexes", null, "Annex", null]));
 
@@ -228,6 +229,18 @@ async function main() {
       await w.picture("spreadsheet");
       const sent = JSON.stringify(await send("What does the red lamp cost?"));
       need(sent.includes("[Sheet: Prices]\\nItem\\tBought\\tCost\\nRed lamp\\t2026-12-31\\t19990"), `sent: ${sent.slice(0, 400)}`);
+    });
+    await step("Chat reads a long document whole, in parts", async () => {
+      const before = requests.filter((r) => r.stream).length;
+      await w.type("[data-testid=attach-input]", join(work, "handbook.txt"));
+      await w.until("the offer to read all of it", () => [...document.querySelectorAll(".composer button")].some((b) => /^Read all of it in \d+ parts$/.test(b.textContent)));
+      await w.picture("long-document");
+      await w.js(() => [...document.querySelectorAll(".composer button")].find((b) => /^Read all of it/.test(b.textContent)).click());
+      await w.until("the notes", () => document.querySelector(".attachments")?.innerText.includes("handbook.txt (notes)"));
+      const asked = requests.filter((r) => r.stream).slice(before).map((r) => r.messages.pop().content).join("");
+      need(asked.includes("[Page 1]\n") && asked.includes("[Page 60]\n"), "not every page was read");
+      const sent = await send("Summarize the handbook");
+      need(sent.includes("[Notes on part 1 of") && sent.includes(ANSWER.slice(0, 7)) && !sent.includes("[Page 1]"), `sent: ${sent.slice(0, 400)}`);
     });
     await step("text size and language are changed", async () => {
       await w.press("Settings");
