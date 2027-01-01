@@ -1,13 +1,10 @@
-// Page chrome shared by the simulator page: theme toggle (same storage key as the landing page),
-// the nav's scrolled shadow and narrow-screen menu, and the one-time reveal of the hero.
-// Mirrors the matching parts of ../script.js, which is written for the landing page's own markup.
+// The blog and simulator share theme preference and compact navigation.
 
 export const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 export function initChrome() {
   const root = document.documentElement;
-  const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-  const effectiveTheme = () => root.dataset.theme || (darkQuery.matches ? "dark" : "light");
+  const effectiveTheme = () => root.dataset.theme || "dark";
 
   const toggle = document.getElementById("theme-toggle");
   toggle?.addEventListener("click", () => {

@@ -85,3 +85,58 @@ test("older releases still offer the universal ZIP and versioned desktop install
   assert.deepEqual(await macLinks("index.html", [legacy, old, zip]), [old, old, zip].map((n) => "https://example.org/" + n));
   assert.equal((await macLinks("index.html", [legacy]))[2], "https://example.org/" + legacy);
 });
+
+for (const page of ["index.html", "es/index.html"]) {
+  test(page + " offers the Quick protocol and public pilot without requiring a download", () => {
+    const { window } = new JSDOM(read(page));
+    try {
+      const { document } = window;
+      assert.equal(document.getElementById("primary-download").getAttribute("href"), "#download");
+      assert.ok(document.querySelector('.mast a[href="#how"]'));
+      const guide = document.querySelector("#how");
+      assert.match(guide.textContent, /Quick/);
+      assert.match(guide.textContent, /4[.,]646/);
+      assert.match(guide.textContent, /Repeat this test|Repetir esta prueba/);
+      assert.match(guide.textContent, /parallel slots|cupos en paralelo/);
+      assert.match(guide.textContent, /thinking|razonamiento/);
+      const pilot = document.getElementById("pilot");
+      assert.ok(pilot.querySelector('a[href="blog/llama-cpp-update/"]'));
+      assert.ok(pilot.querySelector('a[download][href="blog/anvil-0-13-1/comparison.md"]'));
+      assert.ok(pilot.querySelector('[data-pilot-until] a[href="https://github.com/LucianoAdonis/anvil/issues/new?template=benchmark-pilot.yml"]'));
+    } finally {
+      window.close();
+    }
+  });
+
+  test(page + " closes enrollment at UTC expiry but leaves private instructions available", () => {
+    for (const [date, closed] of [["2027-01-28T23:59:59Z", false], ["2027-01-29T00:00:00Z", true]]) {
+      const { window } = new JSDOM(read(page), { runScripts: "outside-only" });
+      try {
+        window.Date = class extends Date {
+          constructor(...args) { super(...(args.length ? args : [date])); }
+        };
+        window.matchMedia = () => ({ matches: true });
+        window.fetch = async () => ({ ok: false, status: 503 });
+        window.eval(read("script.js"));
+        const pilot = window.document.getElementById("pilot");
+        assert.equal(pilot.querySelector("[data-pilot-until]").hidden, closed);
+        assert.equal(pilot.querySelector("#pilot-closed").hidden, !closed);
+        assert.equal(pilot.querySelector("[download]").closest("[hidden]"), null);
+      } finally {
+        window.close();
+      }
+    }
+  });
+}
+
+test("the shared download page never sends a desktop installer to iPadOS", () => {
+  const { window } = new JSDOM(read("download/index.html"), { runScripts: "outside-only" });
+  try {
+    Object.defineProperties(window.navigator, { platform: { value: "MacIntel" }, maxTouchPoints: { value: 5 } });
+    window.fetch = () => assert.fail("a tablet should not start a download");
+    window.eval(read("download/go.js"));
+    assert.match(window.document.getElementById("status").textContent, /Pick one below/);
+  } finally {
+    window.close();
+  }
+});
