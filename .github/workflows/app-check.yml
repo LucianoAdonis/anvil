@@ -1,11 +1,12 @@
 name: app check
 # Uses the real desktop app on clean runners: scripts/app-check.mjs with a stand-in engine on
 # Windows and Linux, and scripts/setup-check.mjs on Windows, which downloads a real engine and
-# model (about 3.5 GB). Started by hand (Actions > app check > Run workflow), before a release.
+# model (about 3.5 GB). Start it by hand before a release (Actions > app check > Run workflow); it
+# also runs on a pull request that changes the checks themselves.
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-5h3gr1]
+  pull_request:
+    paths: [scripts/app-check.mjs, scripts/setup-check.mjs, .github/workflows/app-check.yml]
 permissions:
   contents: read
 jobs:

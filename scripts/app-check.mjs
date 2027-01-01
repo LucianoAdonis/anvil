@@ -230,6 +230,9 @@ async function main() {
       await w.until("the model in the status bar", (m) => document.body.innerText.includes(m), MODEL);
     });
     await step("every page opens", async () => {
+      // The shorter menu for newcomers keeps the rest behind More.
+      await w.js(() => { if (document.querySelectorAll("nav button").length < 15) [...document.querySelectorAll("nav button")].find((b) => b.textContent.trim() === "More")?.click(); });
+      await sleep(300);
       const pages = await w.js(() => [...document.querySelectorAll("nav button")].map((b) => b.textContent.trim().replace(/\d+$/, "")).filter(Boolean));
       need(pages.length >= 15, `only ${pages.length} pages in the menu: ${pages}`);
       for (const page of pages) {
