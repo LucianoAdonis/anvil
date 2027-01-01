@@ -37,3 +37,6 @@ target-*/
 site/simulator/sim.js
 # The card page's bundle is built from src/lib/flipCard.ts (pnpm site:card)
 site/card/card.js
+
+# Cloudflare website tooling
+.wrangler/
