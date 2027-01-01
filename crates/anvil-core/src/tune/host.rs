@@ -199,7 +199,7 @@ fn dead(server: &mut Server, what: &str) -> TrialRun {
 
 fn process_memory_mb(pid: u32) -> Option<u64> {
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-    let mut sys = System::new();
+    let mut sys = System::new().ok()?;
     let pid = Pid::from_u32(pid);
     sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, ProcessRefreshKind::nothing().with_memory());
     sys.process(pid).map(|p| p.memory() / 1_048_576).filter(|m| *m > 0)

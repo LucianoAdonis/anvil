@@ -278,7 +278,7 @@ fn local_llama_server_args(base_url: &str) -> Option<Vec<String>> {
     }
     let port = url.port_or_known_default()?;
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-    let mut sys = System::new();
+    let mut sys = System::new().ok()?;
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_cmd(UpdateKind::OnlyIfNotSet));
     let found: Vec<Vec<String>> = sys
         .processes()

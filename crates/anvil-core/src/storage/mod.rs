@@ -177,8 +177,8 @@ pub fn smr_suspected(model: &str) -> bool {
 /// Drives from the mounted volumes alone (macOS, or when the platform probe fails): one drive per
 /// volume, nothing about links or attachment.
 pub fn from_volumes() -> Vec<Drive> {
-    sysinfo::Disks::new_with_refreshed_list()
-        .iter()
+    let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return Vec::new() };
+    disks.iter()
         .filter(|d| d.total_space() > 0)
         // macOS: `/System/Volumes/*` (Data, VM, Preboot) are parts of the startup disk mounted
         // at `/`; listing them showed one SSD twice and pointed the write test at a root-owned

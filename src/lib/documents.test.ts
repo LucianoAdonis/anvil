@@ -114,6 +114,15 @@ describe("documents", () => {
     await expect(readDocument("xlsx", book(""))).rejects.toThrow("nothing written in its cells");
   });
 
+  it("keeps the original failure out of the message but available as the cause", async () => {
+    const cause = new Error("internal read failure");
+    const file = Object.assign(new File([], "notes.docx"), { arrayBuffer: async () => { throw cause; } });
+    await expect(readDocument("docx", file)).rejects.toMatchObject({
+      message: "notes.docx could not be read. It may be damaged or locked with a password",
+      cause,
+    });
+  });
+
   it("says what is wrong with a file it cannot read", async () => {
     const bad = Object.assign(new File(["PK nonsense, long enough to look for an end"], "x.docx"), { arrayBuffer: async () => new TextEncoder().encode("PK nonsense, long enough to look for an end").buffer });
     await expect(readDocument("docx", bad)).rejects.toThrow("x.docx could not be read");

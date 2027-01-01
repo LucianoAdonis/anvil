@@ -351,9 +351,9 @@ fn other_gpus() -> Vec<Gpu> {
 
 /// Mounted disks with their free space (fast: no GPU query).
 pub fn disks() -> Vec<Disk> {
+    let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return Vec::new() };
     dedupe_apfs(
-        sysinfo::Disks::new_with_refreshed_list()
-            .iter()
+        disks.iter()
             .map(|d| Disk {
                 name: d.name().to_string_lossy().to_string(),
                 mount: d.mount_point().display().to_string(),
@@ -379,10 +379,14 @@ pub fn dedupe_apfs(disks: Vec<Disk>) -> Vec<Disk> {
 /// Read the machine. Takes about a second (CPU usage needs two samples; nvidia-smi starts up).
 pub fn detect() -> HardwareInfo {
     use sysinfo::System;
-    let mut sys = System::new();
-    sys.refresh_memory();
-    sys.refresh_cpu_all();
-    let cpus = sys.cpus();
+    // A failed system probe must not hide GPUs or volumes we can query independently.
+    let mut system = System::new().ok();
+    if let Some(sys) = &mut system {
+        sys.refresh_memory();
+        sys.refresh_cpu_all();
+    }
+    let cpus = system.as_ref().map(System::cpus).unwrap_or_default();
+    let ram_total_bytes = system.as_ref().map_or(0, System::total_memory);
     let cpu_brand = cpus.first().map(|c| c.brand().trim().to_string()).unwrap_or_default();
     let disks = disks();
     let mut gpus = nvidia_gpus();
@@ -396,7 +400,7 @@ pub fn detect() -> HardwareInfo {
         gpus.push(Gpu {
             name: "Apple GPU (unified memory)".into(),
             vendor: GpuVendor::Apple,
-            vram_total_mb: crate::gpu_limit::current_budget_mb(sys.total_memory() / (1 << 20)),
+            vram_total_mb: crate::gpu_limit::current_budget_mb(ram_total_bytes / (1 << 20)),
             vram_used_mb: None,
             driver: None,
             utilization_pct: None,
@@ -407,20 +411,20 @@ pub fn detect() -> HardwareInfo {
     gpus.retain(|g| !g.name.is_empty());
     // Windows reports an integrated GPU's carve-out only; the driver also lets it use shared
     // system memory up to half the RAM (the Windows default), which llama.cpp uses.
-    let half_ram_mb = sys.total_memory() / (1 << 20) / 2;
+    let half_ram_mb = ram_total_bytes / (1 << 20) / 2;
     for g in gpus.iter_mut().filter(|g| g.unified && g.vendor != GpuVendor::Apple && g.vram_total_mb < half_ram_mb) {
         if cfg!(windows) {
             g.vram_total_mb += half_ram_mb;
         }
     }
     HardwareInfo {
-        os: System::name().unwrap_or_else(|| std::env::consts::OS.to_string()),
-        os_version: System::os_version(),
+        os: System::name().unwrap_or_else(|_| std::env::consts::OS.to_string()),
+        os_version: System::os_version().ok(),
         cpu_brand,
         cpu_cores: System::physical_core_count().unwrap_or(cpus.len()),
         cpu_threads: cpus.len(),
-        ram_total_bytes: sys.total_memory(),
-        ram_available_bytes: sys.available_memory(),
+        ram_total_bytes,
+        ram_available_bytes: system.as_ref().map_or(0, System::available_memory),
         gpus,
         disks,
     }
@@ -443,10 +447,11 @@ pub fn detect_cached() -> HardwareInfo {
         }
         return hw;
     };
-    let mut sys = sysinfo::System::new();
-    sys.refresh_memory();
-    hw.ram_total_bytes = sys.total_memory();
-    hw.ram_available_bytes = sys.available_memory();
+    if let Ok(mut sys) = sysinfo::System::new() {
+        sys.refresh_memory();
+        hw.ram_total_bytes = sys.total_memory();
+        hw.ram_available_bytes = sys.available_memory();
+    }
     if hw.gpus.iter().any(|g| g.vendor == GpuVendor::Nvidia) {
         let fresh = nvidia_gpus();
         if !fresh.is_empty() {

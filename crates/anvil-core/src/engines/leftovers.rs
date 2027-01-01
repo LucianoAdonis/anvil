@@ -81,7 +81,7 @@ pub fn stays_on_close(run: &ManagedRecord, detached: bool, adopted: bool, router
 /// The start time of process `pid` (seconds since the epoch), from the process table.
 pub fn process_started(pid: u32) -> Option<u64> {
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-    let mut sys = System::new();
+    let mut sys = System::new().ok()?;
     let p = Pid::from_u32(pid);
     sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[p]), true, ProcessRefreshKind::nothing());
     sys.process(p).map(|proc| proc.start_time()).filter(|t| *t > 0)
