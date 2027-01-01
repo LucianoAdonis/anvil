@@ -20,6 +20,7 @@ const OUT = flag("--out");
 const ENGINE_PORT = 8080; // Where Anvil looks for llama.cpp.
 const DRIVER_PORT = 4445;
 const MODEL = "stand-in";
+const SECOND = "another-stand-in";
 const ANSWER = "Refunds are paid within ten days.";
 const WRITTEN = "**Refunds** are paid within ten days."; // As a model writes it.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -55,7 +56,7 @@ function standIn(requests) {
       }
       if (req.url.startsWith("/health")) return json({ status: "ok" });
       if (req.url.startsWith("/props")) return json({ default_generation_settings: { n_ctx: 16384 }, total_slots: 1, model_path: `/models/${MODEL}.gguf`, build_info: "b11541", modalities: { vision: true } });
-      if (req.url.startsWith("/v1/models")) return json({ object: "list", data: [{ id: MODEL, object: "model", owned_by: "llamacpp", meta: { n_ctx_train: 16384 } }] });
+      if (req.url.startsWith("/v1/models")) return json({ object: "list", data: [{ id: MODEL, object: "model", owned_by: "llamacpp", meta: { n_ctx_train: 16384 } }, { id: SECOND, object: "model", owned_by: "llamacpp", meta: { n_ctx_train: 16384 } }] });
       res.statusCode = 404;
       res.end("{}");
     });
@@ -197,6 +198,18 @@ async function main() {
     const typed = await w.js(() => document.querySelector(".composer textarea").value);
     need(typed === ANSWER, `a plain box gets: ${typed}`);
     await w.type(".composer textarea", "\uE009a\uE000\uE017");
+  });
+
+  await step("another model answers the same message, and both answers stay", async () => {
+    await w.press("Ask another model");
+    await w.js((name) => [...document.querySelectorAll("[role=menuitem]")].find((b) => b.textContent.includes(name)).click(), SECOND);
+    await w.until("the second answer", () => document.querySelector(".msg-answers")?.innerText.includes("Answer 2 of 2"));
+    need(requests.filter((r) => r.stream).pop().model === SECOND, "the other model was not asked");
+    await w.press("Compare");
+    await w.until("both answers", () => document.querySelectorAll(".compare-columns section").length === 2 && document.querySelectorAll(".compare-columns strong").length === 2);
+    await w.picture("compare-answers");
+    await w.press("Go on with this one");
+    await w.until("the first answer", () => document.querySelector(".msg-answers")?.innerText.includes("Answer 1 of 2"));
   });
 
   await step("Chat sends the pages of a scan as pictures", async () => {

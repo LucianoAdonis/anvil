@@ -356,7 +356,13 @@ pub struct StoredMessage {
     /// The reading pace this reply was shown at, in tokens per second (absent: as it streamed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pace: Option<f64>,
+    /// Other answers to the same message (`src/lib/answers.ts`), kept when it was asked again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub versions: Vec<serde_json::Value>,
 }
+
+/// Most other answers kept beside the one a reply shows.
+const MAX_VERSIONS: usize = 7;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Chat {
@@ -630,6 +636,9 @@ pub fn validate(chat: &Chat) -> Result<()> {
     for m in &chat.messages {
         if m.suggestions.len() > crate::chat_suggest::MAX_SUGGESTIONS || m.suggestions.iter().any(|x| x.chars().count() > crate::chat_suggest::MAX_SUGGESTION_CHARS) {
             return Err(Error::Invalid("too many or too long suggested replies".into()));
+        }
+        if m.versions.len() > MAX_VERSIONS || m.versions.iter().any(|v| !v.get("content").is_some_and(|c| c.is_string()) || !v.get("created_at").is_some_and(|c| c.is_string())) {
+            return Err(Error::Invalid("the other answers to a message are not in a form Anvil knows".into()));
         }
         if m.role != "user" && m.role != "assistant" {
             return Err(Error::Invalid(format!("unknown message role '{}'", m.role)));
@@ -1003,7 +1012,7 @@ mod tests {
     const LATER: &str = "2026-11-30T11:00:00.000Z";
 
     fn msg(role: &str, text: &str) -> StoredMessage {
-        StoredMessage { id: new_id(), role: role.into(), content: text.into(), reasoning: String::new(), attachments: vec![], model: None, stats: None, error: None, created_at: NOW.into(), tool_calls: vec![], tool_turns: vec![], suggestions: vec![], pace: None }
+        StoredMessage { id: new_id(), role: role.into(), content: text.into(), reasoning: String::new(), attachments: vec![], model: None, stats: None, error: None, created_at: NOW.into(), tool_calls: vec![], tool_turns: vec![], suggestions: vec![], pace: None, versions: vec![] }
     }
 
     fn chat(id: &str, title: &str, msgs: Vec<StoredMessage>) -> Chat {
@@ -1335,6 +1344,17 @@ mod pace_and_suggestion_fields_tests {
         c.messages.push(m.clone());
         assert!(validate(&c).is_ok());
         m.suggestions = vec!["one".into(); crate::chat_suggest::MAX_SUGGESTIONS + 1];
+        c.messages = vec![m.clone()];
+        assert!(validate(&c).is_err());
+        m.suggestions = vec![];
+        m.versions = vec![serde_json::json!({"content": "hello", "created_at": "", "model": "b"}); MAX_VERSIONS];
+        c.messages = vec![m.clone()];
+        assert!(validate(&c).is_ok());
+        assert_eq!(serde_json::from_str::<Chat>(&serde_json::to_string(&c).unwrap()).unwrap(), c);
+        m.versions.push(m.versions[0].clone());
+        c.messages = vec![m.clone()];
+        assert!(validate(&c).is_err());
+        m.versions = vec![serde_json::json!({"text": 1})];
         c.messages = vec![m];
         assert!(validate(&c).is_err());
         let mut lib = Library::default();

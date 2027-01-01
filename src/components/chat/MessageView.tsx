@@ -6,7 +6,8 @@ import { lazy, memo, Suspense, useRef } from "react";
 import type { ChatAvatar, ChatStats, Delivery, StoredMessage } from "../../lib/api";
 import { errorText, num, seconds, tps } from "../../lib/format";
 import { hardBreaks, modelLabel } from "../../lib/chatView";
-import { Icon } from "../ui";
+import { answersOf } from "../../lib/answers";
+import { Icon, Menu, type MenuEntry } from "../ui";
 import { AvatarView } from "./Avatar";
 import { LocalAttachment } from "./LocalAttachment";
 import { CopyButton } from "./CopyButton";
@@ -21,7 +22,7 @@ import { splitParagraphs } from "../../lib/chatDelivery";
 // The Markdown renderer (and its highlighter grammars) loads with the first message, not at start-up.
 const Markdown = lazy(() => import("./Markdown"));
 
-export const MessageView = memo(function MessageView({ m, streaming, isLastReply, disabled, matched, bookmarked, onBookmark, onBranch, canBranch, avatar, onEdit, onRegenerate, onDelete, onDecide, pace = 0, delivery = null, split = false, onPaceDone, onShowAll, onReveal }: {
+export const MessageView = memo(function MessageView({ m, streaming, isLastReply, disabled, matched, bookmarked, onBookmark, onBranch, canBranch, avatar, onEdit, onRegenerate, onDelete, onDecide, others, onAnswer, onCompare, pace = 0, delivery = null, split = false, onPaceDone, onShowAll, onReveal }: {
   m: StoredMessage;
   streaming: boolean;
   isLastReply: boolean;
@@ -36,6 +37,12 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
   onEdit: (m: StoredMessage) => void;
   onRegenerate: () => void;
   onDelete?: (m: StoredMessage) => void;
+  /** Other models that can answer the same message (only passed for the last reply). */
+  others?: MenuEntry[];
+  /** Show answer number `i` of this reply instead (only passed while it can change). */
+  onAnswer?: (m: StoredMessage, i: number) => void;
+  /** Show this reply's answers side by side. */
+  onCompare?: (id: string) => void;
   /** Answer a tool call waiting for approval (only passed while this reply is running). */
   onDecide?: (callId: string, allow: boolean) => void;
   /** Reading pace this reply is being revealed at (tokens per second); 0 shows it all. */
@@ -55,6 +62,7 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
   const { showBasics } = useExperience();
   const body = useRef<HTMLDivElement>(null);
   const user = m.role === "user";
+  const { answers, shown } = answersOf(m);
   const st = m.stats;
   const whole = !user && delivery ? delivery : null;
   const paced = usePacedText(m.content, user || whole ? 0 : pace, charsPerToken(m.content, st?.completion_tokens), !streaming, () => onPaceDone?.(m.id), onReveal);
@@ -150,7 +158,15 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
           </div>
         )}
         {!streaming && !paced.revealing && !holding && (m.content || m.error || interrupted || m.attachments.length > 0 || !!m.tool_calls?.length) && (
-          <div className="msg-actions">
+          <div className={answers.length > 1 ? "msg-actions stay" : "msg-actions"}>
+            {answers.length > 1 && (
+              <span className="msg-answers">
+                {onAnswer && <button type="button" className="msg-action flip" disabled={disabled || shown === 0} aria-label={t("Previous answer")} title={t("Previous answer")} onClick={() => onAnswer(m, shown - 1)}><Icon name="chevronRight" size={13} /></button>}
+                <span>{t("Answer {n} of {of}", { n: shown + 1, of: answers.length })}</span>
+                {onAnswer && <button type="button" className="msg-action" disabled={disabled || shown === answers.length - 1} aria-label={t("Next answer")} title={t("Next answer")} onClick={() => onAnswer(m, shown + 1)}><Icon name="chevronRight" size={13} /></button>}
+                {onCompare && <button type="button" className="msg-action" onClick={() => onCompare(m.id)}><Icon name="compare" size={13} /><span>{t("Compare")}</span></button>}
+              </span>
+            )}
             {m.content && <CopyButton text={m.content} rich={user ? undefined : () => richCopy(body.current)} label={t("Copy")} title={user ? undefined : t("Copy with its formatting, for an email or a document")} className="msg-action" />}
             {m.content && !user && !showBasics && <CopyButton text={m.content} label={t("Copy Markdown")} title={t("Copy as the model wrote it, with the Markdown marks")} className="msg-action" />}
             {onBookmark && (
@@ -168,6 +184,7 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
             )}
             {user && <button type="button" className="msg-action" disabled={disabled} onClick={() => onEdit(m)}><Icon name="pencil" size={13} /><span>{t("Edit")}</span></button>}
             {!user && isLastReply && <button type="button" className="msg-action" disabled={disabled} onClick={onRegenerate} title={t("Regenerate (Ctrl+Shift+G)")}><Icon name="refresh" size={13} /><span>{t("Regenerate")}</span></button>}
+            {others && others.length > 0 && <Menu label={t("Ask another model")} icon="sparkles" buttonLabel={t("Ask another model")} variant="ghost" className="msg-menu" items={disabled ? others.map((o) => ({ ...o, disabled: true })) : others} />}
             {onDelete && (
               <button type="button" className="msg-action danger" disabled={disabled} onClick={() => onDelete(m)} aria-label={user ? t("Delete this message") : t("Delete this reply")} title={t("Delete (you can undo)")}>
                 <Icon name="trash" size={13} /><span>{t("Delete")}</span>

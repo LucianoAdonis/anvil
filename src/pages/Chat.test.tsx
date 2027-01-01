@@ -383,6 +383,52 @@ describe("Chat", () => {
     expect(sent).not.toContain("[Page 39]");
   });
 
+  it("keeps every answer, and asks another model for one", async () => {
+    const l = captureListeners();
+    vi.mocked(chatApi.stream).mockResolvedValue(31);
+    render(<Chat />);
+    await ready();
+    await userEvent.type(screen.getByLabelText(/^message/i), "Capital of Peru?");
+    await userEvent.click(screen.getByRole("button", { name: /^send/i }));
+    await act(async () => {});
+    const answer = (content: string) => act(() => {
+      l.delta({ job: 31, content, reasoning: "" });
+      l.done({ job: 31, kind: "chat", ok: true, message: "done", value: JSON.stringify({ seconds: 2, tokens_per_s: 40, completion_tokens: 80 }) });
+    });
+    answer("Lima.");
+    await screen.findByText("Lima.");
+    expect(screen.queryByText(/^Answer 1/)).toBeNull();
+    await new Promise((r) => setTimeout(r, 5));
+
+    await userEvent.click(screen.getByRole("button", { name: "Ask another model" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /^local-coder/ }));
+    await waitFor(() => expect(lastStream()).toMatchObject({ base_url: "http://127.0.0.1:8080", model: "local-coder" }));
+    expect(lastStream().messages.filter((m) => m.role !== "system")).toEqual([{ role: "user", content: "Capital of Peru?" }]);
+    answer("It is Lima, in Peru.");
+    expect(await screen.findByText("Answer 2 of 2")).toBeInTheDocument();
+    // The chat itself stays on its own model.
+    expect(modelSelect().value).toBe("qwen3.6-35b-a3b");
+
+    await userEvent.click(screen.getByRole("button", { name: "Compare" }));
+    const dialog = screen.getByRole("dialog", { name: "Compare answers" });
+    expect(within(dialog).getByText("Lima.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("heading", { name: "local-coder" })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Go on with this one" }));
+    expect(screen.getByText("Answer 1 of 2")).toBeInTheDocument();
+    const saved = vi.mocked(chatApi.save).mock.calls.at(-1)![0].messages.at(-1)!;
+    expect(saved).toMatchObject({ content: "Lima.", model: "qwen3.6-35b-a3b" });
+    expect(saved.versions).toMatchObject([{ content: "It is Lima, in Peru.", model: "local-coder" }]);
+
+    // The next message goes on with the answer that is shown, and then the choice is made.
+    await userEvent.type(screen.getByLabelText(/^message/i), "And of Chile?");
+    await userEvent.click(screen.getByRole("button", { name: /^send/i }));
+    expect(lastStream().messages.filter((m) => m.role === "assistant")).toEqual([{ role: "assistant", content: "Lima." }]);
+    await act(async () => {});
+    answer("Santiago.");
+    expect(screen.queryByRole("button", { name: "Next answer" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Compare" })).toBeInTheDocument();
+  });
+
   describe("a document read whole, in parts", () => {
     const text = Array.from({ length: 40 }, (_, i) => `[Page ${i + 1}]\n${"word ".repeat(200)}`).join("\n\n");
     // The other tests get the usual stand-ins back.
