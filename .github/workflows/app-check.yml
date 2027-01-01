@@ -34,6 +34,11 @@ jobs:
           Expand-Archive driver.zip "$env:RUNNER_TEMP\driver"
           "EDGEWEBDRIVER=$env:RUNNER_TEMP\driver" >> $env:GITHUB_ENV
           & "$env:RUNNER_TEMP\driver\msedgedriver.exe" --version
+          # The runner is an administrator, and WebView2 then ignores its environment variable: say it
+          # in the registry of this throwaway machine instead.
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $policy -Force | Out-Null
+          New-ItemProperty $policy -Name 'anvil-app.exe' -Value '--remote-debugging-port=9333' -Force | Out-Null
           "ANVIL_HOME is '$env:ANVIL_HOME'; engines on PATH: $(Get-Command llama-server, ollama, lms -ErrorAction SilentlyContinue)"
       - name: Every page, Chat and the window, with a stand-in engine
         timeout-minutes: 15
