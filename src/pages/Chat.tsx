@@ -36,6 +36,7 @@ import { ThreadNavigator } from "../components/chat/ThreadNavigator";
 import { CHAT_JOBS, jobOf, needsText, titleText, withJob, type ChatJob } from "../lib/chatJobs";
 import { MessageView } from "../components/chat/MessageView";
 import { LoadModel, StartEngine, loadsOnDemand } from "../components/chat/StartEngine";
+import { useDocumentNotes } from "../components/chat/useDocumentNotes";
 import { useVisionFile } from "../components/chat/useVisionFile";
 import { ChatToolsCard, chatToolServers, skillOffers, type EnabledServer } from "../components/tools/ChatToolsCard";
 
@@ -728,9 +729,15 @@ export default function Chat({ onNavigate, active = true }: {
   }
   const keepPictures = (n: number) => setAttachments((prev) => prev.filter((a) => a.kind !== "image" || pictures.indexOf(a) < n));
 
+  const notes = useDocumentNotes({
+    long: tooLong, attachments, baseUrl: engineUrl, model, context, question: input, busy,
+    replace: (file, read) => setAttachments((prev) => prev.map((a) => (a === file ? read : a))),
+    failed: (why) => setAttachError(why || null),
+  });
+
   const visionBlocked = attachments.some((a) => a.kind === "image") && caps?.vision === false;
   const waitingFor = attachments.length === 0 ? needsText(input) : undefined;
-  const canSend = !waitingFor && (!!input.trim() || attachments.length > 0) && !!engineUrl && !!model && !busy && !visionBlocked && !vision.loading && !reading && !tooLong && !tooManyPictures;
+  const canSend = !waitingFor && (!!input.trim() || attachments.length > 0) && !!engineUrl && !!model && !busy && !visionBlocked && !vision.loading && !reading && !notes.reading && !tooLong && !tooManyPictures;
 
   const send = () => {
     if (!canSend) return;
@@ -739,7 +746,7 @@ export default function Chat({ onNavigate, active = true }: {
 
   /** Send a message: what is typed, or a suggested reply that was clicked. */
   const sendText = async (text: string) => {
-    if (!engineUrl || !model || busy || reading || visionBlocked || vision.loading || (!text && attachments.length === 0)) return;
+    if (!engineUrl || !model || busy || reading || notes.reading || visionBlocked || vision.loading || (!text && attachments.length === 0)) return;
     const source = chat.settings.source_folder;
     let parts: ChatAttachment[] = [];
     if (source && text) {
@@ -1198,7 +1205,7 @@ export default function Chat({ onNavigate, active = true }: {
   );
   const documentNotice = reading ? (
     <p className="small muted" role="status">{t("Reading {reading}…", { reading })}</p>
-  ) : tooLong ? (
+  ) : notes.reading ? notes.notice : tooLong ? (
     <Notice tone="warn">
       {t("{name} is too long for this model: about {tokens} tokens, and it can hold {context} with the reply.", { name: tooLong.file.name, tokens: num(estimateTokens(tooLong.file.data)), context: num(context ?? 0) })}{" "}
       {cut ? (
@@ -1208,7 +1215,8 @@ export default function Chat({ onNavigate, active = true }: {
             : t("Write your question first to keep the parts about it.")}{" "}
           <button type="button" className="link-button" onClick={() => replaceLong(cut)}>
             {pageCount(cut) > 0 ? t("Keep the first {cut} of {data}", { cut: pageCount(cut), data: pagesLabel(tooLong.file.data) }) : t("Keep the start that fits")}
-          </button>
+          </button>{" "}
+          {notes.offer}
         </>
       ) : t("Load the model with a longer context, or lower the max tokens in the chat settings.")}
     </Notice>

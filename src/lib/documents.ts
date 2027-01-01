@@ -136,6 +136,36 @@ export function keepRelevant(text: string, question: string, chars: number): str
   return out.join("\n\n");
 }
 
+/** All of `text` in parts of at most `chars`, cut at its pages, paragraphs or rows where that is
+ *  possible. Rows from further down a sheet come with its name and columns. */
+export function inParts(text: string, chars: number): string[] {
+  const sheets = SHEET.test(text);
+  const pieces = partsOf(text, Math.min(1500, chars)).flatMap((p) => {
+    // A page or a line longer than a whole part.
+    const out: string[] = [];
+    while (p.length > chars) {
+      const cut = Math.max(p.lastIndexOf("\n", chars), p.lastIndexOf(" ", chars));
+      const at = cut > chars / 2 ? cut : chars;
+      out.push(p.slice(0, at));
+      p = p.slice(at).trimStart();
+    }
+    return [...out, p];
+  });
+  const heads = sheets ? sheetHeads(pieces) : [];
+  const parts: string[] = [];
+  let size = Infinity;
+  pieces.forEach((p, i) => {
+    if (size + p.length + 2 > chars) {
+      parts.push(heads[i] ? `${heads[i]}\n${p}` : p);
+      size = p.length;
+    } else {
+      parts[parts.length - 1] += `${heads[i] ? "\n" : "\n\n"}${p}`;
+      size += p.length + 2;
+    }
+  });
+  return parts.filter((p) => p.trim());
+}
+
 interface TextItem { str: string; hasEOL: boolean; height: number; transform: number[] }
 
 /** One page's text: lines as the file has them, with an empty line where the gap is a paragraph's. */
