@@ -1,0 +1,63 @@
+name: app check
+# Uses the real desktop app on clean runners: scripts/app-check.mjs with a stand-in engine on
+# Windows and Linux, and scripts/setup-check.mjs on Windows, which downloads a real engine and
+# model (about 3.5 GB). Started by hand (Actions > app check > Run workflow), before a release.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-5h3gr1]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: cargo build -p anvil-app --locked --features tauri/custom-protocol
+      - name: WebView2 and its driver
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          "WebView2 $((Get-ItemProperty $key).pv)"
+          & "$env:EDGEWEBDRIVER\msedgedriver.exe" --version
+          "ANVIL_HOME is '$env:ANVIL_HOME'; engines on PATH: $(Get-Command llama-server, ollama, lms -ErrorAction SilentlyContinue)"
+      - name: Every page, Chat and the window, with a stand-in engine
+        run: node scripts/app-check.mjs --out shots/app
+      - name: One-button setup with a real engine and model
+        if: success() || failure()
+        run: node scripts/setup-check.mjs --out shots/setup
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-pictures
+          path: shots
+          retention-days: 7
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf webkit2gtk-driver xvfb
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: cargo build -p anvil-app --locked --features tauri/custom-protocol
+      - run: dbus-run-session -- xvfb-run -a node scripts/app-check.mjs --out shots
