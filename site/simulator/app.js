@@ -298,7 +298,7 @@ function renderPick() {
         setFeel(feelArgs[0], feelArgs[1]);
         $("feel").scrollIntoView({ behavior: reduceMotion.matches ? "auto" : "smooth", block: "start" });
       } }, "Feel this speed") : "",
-      h("a", { class: "btn primary small", href: "../#download" }, "Get your real numbers: download Anvil")),
+      h("a", { class: "btn primary small", href: "../#download" }, "Download Anvil")),
   );
 }
 

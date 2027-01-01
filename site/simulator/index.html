@@ -42,18 +42,17 @@
     }
   }
   </script>
-  <meta name="theme-color" content="#f3f3f1" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#0b0a12" />
   <link rel="icon" href="../favicon.ico" sizes="48x48" />
   <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
   <link rel="manifest" href="../site.webmanifest" />
-  <link rel="preload" href="../fonts/D-DIN-Bold.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="../family/jost-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="../styles.css" />
   <link rel="stylesheet" href="simulator.css" />
   <link rel="modulepreload" href="sim.js" />
   <script>
-    // Before first paint: the saved theme (shared with the landing page) and the scripted layout flag.
+    // Before first paint: the saved reading theme and the scripted layout flag.
     (function () {
       var d = document.documentElement;
       d.classList.add("js");
@@ -71,7 +70,7 @@
         <span class="brand-word">Anvil</span>
       </a>
       <nav class="nav-links" id="nav-links" aria-label="Main">
-        <a href="../#features">Features</a>
+        <a href="../#how">First benchmark</a>
         <a href="./" class="active" aria-current="page">Simulator</a>
         <a href="#quality">Quality</a>
         <a href="#feel">Speed feel</a>
@@ -99,21 +98,13 @@
     <section class="sim-hero" aria-labelledby="sim-title">
       <div class="hero-glow" aria-hidden="true"></div>
       <div class="wrap">
-        <p class="pill reveal"><span class="dot"></span>Speed simulator<span class="pill-sep" aria-hidden="true"></span><span>Data from <time id="sim-updated" datetime="">the latest dataset</time></span></p>
-        <h1 id="sim-title" class="reveal" style="--d:1">How fast will a local model run <span class="hot">on your machine?</span></h1>
-        <p class="lead reveal" style="--d:2">Expected writing (decode) and reading (prefill) speed for popular model sizes on <span data-count="machines">74</span> Macs and PC builds, engine by engine. Measured cells link the run they come from; everything else is an estimate, shown as a range and labelled as one.</p>
-        <ul class="sim-facts reveal" style="--d:3" aria-label="How to read these numbers">
-          <li><strong>Pseudo metrics, for reference.</strong> Estimates land within about ±30% for decode and ±35% for prefill.</li>
-          <li><strong><span data-count="measured">52</span> measured cells.</strong> Each one links the run it comes from.</li>
-          <li><strong>One request, short prompt.</strong> Long context and many users change the picture.</li>
-        </ul>
-        <div class="cta reveal" style="--d:3">
-          <a class="btn primary" href="../#download">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
-            <span>Get your real numbers: download Anvil</span>
-          </a>
-          <a class="btn ghost" href="#method">How the estimate works</a>
-        </div>
+        <h1 id="sim-title">How fast could your model run?</h1>
+        <p class="lead">Pick a model and machine to compare engines. Measured speeds link to a run. Estimates show a range for one short request.</p>
+        <details class="sim-notes">
+          <summary>How to read the estimates</summary>
+          <p>Data from <time id="sim-updated">the latest dataset</time> covers <span data-count="machines">multiple</span> machines and <span data-count="measured">multiple</span> measured results. Allow about ±30% for writing speed and ±35% for prompt processing. Long prompts and parallel requests change both.</p>
+          <a href="#method">How the estimates work ›</a>
+        </details>
       </div>
     </section>
 
@@ -208,7 +199,7 @@
             <h3>These are reference numbers. Yours are one click away.</h3>
             <p>Anvil benchmarks the models you actually have, on your own PC, with the same tests for every engine, and shows the result next to this table.</p>
           </div>
-          <a class="btn primary" href="../#download">Get your real numbers: download Anvil</a>
+          <a class="btn primary" href="../#download">Download Anvil</a>
         </div>
       </div>
     </section>
@@ -290,7 +281,7 @@
       <div class="wrap">
         <div class="cta-card">
           <img src="../favicon.svg" alt="" width="56" height="56" />
-          <h2 id="cta-title">Get your real numbers</h2>
+          <h2 id="cta-title">Measure your own machine</h2>
           <p>Anvil installs the engines, finds models that fit, and benchmarks them on your own PC. Free, open source, no account.</p>
           <div class="cta">
             <a class="btn primary" href="../#download">Download Anvil</a>
