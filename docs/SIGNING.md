@@ -63,7 +63,7 @@ Review the [Foundation conditions](https://signpath.org/terms) and the [GitHub p
 - [x] Verified the [v0.11.4 Windows payloads, notices and source archives](releases/0.11.4-verification.md#licensing-and-package-integrity). Repeat the [distribution checks](licensing/README.md) on each release.
 - [x] Removed the last four third-party compatibility marks from the desktop assets. The [reviewed inputs](licensing/reviewed-inputs.json) lock the font files, WebView2 terms and native libraries.
 - [ ] Before a future application, request guidance about the prebuilt WebView2 loader, Windows import library, toolchain payloads, font and screenshots. A license file or matching hash alone cannot establish eligibility.
-- [x] Already released in the form to be signed, and the download page describes what it does: [releases](https://github.com/LucianoAdonis/anvil/releases), [landing page](https://anvil.neorgon.com/).
+- [x] Already released in the form to be signed, and the download page describes what it does: [releases](https://github.com/LucianoAdonis/anvil/releases), [landing page](https://anvil.neorgon.org/).
 - [x] The [Code signing policy](../CODE_SIGNING_POLICY.md) identifies the team and automatic traffic. The v0.13.0 candidate links it as **Code signing policy** on the English home page, all download routes, README and release notes.
 - [x] The [release workflow](../.github/workflows/release.yml) builds from source on GitHub-hosted runners.
 - [x] The [v0.11.4 files](releases/0.11.4-verification.md#signing) carry the expected product name and version. The [artifact configurations](../.signpath/artifact-configurations/) restrict the name and version for PE files. The MSI rule checks its summary subject. Verify the MSI product version separately.

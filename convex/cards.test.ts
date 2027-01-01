@@ -45,7 +45,7 @@ describe("card links", () => {
     expect(page.headers.get("Content-Type")).toContain("text/html");
     expect(html).toContain('property="og:title" content="Qwen3.8-27B: 216 tokens per second on RTX 5090"');
     expect(html).toContain(`property="og:image" content="${url}.png"`);
-    expect(html).toContain("location.replace(\"https://anvil.neorgon.com/card/#m=Qwen3.8-27B");
+    expect(html).toContain("location.replace(\"https://anvil.neorgon.org/card/#m=Qwen3.8-27B");
 
     const picture = await t.fetch(`/c/${id}.png`);
     expect(picture.headers.get("Content-Type")).toBe("image/png");
@@ -55,7 +55,7 @@ describe("card links", () => {
     const frame = await t.fetch(`/c/${id}/embed`, { redirect: "manual" });
     expect(frame.status).toBe(302);
     const to = new URL(frame.headers.get("Location")!);
-    expect(to.origin + to.pathname).toBe("https://anvil.neorgon.com/card/embed/");
+    expect(to.origin + to.pathname).toBe("https://anvil.neorgon.org/card/embed/");
     expect(decodeCard(to.hash)).toEqual(decodeCard(CARD));
     expect(new URLSearchParams(to.hash.slice(1)).get("at")).toBe(url);
   });
@@ -98,7 +98,7 @@ describe("card links", () => {
     const t = convexTest(schema, modules);
     const { id } = await (await make(t, CARD.replace("m=Qwen3.8-27B", `m=${encodeURIComponent("日本語モデル")}`))).json();
     expect(quiet).toHaveBeenCalled();
-    expect(await (await t.fetch(`/c/${id}`)).text()).toContain('og:image" content="https://anvil.neorgon.com/screenshots/site-card-og.png"');
+    expect(await (await t.fetch(`/c/${id}`)).text()).toContain('og:image" content="https://anvil.neorgon.org/screenshots/site-card-og.png"');
     expect((await t.fetch(`/c/${id}.png`, { redirect: "manual" })).headers.get("Location")).toContain("site-card-og.png");
   });
 });

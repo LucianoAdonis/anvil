@@ -137,10 +137,11 @@ class FeedTests(unittest.TestCase):
     def test_rejects_an_article_outside_the_blog(self):
         with tempfile.TemporaryDirectory() as folder:
             xml = Path(folder) / "feed.xml"
-            xml.write_text((feed.SITE / "blog/feed.xml").read_text(encoding="utf-8")
-                           .replace("anvil.neorgon.com", "other.example"), encoding="utf-8")
-            with self.assertRaises(ValueError):
-                feed.read_posts(xml, "en")
+            source = (feed.SITE / "blog/feed.xml").read_text(encoding="utf-8")
+            for host in ("anvil.neorgon.com", "anvil.neorgon.org"):
+                xml.write_text(source.replace(host, "other.example"), encoding="utf-8")
+                with self.subTest(host=host), self.assertRaises(ValueError):
+                    feed.read_posts(xml, "en")
 
 
 if __name__ == "__main__":

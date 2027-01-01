@@ -49,13 +49,18 @@ def plain(text, limit):
 
 def read_posts(path, lang):
     """Extract only editorial metadata from the two trusted, locally generated Atom files."""
-    prefix = "https://anvil.neorgon.com/" + ("es/" if lang == "es" else "") + "blog/"
+    # Article identifiers stay stable across site moves. Only the link changes.
+    path_prefix = "/es/blog/" if lang == "es" else "/blog/"
+    prefix = "https://anvil.neorgon.com" + path_prefix
     posts = {}
     for node in ElementTree.parse(path).findall(ATOM + "entry"):
         href = node.findtext(ATOM + "id", "")
         match = re.fullmatch(re.escape(prefix) + f"({SLUG})/", href)
         require(match and len(match[1]) <= 96, "Noncanonical article ID")
         slug = match[1]
+        link = node.find(ATOM + "link")
+        require(link is not None and link.get("href") == f"https://anvil.neorgon.org{path_prefix}{slug}/",
+                "Noncanonical article link")
         require(slug not in posts, "Duplicate article slug")
         published = day(node.findtext(ATOM + "published", "").split("T")[0])
         posts[slug] = (published.isoformat(), plain(node.findtext(ATOM + "title"), 180))

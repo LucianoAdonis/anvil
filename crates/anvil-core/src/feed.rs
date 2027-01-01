@@ -9,7 +9,7 @@ use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
 
-const URL: &str = "https://anvil.neorgon.com/feed/v1.json";
+const URL: &str = "https://anvil.neorgon.org/feed/v1.json";
 const BUNDLE: &[u8] = include_bytes!("../../../data/feed.json");
 const CACHE: &str = "hub/feed-v1.json";
 const LIMIT: usize = 64 * 1024;

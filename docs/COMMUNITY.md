@@ -35,7 +35,7 @@ Server-side protection, in order: body size limit (64 KB), timestamp freshness, 
 **Get a short link** in Make a card ([BENCHMARKS.md](BENCHMARKS.md)) stores one card and answers with `https://<deployment>.convex.site/c/<id>`. It does not need result sharing to be on: the button is its own consent, and says what it does.
 
 - **Stored:** the text of the card (what it shows, nothing more), the hash of the install id, the time and the drawn picture. A card with a link or a file path on it is refused.
-- **The link** serves a small page whose preview tags carry this card's title, speeds and picture, then sends a person on to `anvil.neorgon.com/card/`, where it flips. Chat apps read the tags; the site itself is static and could only ever preview one picture for all cards.
+- **The link** serves a small page whose preview tags carry this card's title, speeds and picture, then sends a person on to `anvil.neorgon.org/card/`, where it flips. Chat apps read the tags; the site itself is static and could only ever preview one picture for all cards.
 - **The picture** is drawn once, by the app's own drawing code, when the link is made: `convex/svgCanvas.ts` turns it into outlines and resvg (WebAssembly) into a 1200 by 630 PNG of about 60 KB. The outlines cover Latin letters; a card with other characters keeps its page and gets the general card picture.
 - **Embed:** `<iframe src=".../c/<id>/embed" ...>` for a page, `[![title](.../c/<id>.png)](.../c/<id>)` for Markdown. The dialog copies either.
 - **Delete** removes the row and the picture. Caches may show the page for five more minutes and the picture for a day; copies that chat apps keep are out of reach. The long link still holds the card, so someone who copied that from the page keeps it.

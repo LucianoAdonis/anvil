@@ -1025,7 +1025,7 @@ export const api = {
   feedRead: () => invoke<FeedView>("feed_read"),
   feedRefresh: () => invoke<FeedView>("feed_refresh"),
   openFeedLink: async (url: string) => {
-    if (!/^https:\/\/(?:anvil\.neorgon\.com\/(?:es\/)?blog\/[a-z0-9-]+\/|github\.com\/[a-zA-Z0-9-]+\/[a-zA-Z0-9][a-zA-Z0-9_.-]*)$/.test(url)) {
+    if (!/^https:\/\/(?:anvil\.neorgon\.(?:org|com)\/(?:es\/)?blog\/[a-z0-9-]+\/|github\.com\/[a-zA-Z0-9-]+\/[a-zA-Z0-9][a-zA-Z0-9_.-]*)$/.test(url)) {
       throw new Error("Invalid feed link");
     }
     const { openUrl } = await import("@tauri-apps/plugin-opener");

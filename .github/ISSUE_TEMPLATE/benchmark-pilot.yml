@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        [English instructions](https://anvil.neorgon.com/blog/llama-cpp-update/) · [Guía en español](https://anvil.neorgon.com/es/blog/llama-cpp-update/)
+        [English instructions](https://anvil.neorgon.org/blog/llama-cpp-update/) · [Guía en español](https://anvil.neorgon.org/es/blog/llama-cpp-update/)
 
         This is a public issue. Use your GitHub handle only. No email, private model names, logs, paths, addresses, prompts or screenshots. The maintainer will confirm up to five participants here through January 28, 2027. No report is required to volunteer.
 

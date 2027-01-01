@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import test from "node:test";
 import assert from "node:assert/strict";
 import site from "./site-worker.mjs";
@@ -60,4 +62,22 @@ test("range requests, HEAD and 404 responses retain their HTTP semantics", async
   const part = await visit("/sample", { headers: { Range: "bytes=0-3" } });
   assert.equal(part.status, 206);
   assert.equal(part.headers.get("Content-Range"), "bytes 0-3/8");
+});
+
+test("old browser links keep the full path, query and fragment, without moving frames", () => {
+  const code = readFileSync(new URL("../site/domain.js", import.meta.url), "utf8");
+  const path = "/card/?q=one%20two#local%2Bpayload";
+  function navigate(origin, framed = false) {
+    const calls = [];
+    const location = new URL(origin + path);
+    location.replace = url => calls.push(url);
+    const self = {};
+    const window = { self, top: framed ? {} : self };
+    runInNewContext(code, { location, window });
+    return calls;
+  }
+  assert.deepEqual(navigate(pages), [home + path]);
+  assert.deepEqual(navigate(pages, true), []);
+  assert.deepEqual(navigate(home), []);
+  assert.deepEqual(navigate("http://localhost:8000"), []);
 });

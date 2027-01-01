@@ -14,7 +14,7 @@
     dlWin: "Descargar para Windows", dlMac: "Descargar para macOS", sendLink: "Envía el enlace a tu computador",
     handheldNote: "Anvil es una app de escritorio para Windows 10 y 11 y macOS 11 o posterior. Gratis y de código abierto (MIT).",
     shareText: "Anvil, una app de escritorio gratuita para correr modelos de IA locales",
-    copied: "<strong>Enlace copiado.</strong> ", openOn: "Abre <code>anvil.neorgon.com/download</code> en tu PC con Windows o en tu Mac y se descarga el instalador correcto.",
+    copied: "<strong>Enlace copiado.</strong> ", openOn: "Abre <code>anvil.neorgon.org/download</code> en tu PC con Windows o en tu Mac y se descarga el instalador correcto.",
     note: function (tag, mb) { return tag + ", " + mb + ". Gratis y de código abierto (MIT). Windows 10 y 11, y macOS 11 o posterior."; },
     release: function (tag, date) { return ["Última versión: " + tag + (date ? ", publicada el " + date : "") + ". Las notas de la versión están ", "en GitHub", "."]; },
     locale: "es-CL",
@@ -26,7 +26,7 @@
     dlWin: "Download for Windows", dlMac: "Download for macOS", sendLink: "Send the link to your computer",
     handheldNote: "Anvil is a desktop app for Windows 10 and 11 and macOS 11 or later. Free and open source (MIT).",
     shareText: "Anvil, a free desktop app for running local AI models",
-    copied: "<strong>Link copied.</strong> ", openOn: "Open <code>anvil.neorgon.com/download</code> on your Windows PC or Mac and the right installer starts.",
+    copied: "<strong>Link copied.</strong> ", openOn: "Open <code>anvil.neorgon.org/download</code> on your Windows PC or Mac and the right installer starts.",
     note: function (tag, mb) { return tag + ", " + mb + ". Free and open source (MIT). Windows 10 and 11, and macOS 11 or later."; },
     release: function (tag, date) { return ["Latest release: " + tag + (date ? ", published " + date : "") + ". Release notes are ", "on GitHub", "."]; },
     locale: "en-GB",
@@ -280,7 +280,7 @@
   // the plain-name file of the latest release, replaced below by the exact file when the API
   // answers.
   var STABLE = "https://github.com/" + REPO + "/releases/latest/download/";
-  var SHORT = "https://anvil.neorgon.com/download/";
+  var SHORT = "https://anvil.neorgon.org/download/";
   if (os === "windows") {
     document.getElementById("verify-win").hidden = signed;
     primaryLabel.textContent = T.dlWin;

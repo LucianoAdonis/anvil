@@ -49,8 +49,8 @@ TEXT: list[tuple[str, str]] = [
     ('content="Run the same test before and after a change to your local AI setup. See which settings to keep."',
      'content="Repite la misma prueba antes y después de un cambio en tu IA local. Decide qué ajustes conservar."'),
     # Structured data (JSON-LD): the Spanish page describes the app in Spanish and points at itself.
-    ('"description": "Measure how long a local model takes to start a reply and how fast it writes. Compare settings on the same Mac or PC. Free and open source.",\n        "url": "https://anvil.neorgon.com/",',
-     '"description": "Mide cuánto tarda un modelo local en empezar a responder y a qué velocidad escribe. Compara ajustes en el mismo Mac o PC. Gratis y de código abierto.",\n        "url": "https://anvil.neorgon.com/es/",\n        "inLanguage": "es",'),
+    ('"description": "Measure how long a local model takes to start a reply and how fast it writes. Compare settings on the same Mac or PC. Free and open source.",\n        "url": "https://anvil.neorgon.org/",',
+     '"description": "Mide cuánto tarda un modelo local en empezar a responder y a qué velocidad escribe. Compara ajustes en el mismo Mac o PC. Gratis y de código abierto.",\n        "url": "https://anvil.neorgon.org/es/",\n        "inLanguage": "es",'),
     # Navigation, first benchmark, pilot and section headings.
     ('a Neorgon app', 'una app de Neorgon'),
     ('aria-label="Sections"', 'aria-label="Secciones"'),
@@ -378,8 +378,8 @@ def build(html: str) -> str:
 
     # The Spanish page's own identity.
     html = html.replace('<html lang="en" data-windows-signing=', '<html lang="es" data-base="../" data-windows-signing=')
-    html = html.replace('<link rel="canonical" href="https://anvil.neorgon.com/" />', '<link rel="canonical" href="https://anvil.neorgon.com/es/" />')
-    html = html.replace('<meta property="og:url" content="https://anvil.neorgon.com/" />', '<meta property="og:url" content="https://anvil.neorgon.com/es/" />')
+    html = html.replace('<link rel="canonical" href="https://anvil.neorgon.org/" />', '<link rel="canonical" href="https://anvil.neorgon.org/es/" />')
+    html = html.replace('<meta property="og:url" content="https://anvil.neorgon.org/" />', '<meta property="og:url" content="https://anvil.neorgon.org/es/" />')
     html = html.replace('<meta property="og:locale" content="en_US" />', '<meta property="og:locale" content="es_419" />')
     banner = "<!-- Generated from site/index.html by scripts/site-es.py. Edit the English page and the script, not this file. -->\n"
     return html.replace("<!doctype html>\n", "<!doctype html>\n" + banner, 1)

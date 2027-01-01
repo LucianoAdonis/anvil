@@ -5,27 +5,28 @@
 <html lang="en" data-windows-signing="off">
 <head>
   <meta charset="utf-8" />
+  <script src="/domain.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Anvil | Test local AI on your Mac or PC</title>
   <meta name="description" content="Measure how long a local model takes to start a reply and how fast it writes. Compare settings on the same Mac or PC. Free and open source." />
-  <link rel="canonical" href="https://anvil.neorgon.com/" />
-  <link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/" />
-  <link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/" />
-  <link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.com/" />
+  <link rel="canonical" href="https://anvil.neorgon.org/" />
+  <link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/" />
+  <link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/" />
+  <link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.org/" />
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://anvil.neorgon.com/" />
+  <meta property="og:url" content="https://anvil.neorgon.org/" />
   <meta property="og:title" content="Anvil | Test local AI on your Mac or PC" />
   <meta property="og:description" content="Run the same test before and after a change to your local AI setup. See which settings to keep." />
   <meta property="og:site_name" content="Anvil" />
   <meta property="og:locale" content="en_US" />
-  <meta property="og:image" content="https://anvil.neorgon.com/screenshots/site-home-og.png" />
+  <meta property="og:image" content="https://anvil.neorgon.org/screenshots/site-home-og.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Anvil home screen with this machine, running engines and the latest benchmark results" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Anvil | Test local AI on your Mac or PC" />
   <meta name="twitter:description" content="Run the same test before and after a change to your local AI setup. See which settings to keep." />
-  <meta name="twitter:image" content="https://anvil.neorgon.com/screenshots/site-home-og.png" />
+  <meta name="twitter:image" content="https://anvil.neorgon.org/screenshots/site-home-og.png" />
   <meta name="author" content="Luciano Adonis" />
   <script type="application/ld+json">
   {
@@ -33,16 +34,16 @@
     "@graph": [
       {
         "@type": "SoftwareApplication",
-        "@id": "https://anvil.neorgon.com/#app",
+        "@id": "https://anvil.neorgon.org/#app",
         "name": "Anvil",
         "description": "Measure how long a local model takes to start a reply and how fast it writes. Compare settings on the same Mac or PC. Free and open source.",
-        "url": "https://anvil.neorgon.com/",
+        "url": "https://anvil.neorgon.org/",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Windows, macOS",
         "downloadUrl": "https://github.com/LucianoAdonis/anvil/releases/latest",
         "softwareHelp": "https://github.com/LucianoAdonis/anvil/tree/main/docs",
-        "screenshot": "https://anvil.neorgon.com/screenshots/home-light.png",
-        "image": "https://anvil.neorgon.com/screenshots/site-home-og.png",
+        "screenshot": "https://anvil.neorgon.org/screenshots/home-light.png",
+        "image": "https://anvil.neorgon.org/screenshots/site-home-og.png",
         "license": "https://opensource.org/licenses/MIT",
         "isAccessibleForFree": true,
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -52,11 +53,11 @@
       },
       {
         "@type": "WebSite",
-        "@id": "https://anvil.neorgon.com/#website",
+        "@id": "https://anvil.neorgon.org/#website",
         "name": "Anvil",
-        "url": "https://anvil.neorgon.com/",
+        "url": "https://anvil.neorgon.org/",
         "inLanguage": ["en", "es"],
-        "about": { "@id": "https://anvil.neorgon.com/#app" }
+        "about": { "@id": "https://anvil.neorgon.org/#app" }
       }
     ]
   }
@@ -82,7 +83,7 @@
       try {
         var l = localStorage.getItem("anvil-lang");
         var pref = (navigator.languages && navigator.languages[0]) || navigator.language || "";
-        if (!l && /^es\b/i.test(pref) && d.lang === "en") location.replace("es/" + location.hash);
+        if (!window.anvilMoving && !l && /^es\b/i.test(pref) && d.lang === "en") location.replace("es/" + location.search + location.hash);
       } catch (e) {}
     })();
   </script>

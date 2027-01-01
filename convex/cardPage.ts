@@ -13,7 +13,7 @@ export const PICTURE_H = 630;
 /** Longest card text kept: five long rows of Japanese, percent-encoded, still fit. */
 export const MAX_CARD = 12_000;
 /** The picture of a card that could not be drawn. */
-export const GENERAL_PICTURE = "https://anvil.neorgon.com/screenshots/site-card-og.png";
+export const GENERAL_PICTURE = "https://anvil.neorgon.org/screenshots/site-card-og.png";
 
 const SLUG_LENGTH = 10;
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
@@ -87,4 +87,4 @@ export function linkPage(card: Card, short: string, hasPicture: boolean): string
   ].join("");
 }
 
-export const GONE_PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Card not found | Anvil</title></head><body><p>This card does not exist, or the person who made it deleted it.</p><p><a href="https://anvil.neorgon.com/">Anvil</a></p></body></html>';
+export const GONE_PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Card not found | Anvil</title></head><body><p>This card does not exist, or the person who made it deleted it.</p><p><a href="https://anvil.neorgon.org/">Anvil</a></p></body></html>';

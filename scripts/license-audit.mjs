@@ -347,7 +347,7 @@ async function main() {
   const notice = [
     "Anvil | Windows and macOS desktop and CLI third-party notices",
     "See docs/licensing/windows.csv and macos.csv in the matching source tag for package scope, sources and license choices. Alternative licenses are reproduced as supplied.",
-    "Anvil distributes corresponding source and notices at https://anvil.neorgon.com/licenses/windows/\nSee the Windows source archive on the matching GitHub release for new builds.",
+    "Anvil distributes corresponding source and notices at https://anvil.neorgon.org/licenses/windows/\nSee the Windows source archive on the matching GitHub release for new builds.",
     "MPL-2.0 source for option-ext 0.2.0 (unmodified)\nhttps://crates.io/api/v1/crates/option-ext/0.2.0/download",
     read("LICENSE"), "D-DIN (desktop)\n" + read("public/fonts/d-din/COPYING.txt"),
     ...runtimeNotices(),

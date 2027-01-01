@@ -51,7 +51,7 @@ p {{ font-size: 23px; line-height: 1.4; color: #4f4e4a; }}
   <div class="brand"><img src="{mark}" alt=""><span>Anvil</span></div>
   <h1>Run local AI models without the guesswork.</h1>
   <p>Install engines, find models that fit your PC, chat with tools and benchmark them. Free and open source.</p>
-  <div class="foot">anvil.neorgon.com &middot; Windows &middot; macOS</div>
+  <div class="foot">anvil.neorgon.org &middot; Windows &middot; macOS</div>
 </div>
 <img class="shot" src="{shot}" alt="">
 </body></html>"""
