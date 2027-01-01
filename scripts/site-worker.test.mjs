@@ -81,3 +81,9 @@ test("old browser links keep the full path, query and fragment, without moving f
   assert.deepEqual(navigate(home), []);
   assert.deepEqual(navigate("http://localhost:8000"), []);
 });
+
+test("a redirect can stop parsing before the deferred menu script runs", () => {
+  const script = readFileSync(new URL("../site/family/frame.js", import.meta.url), "utf8");
+  const document = { querySelector: () => null };
+  assert.doesNotThrow(() => runInNewContext(script, { document }));
+});
