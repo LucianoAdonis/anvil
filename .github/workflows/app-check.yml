@@ -28,13 +28,19 @@ jobs:
         shell: pwsh
         run: |
           $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-          "WebView2 $((Get-ItemProperty $key).pv)"
-          & "$env:EDGEWEBDRIVER\msedgedriver.exe" --version
+          $version = (Get-ItemProperty $key).pv
+          "WebView2 $version"
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile driver.zip
+          Expand-Archive driver.zip "$env:RUNNER_TEMP\driver"
+          "EDGEWEBDRIVER=$env:RUNNER_TEMP\driver" >> $env:GITHUB_ENV
+          & "$env:RUNNER_TEMP\driver\msedgedriver.exe" --version
           "ANVIL_HOME is '$env:ANVIL_HOME'; engines on PATH: $(Get-Command llama-server, ollama, lms -ErrorAction SilentlyContinue)"
       - name: Every page, Chat and the window, with a stand-in engine
+        timeout-minutes: 15
         run: node scripts/app-check.mjs --out shots/app
       - name: One-button setup with a real engine and model
         if: success() || failure()
+        timeout-minutes: 60
         run: node scripts/setup-check.mjs --out shots/setup
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

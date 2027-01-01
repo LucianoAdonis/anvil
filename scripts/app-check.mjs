@@ -92,7 +92,8 @@ export class Window {
       w.app = w.launch();
       for (let i = 0; ; i++) {
         if (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`).then((r) => r.ok, () => false)) break;
-        if (i > 120) throw new Error("the window did not open in a minute");
+        if (w.app.exitCode !== null) throw new Error(`the app ended with code ${w.app.exitCode}`);
+        if (i > 120) { const why = w.state(); w.app.kill(); throw new Error(`WebView2 did not listen within a minute. ${why}`); }
         await sleep(500);
       }
       match = { browserName: "webview2", "ms:edgeOptions": { debuggerAddress: `127.0.0.1:${DEBUG_PORT}` } };
@@ -119,6 +120,10 @@ $h = (Get-Process -Id ${this.app.pid}).MainWindowHandle
 ${body}`;
     return execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).trim();
   }
+  /** What Windows says about the app and its WebView2, for a start that went wrong. */
+  state() {
+    return execFileSync("powershell", ["-NoProfile", "-Command", `Get-Process -Id ${this.app.pid} | Format-List MainWindowTitle, MainWindowHandle, Responding; Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 2 | ForEach-Object { $_.CommandLine }; Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 9333, 4445, 8080 | Format-Table LocalAddress, LocalPort, OwningProcess; [Environment]::GetEnvironmentVariables().Keys -match 'WEBVIEW'`], { encoding: "utf8" });
+  }
   rect() { return this.win32("$r = New-Object int[] 4; [void][W.U]::GetWindowRect($h, $r); $r -join ','"); }
   async resize(width, height) {
     if (WIN) this.win32(`[void][W.U]::MoveWindow($h, 40, 30, ${width}, ${height}, $true)`);
@@ -126,7 +131,7 @@ ${body}`;
     await sleep(500);
   }
   async call(method, path, body) {
-    const r = await fetch(`http://127.0.0.1:${DRIVER_PORT}${this.base}${path}`, { method, body: body && JSON.stringify(body) });
+    const r = await fetch(`http://127.0.0.1:${DRIVER_PORT}${this.base}${path}`, { method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(90_000) });
     const { value } = await r.json();
     if (value?.error) throw new Error(`${value.error}: ${value.message}`);
     return value;
@@ -198,6 +203,7 @@ async function main() {
       failed++;
       console.log(`FAIL  ${name}: ${e.message}`);
       await w?.picture(`failed-${failed}`).catch(() => undefined);
+      if (!w) throw new Error("no window to go on with");
     }
   };
   const send = async (text) => {
@@ -419,4 +425,7 @@ async function main() {
   process.exitCode = failed ? 1 : 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main().catch((e) => { console.error(e.message); process.exitCode = 1; });
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await main().catch((e) => { console.error(e.message); process.exitCode = 1; });
+  process.exit(); // Nothing left behind may keep this waiting.
+}

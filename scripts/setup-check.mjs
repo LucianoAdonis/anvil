@@ -34,7 +34,7 @@ const model = async () => (await command("downloads_list")).find((d) => !/mmproj
 async function step(name, run) {
   const from = Date.now();
   try { await run(); console.log(`ok    ${name} (${((Date.now() - from) / 1000).toFixed(1)} s)`); }
-  catch (e) { failed++; console.log(`FAIL  ${name}: ${e.message}`); await w?.picture(`failed-${failed}`).catch(() => undefined); }
+  catch (e) { failed++; console.log(`FAIL  ${name}: ${e.message}`); await w?.picture(`failed-${failed}`).catch(() => undefined); if (!w && name !== "the engine ends with the app") throw new Error("no window to go on with"); }
 }
 async function ask(text, ms) {
   const before = await w.js(() => document.querySelectorAll(".msg.assistant").length);
@@ -135,4 +135,4 @@ try {
   const errors = readdirSync(home, { recursive: true }).filter((f) => /\.log$/.test(f)).flatMap((f) => readFileSync(join(home, f), "utf8").split("\n")).filter((l) => /\[ERROR\]|panicked/.test(l));
   if (errors.length) console.log(`errors in the log:\n${errors.slice(0, 10).join("\n")}`);
 }
-process.exitCode = failed ? 1 : 0;
+process.exit(failed ? 1 : 0);
