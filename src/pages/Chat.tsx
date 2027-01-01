@@ -5,8 +5,9 @@ import {
   type ChatAttachment, type ChatDelta, type ChatFolder, type ChatLibrary, type ChatSettings, type ChatStats, type ChatSummary,
   type EngineStatus, type JobDoneEvent, type ModelCaps, type SavedChat, type StoredMessage,
   type ChatTools, type LoopEvent, type RichMessage, type Skill, type ToolSupport, type ToolsDone, type ToolsEvent,
-  type ChatPreset, type ChatPresetView, type Delivery, type ContextBreakdown,
+  type ChatPreset, type ChatPresetView, type Delivery, type ContextBreakdown, type AnswerVersion,
 } from "../lib/api";
+import { keptAnswers, showAnswer } from "../lib/answers";
 import { applyPreset, effectiveExtras, mergeSuggestions, parseSuggestionValue, presetFromSettings, textOnly } from "../lib/chatPresets";
 import { ReplySuggestions } from "../components/chat/ReplySuggestions";
 import { refreshEngines, useEngineStatus } from "../lib/engineStatus";
@@ -36,6 +37,7 @@ import { ThreadNavigator } from "../components/chat/ThreadNavigator";
 import { CHAT_JOBS, jobOf, needsText, titleText, withJob, type ChatJob } from "../lib/chatJobs";
 import { MessageView } from "../components/chat/MessageView";
 import { LoadModel, StartEngine, loadsOnDemand } from "../components/chat/StartEngine";
+import { CompareAnswers } from "../components/chat/CompareAnswers";
 import { useDocumentNotes } from "../components/chat/useDocumentNotes";
 import { useVisionFile } from "../components/chat/useVisionFile";
 import { ChatToolsCard, chatToolServers, skillOffers, type EnabledServer } from "../components/tools/ChatToolsCard";
@@ -87,6 +89,9 @@ interface SuggestRun {
 
 /** Stats of a reply with no speed figures (a tool run): only what filled its context. */
 const NO_STATS: ChatStats = { ttft_s: null, seconds: 0, completion_tokens: null, tokens_per_s: null, finish_reason: null };
+
+/** A model other than the chat's, asked for one answer. */
+interface OtherModel { engineUrl: string; model: string; context: number | null; remote: boolean }
 
 interface RunningJob {
   id: number | null;
@@ -142,6 +147,8 @@ export default function Chat({ onNavigate, active = true }: {
   const [threadFind, setThreadFind] = useState<string | null>(null);
   const [threadTarget, setThreadTarget] = useState<string | null>(null);
   const findRef = useRef<HTMLInputElement | null>(null);
+  /** The reply whose answers are shown side by side. */
+  const [comparing, setComparing] = useState<string | null>(null);
   const [branchId, setBranchId] = useState<string | null>(null);
   const [reviewBranches, setReviewBranches] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
@@ -212,6 +219,7 @@ export default function Chat({ onNavigate, active = true }: {
       setThreadFind(null);
       setThreadTarget(null);
       setBranchId(null);
+      setComparing(null);
       setReviewBranches(false);
       ++openSeq.current;
     }
@@ -592,13 +600,14 @@ export default function Chat({ onNavigate, active = true }: {
   }, [notify]);
 
   /** Ask for a reply to a chat whose last message is the user's. */
-  const startReply = (base: SavedChat, sending = false) => {
-    if (!engineUrl || !model || jobRef.current) return;
+  const startReply = (base: SavedChat, sending = false, again: { versions?: AnswerVersion[]; by?: OtherModel } = {}) => {
+    const asked = again.by ?? { engineUrl, model, context, remote: currentEngine?.models.some((m) => m.id === model && m.remote) ?? false };
+    if (!asked.engineUrl || !asked.model || jobRef.current) return;
     ++openSeq.current;
     const baseFolder = library.folders.find((f) => f.id === base.folder_id) ?? null;
     const s = effectiveSettings(base.settings, baseFolder?.settings);
     const servers = chatToolServers(base.settings.tools, toolServers, skills);
-    const p = planRequest(base.messages, s, activeMemories(library.memories, base.folder_id), context, { toolTurns: servers.length > 0 });
+    const p = planRequest(base.messages, s, activeMemories(library.memories, base.folder_id), asked.context, { toolTurns: servers.length > 0 });
     if (p.overflow) {
       setSendError(t("This message is longer than the model's context allows with the current max tokens. Lower the max tokens in the chat settings or shorten the message."));
       return;
@@ -611,7 +620,7 @@ export default function Chat({ onNavigate, active = true }: {
     setSendError(null);
     cancelSuggestions();
     const x = effectiveExtras(base.settings, baseFolder?.settings, presetViewRef.current?.defaults);
-    const reply: StoredMessage = { id: newId(), role: "assistant", content: "", reasoning: "", attachments: [], model, stats: null, error: null, created_at: nowIso(), pace: !x.delivery && x.pace > 0 ? x.pace : null };
+    const reply: StoredMessage = { id: newId(), role: "assistant", content: "", reasoning: "", attachments: [], model: asked.model, stats: null, error: null, created_at: nowIso(), pace: !x.delivery && x.pace > 0 ? x.pace : null, ...(again.versions?.length ? { versions: again.versions } : {}) };
     // Whole-message delivery hides the reply until it is written and its delay has passed; the
     // text is still saved as it streams. Otherwise a reading pace reveals it as it arrives.
     setPaced(x.delivery ? { msgId: reply.id, tps: 0, delivery: x.delivery } : x.pace > 0 ? { msgId: reply.id, tps: x.pace } : null);
@@ -629,17 +638,17 @@ export default function Chat({ onNavigate, active = true }: {
       setJob(running);
       setToolStatus(t("Starting tools"));
       toolsApi.agentRun({
-        base_url: engineUrl,
-        model,
+        base_url: asked.engineUrl,
+        model: asked.model,
         tools_revision: toolsRevision,
-        remote_model: currentEngine?.models.some((m) => m.id === model && m.remote) ?? false,
+        remote_model: asked.remote,
         messages: withSkill(p.messages, skills.find((x) => x.id === tools.skill) ?? null),
         servers,
         thinking: s.thinking,
         max_tokens: s.max_tokens,
         temperature: s.temperature,
         max_steps: tools.max_steps ?? null,
-        context_tokens: context,
+        context_tokens: asked.context,
         chat_id: next.id,
         loadout: tools.loadout ?? null,
         skills: skillOffers(tools, servers, skills),
@@ -666,7 +675,7 @@ export default function Chat({ onNavigate, active = true }: {
     earlyChatRef.current = [];
     jobRef.current = running;
     setJob(running);
-    chatApi.stream({ base_url: engineUrl, model, messages: p.messages, thinking: s.thinking, max_tokens: s.max_tokens, temperature: s.temperature, ...(x.top_p != null ? { top_p: x.top_p } : {}) })
+    chatApi.stream({ base_url: asked.engineUrl, model: asked.model, messages: p.messages, thinking: s.thinking, max_tokens: s.max_tokens, temperature: s.temperature, ...(x.top_p != null ? { top_p: x.top_p } : {}) })
       .then((id) => {
         // Stopped (or replaced) before the id came back: end the job that is still running.
         if (jobRef.current !== running) { void api.jobCancel(id).catch(() => {}); return; }
@@ -777,16 +786,49 @@ export default function Chat({ onNavigate, active = true }: {
   };
 
   // Through a ref, so the memoized messages keep one stable callback.
-  const regenerateRef = useRef<() => void>(() => {});
-  regenerateRef.current = () => {
+  const regenerateRef = useRef<(by?: OtherModel) => void>(() => {});
+  regenerateRef.current = (by) => {
     const c = chatRef.current;
     if (jobRef.current) return;
     let last = -1;
     c.messages.forEach((m, i) => { if (m.role === "user") last = i; });
     if (last < 0) return;
-    startReply({ ...c, messages: c.messages.slice(0, last + 1) });
+    // What was answered before stays, one click away.
+    startReply({ ...c, messages: c.messages.slice(0, last + 1) }, false, { versions: keptAnswers(c.messages[c.messages.length - 1]), by });
   };
   const regenerate = useCallback(() => regenerateRef.current(), []);
+
+  /** The same message to another model, for this answer only: the chat keeps its own model. */
+  const askRef = useRef<(engine: EngineStatus, id: string) => void>(() => undefined);
+  askRef.current = async (engine, id) => {
+    const c = chatRef.current;
+    const found = engine.models.find((m) => m.id === id);
+    setSendError(null);
+    const can = await chatApi.modelCaps(engine.base_url, engine.kind, id).catch(() => null);
+    if (chatRef.current !== c || jobRef.current) return;
+    if (can?.vision === false && c.messages.some((m) => m.attachments.some((a) => a.kind === "image"))) {
+      setSendError(t("{model} does not read images, and this chat has some.", { model: modelLabel(id) }));
+      return;
+    }
+    regenerateRef.current({ engineUrl: engine.base_url, model: id, context: can?.context_length || found?.context_length || null, remote: found?.remote ?? false });
+  };
+  const others = useMemo<MenuEntry[]>(() => {
+    const all = engines.flatMap((e) => e.models.filter((m) => !m.embedding && (m.loaded || loadsOnDemand(e)) && !(e.base_url === engineUrl && m.id === model)).map((m) => ({ e, m })));
+    const twice = (x: string) => all.filter((o) => modelLabel(o.m.id) === x).length > 1;
+    return all.sort((a, b) => Number(b.m.loaded) - Number(a.m.loaded)).map(({ e, m }) => {
+      const name = modelLabel(m.id);
+      const label = twice(name) ? `${m.id} · ${ENGINE_NAMES[e.kind]} ${e.base_url.replace(/^https?:\/\//, "")}` : name;
+      return { label: m.remote ? t("{model} (hosted)", { model: label }) : m.loaded ? label : t("{model} (loads first)", { model: label }), onSelect: () => askRef.current(e, m.id) };
+    });
+  }, [engines, engineUrl, model]);
+
+  const pickAnswer = useCallback((m: StoredMessage, i: number) => {
+    if (jobRef.current) return;
+    const c = chatRef.current;
+    const next = { ...c, messages: c.messages.map((x) => (x.id === m.id ? showAnswer(x, i) : x)) };
+    setCurrent(next);
+    persist(next);
+  }, [persist, setCurrent]);
 
   const edit = useCallback((m: StoredMessage) => {
     if (jobRef.current) return;
@@ -1164,6 +1206,8 @@ export default function Chat({ onNavigate, active = true }: {
   }, []);
 
   const lastReplyIdx = chat.messages.reduce((acc, m, i) => (m.role === "assistant" ? i : acc), -1);
+  const comparedAt = comparing ? chat.messages.findIndex((m) => m.id === comparing) : -1;
+  const compared = comparedAt >= 0 ? chat.messages[comparedAt] : null;
   const noEngine = detected && engines.length === 0 && !detectError;
   const noModel = !!currentEngine && loaded.length === 0 && !model;
   const showStart = chat.messages.length === 0 && !vision.loading && (noEngine || noModel);
@@ -1439,6 +1483,9 @@ export default function Chat({ onNavigate, active = true }: {
                 onRegenerate={regenerate}
                 onDelete={deleteMessage}
                 onDecide={decideTool}
+                others={m.role === "assistant" && i === chat.messages.length - 1 ? others : undefined}
+                onAnswer={i === chat.messages.length - 1 ? pickAnswer : undefined}
+                onCompare={setComparing}
                 pace={paced?.msgId === m.id ? paced.tps : 0}
                 delivery={paced?.msgId === m.id ? paced.delivery ?? null : null}
                 split={m.role === "assistant" && !!extras.delivery?.split}
@@ -1542,6 +1589,10 @@ export default function Chat({ onNavigate, active = true }: {
 
       <input ref={importRef} type="file" accept=".json,application/json" hidden data-testid="import-input" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
 
+      {compared && (
+        <CompareAnswers m={compared} question={chat.messages[comparedAt - 1]?.content ?? ""} onClose={() => setComparing(null)}
+          onUse={!busy && comparedAt === chat.messages.length - 1 ? (i) => { pickAnswer(compared, i); setComparing(null); } : undefined} />
+      )}
       {libraryOpen && (
         <LibraryPanel
           library={library}

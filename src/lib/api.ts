@@ -3467,7 +3467,11 @@ export interface StoredMessage {
   suggestions?: string[];
   /** The reading pace this reply was shown at (tokens per second). */
   pace?: number | null;
+  /** Other answers to the same message, kept when it was asked again (src/lib/answers.ts). */
+  versions?: AnswerVersion[];
 }
+
+export type AnswerVersion = Omit<StoredMessage, "id" | "role" | "attachments" | "versions">;
 
 export interface SavedChat {
   id: string;
