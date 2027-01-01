@@ -159,7 +159,7 @@ export function RepeatTest({ baseline, results, busy, onClose, onStarted }: Prop
           </Select>
         )}
         {r && target && <SetupDiff baseline={r} current={target} />}
-        {short && <Notice tone="warn">{t("This test needs about {needed} tokens per request. Reload with more context and refresh.", { needed: tokensText(needed) })}</Notice>}
+        {short && <Notice tone="warn">{t("This test needs at least {needed} tokens per request. Reload with more context and refresh.", { needed: tokensText(needed) })}</Notice>}
         {busy && <Notice tone="warn">{t("Wait for the current benchmark or queue to finish.")}</Notice>}
         <p className="small muted">{t("Confirm the model file and any unknown settings. Anvil checks the target again before running, then saves a separate result and compares it with this baseline.")}</p>
         <div className="row repeat-actions">
@@ -177,6 +177,16 @@ const labels: Record<RepeatReview["measures"][number]["trend"], [string, Tone]> 
   improved: [msg("Improved"), "ok"], regressed: [msg("Regressed"), "bad"], unchanged: [msg("Unchanged"), "neutral"],
   within_noise: [msg("Within noise"), "neutral"], review: [msg("Review"), "warn"],
 };
+
+// Only translate known Quick metrics. Preserve custom labels exactly as recorded.
+const quickMetrics = new Set<string>([
+  msg("Short chat · first token"),
+  msg("Short chat · writing"),
+  msg("4K prompt · first token"),
+  msg("4K prompt · writing"),
+  msg("4K prompt · prompt processing"),
+]);
+const metricLabel = (name: string) => quickMetrics.has(name) ? t(name) : name;
 
 export function RepeatSummary({ review }: { review: RepeatReview }) {
   const [filter, setFilter] = useState("all");
@@ -210,10 +220,10 @@ export function RepeatSummary({ review }: { review: RepeatReview }) {
               {visible.map((m) => (
                 <tr key={m.metric}>
                   <th scope="row">
-                    {m.metric}
+                    {metricLabel(m.metric)}
                     {m.detail && (m.trend === "review"
                       ? <div className="cell-sub">{m.detail}</div>
-                      : <details><summary aria-label={t("How this was judged for {metric}", { metric: m.metric })}>{t("How this was judged")}</summary><span className="small muted">{m.detail}</span></details>
+                      : <details><summary aria-label={t("How this was judged for {metric}", { metric: metricLabel(m.metric) })}>{t("How this was judged")}</summary><span className="small muted">{m.detail}</span></details>
                     )}
                   </th>
                   <td className="num mono">{m.before}</td><td className="num mono">{m.after}</td>

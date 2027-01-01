@@ -1,117 +1,129 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
-    <loc>https://anvil.neorgon.com/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.com/" />
+    <loc>https://anvil.neorgon.org/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.org/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/es/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.com/" />
+    <loc>https://anvil.neorgon.org/es/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.org/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/simulator/</loc>
+    <loc>https://anvil.neorgon.org/simulator/</loc>
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/card/</loc>
+    <loc>https://anvil.neorgon.org/card/</loc>
   </url>
   <!-- blog:start (scripts/site-blog.py) -->
   <url>
-    <loc>https://anvil.neorgon.com/blog/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/" />
+    <loc>https://anvil.neorgon.org/blog/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/es/blog/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/" />
+    <loc>https://anvil.neorgon.org/es/blog/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/blog/anvil-0-13-0/</loc>
+    <loc>https://anvil.neorgon.org/blog/anvil-0-13-1/</loc>
     <lastmod>2026-12-31</lastmod>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/anvil-0-13-0/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/anvil-0-13-0/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/anvil-0-13-1/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/anvil-0-13-1/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/blog/llama-cpp-update/</loc>
+    <loc>https://anvil.neorgon.org/blog/anvil-0-13-0/</loc>
     <lastmod>2026-12-31</lastmod>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/llama-cpp-update/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/llama-cpp-update/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/anvil-0-13-0/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/anvil-0-13-0/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/blog/how-many-coding-agents/</loc>
+    <loc>https://anvil.neorgon.org/blog/llama-cpp-update/</loc>
+    <lastmod>2026-12-31</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/llama-cpp-update/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/llama-cpp-update/" />
+  </url>
+  <url>
+    <loc>https://anvil.neorgon.org/blog/how-many-coding-agents/</loc>
     <lastmod>2026-12-26</lastmod>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/how-many-coding-agents/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/how-many-coding-agents/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/how-many-coding-agents/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/how-many-coding-agents/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/blog/basalt-vs-strata-rtx-5090/</loc>
+    <loc>https://anvil.neorgon.org/blog/basalt-vs-strata-rtx-5090/</loc>
     <lastmod>2026-12-21</lastmod>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/basalt-vs-strata-rtx-5090/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/basalt-vs-strata-rtx-5090/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/basalt-vs-strata-rtx-5090/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/basalt-vs-strata-rtx-5090/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/blog/anvil-tuner-llama-cpp/</loc>
+    <loc>https://anvil.neorgon.org/blog/anvil-tuner-llama-cpp/</loc>
     <lastmod>2026-12-20</lastmod>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/anvil-tuner-llama-cpp/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/anvil-tuner-llama-cpp/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/anvil-tuner-llama-cpp/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/anvil-tuner-llama-cpp/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/blog/mtp-drafting-big-models/</loc>
+    <loc>https://anvil.neorgon.org/blog/mtp-drafting-big-models/</loc>
     <lastmod>2026-12-20</lastmod>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/mtp-drafting-big-models/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/mtp-drafting-big-models/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/mtp-drafting-big-models/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/mtp-drafting-big-models/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/</loc>
+    <loc>https://anvil.neorgon.org/blog/basalt-vs-llama-cpp-rtx-5090/</loc>
     <lastmod>2026-12-21</lastmod>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/basalt-vs-llama-cpp-rtx-5090/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/basalt-vs-llama-cpp-rtx-5090/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/basalt-vs-llama-cpp-rtx-5090/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/es/blog/anvil-0-13-0/</loc>
+    <loc>https://anvil.neorgon.org/es/blog/anvil-0-13-1/</loc>
     <lastmod>2026-12-31</lastmod>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/anvil-0-13-0/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/anvil-0-13-0/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/anvil-0-13-1/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/anvil-0-13-1/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/es/blog/llama-cpp-update/</loc>
+    <loc>https://anvil.neorgon.org/es/blog/anvil-0-13-0/</loc>
     <lastmod>2026-12-31</lastmod>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/llama-cpp-update/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/llama-cpp-update/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/anvil-0-13-0/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/anvil-0-13-0/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/es/blog/how-many-coding-agents/</loc>
+    <loc>https://anvil.neorgon.org/es/blog/llama-cpp-update/</loc>
+    <lastmod>2026-12-31</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/llama-cpp-update/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/llama-cpp-update/" />
+  </url>
+  <url>
+    <loc>https://anvil.neorgon.org/es/blog/how-many-coding-agents/</loc>
     <lastmod>2026-12-26</lastmod>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/how-many-coding-agents/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/how-many-coding-agents/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/how-many-coding-agents/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/how-many-coding-agents/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/es/blog/basalt-vs-strata-rtx-5090/</loc>
+    <loc>https://anvil.neorgon.org/es/blog/basalt-vs-strata-rtx-5090/</loc>
     <lastmod>2026-12-21</lastmod>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/basalt-vs-strata-rtx-5090/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/basalt-vs-strata-rtx-5090/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/basalt-vs-strata-rtx-5090/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/basalt-vs-strata-rtx-5090/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/es/blog/anvil-tuner-llama-cpp/</loc>
+    <loc>https://anvil.neorgon.org/es/blog/anvil-tuner-llama-cpp/</loc>
     <lastmod>2026-12-20</lastmod>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/anvil-tuner-llama-cpp/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/anvil-tuner-llama-cpp/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/anvil-tuner-llama-cpp/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/anvil-tuner-llama-cpp/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/es/blog/mtp-drafting-big-models/</loc>
+    <loc>https://anvil.neorgon.org/es/blog/mtp-drafting-big-models/</loc>
     <lastmod>2026-12-20</lastmod>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/mtp-drafting-big-models/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/mtp-drafting-big-models/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/mtp-drafting-big-models/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/mtp-drafting-big-models/" />
   </url>
   <url>
-    <loc>https://anvil.neorgon.com/es/blog/basalt-vs-llama-cpp-rtx-5090/</loc>
+    <loc>https://anvil.neorgon.org/es/blog/basalt-vs-llama-cpp-rtx-5090/</loc>
     <lastmod>2026-12-21</lastmod>
-    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/" />
-    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/basalt-vs-llama-cpp-rtx-5090/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/basalt-vs-llama-cpp-rtx-5090/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/basalt-vs-llama-cpp-rtx-5090/" />
   </url>
   <!-- blog:end -->
 </urlset>

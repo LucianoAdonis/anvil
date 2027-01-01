@@ -41,7 +41,7 @@ describe("First run with a loaded model", () => {
     expect(screen.queryByRole("button", { name: /install|next/i })).not.toBeInTheDocument();
     scan.resolve([{ ...studio, models: [{ ...model, context_length: 4096 }] }]);
     expect(await screen.findByText(/reload.*8K/i)).toBeInTheDocument();
-    expect(screen.getByText(/4K context loaded/)).toHaveTextContent(/4.5K/);
+    expect(screen.getByText(/4K context loaded/)).toHaveTextContent(/4646/);
     expect(screen.getByText(/qwen3.6-35b-a3b/)).toBeInTheDocument();
     expect(screen.getByText(/Q4_K_M/)).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();

@@ -5,19 +5,20 @@ import {
   type ChatAttachment, type ChatDelta, type ChatFolder, type ChatLibrary, type ChatSettings, type ChatStats, type ChatSummary,
   type EngineStatus, type JobDoneEvent, type ModelCaps, type SavedChat, type StoredMessage,
   type ChatTools, type LoopEvent, type RichMessage, type Skill, type ToolSupport, type ToolsDone, type ToolsEvent,
-  type ChatPreset, type ChatPresetView, type Delivery, type ContextBreakdown,
+  type ChatPreset, type ChatPresetView, type Delivery, type ContextBreakdown, type AnswerVersion,
 } from "../lib/api";
+import { keptAnswers, showAnswer } from "../lib/answers";
 import { applyPreset, effectiveExtras, mergeSuggestions, parseSuggestionValue, presetFromSettings, textOnly } from "../lib/chatPresets";
 import { ReplySuggestions } from "../components/chat/ReplySuggestions";
 import { refreshEngines, useEngineStatus } from "../lib/engineStatus";
 import { currentPreset, PresetPicker, PresetsModal, ReadingCard, SetupCard } from "../components/chat/ChatPresets";
-import { activeMemories, effectiveSettings, estimateTokens, newId, planRequest, roomForAttachment, titleFrom } from "../lib/chatPrompt";
+import { activeMemories, effectiveSettings, estimateTokens, imageTokens, newId, planRequest, roomForAttachment, titleFrom } from "../lib/chatPrompt";
 import { displayTitle, focusMode, headerControls, lastChat, looksLikePath, modelLabel, resolveAvatars, type HeaderControls } from "../lib/chatView";
-import { readAttachment } from "../lib/attachments";
+import { readAttachment, readScan } from "../lib/attachments";
 import { fromData } from "../lib/fromData";
 import { partsFor, sentTo } from "../lib/sourceFolder";
 import { SourceFolderBar } from "../components/chat/SourceFolder";
-import { documentKind, keepRelevant, keepStart, pageCount, pagesLabel } from "../lib/documents";
+import { documentKind, keepRelevant, keepStart, MAX_SCAN_PAGES, pageCount, pagesLabel, ScannedPdf } from "../lib/documents";
 import { errorText, num } from "../lib/format";
 import { ForNewcomers, useExperience } from "../lib/experience";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
@@ -36,6 +37,9 @@ import { ThreadNavigator } from "../components/chat/ThreadNavigator";
 import { CHAT_JOBS, jobOf, needsText, titleText, withJob, type ChatJob } from "../lib/chatJobs";
 import { MessageView } from "../components/chat/MessageView";
 import { LoadModel, StartEngine, loadsOnDemand } from "../components/chat/StartEngine";
+import { CompareAnswers } from "../components/chat/CompareAnswers";
+import { useDocumentNotes } from "../components/chat/useDocumentNotes";
+import { useVisionFile } from "../components/chat/useVisionFile";
 import { ChatToolsCard, chatToolServers, skillOffers, type EnabledServer } from "../components/tools/ChatToolsCard";
 
 const FIRST_PROMPTS = [
@@ -85,6 +89,9 @@ interface SuggestRun {
 
 /** Stats of a reply with no speed figures (a tool run): only what filled its context. */
 const NO_STATS: ChatStats = { ttft_s: null, seconds: 0, completion_tokens: null, tokens_per_s: null, finish_reason: null };
+
+/** A model other than the chat's, asked for one answer. */
+interface OtherModel { engineUrl: string; model: string; context: number | null; remote: boolean }
 
 interface RunningJob {
   id: number | null;
@@ -140,11 +147,15 @@ export default function Chat({ onNavigate, active = true }: {
   const [threadFind, setThreadFind] = useState<string | null>(null);
   const [threadTarget, setThreadTarget] = useState<string | null>(null);
   const findRef = useRef<HTMLInputElement | null>(null);
+  /** The reply whose answers are shown side by side. */
+  const [comparing, setComparing] = useState<string | null>(null);
   const [branchId, setBranchId] = useState<string | null>(null);
   const [reviewBranches, setReviewBranches] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
   /** The document whose text is being taken out: a long PDF needs a few seconds. */
   const [reading, setReading] = useState<string | null>(null);
+  // PDFs attached as text that also have pages which are only pictures.
+  const [halfScans, setHalfScans] = useState<{ file: File; pages: number[] }[]>([]);
   const [job, setJob] = useState<RunningJob | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [caps, setCaps] = useState<ModelCaps | null>(null);
@@ -208,6 +219,7 @@ export default function Chat({ onNavigate, active = true }: {
       setThreadFind(null);
       setThreadTarget(null);
       setBranchId(null);
+      setComparing(null);
       setReviewBranches(false);
       ++openSeq.current;
     }
@@ -342,14 +354,32 @@ export default function Chat({ onNavigate, active = true }: {
   const busy = job !== null;
   const streamingHere = job !== null && job.chatId === chat.id;
 
-  // What the model can do: images and its loaded context.
+  // What the model can do: images and its loaded context. Asked again after a reload here.
+  // The engines are looked at every few seconds; the last answer stays while the same model is
+  // asked about, so what it decides (a notice, Send) does not blink.
+  const [reloads, setReloads] = useState(0);
+  const capsOf = useRef("");
   useEffect(() => {
-    setCaps(null);
+    const of = `${currentEngine?.base_url} ${model}`;
+    if (capsOf.current !== of) setCaps(null);
+    capsOf.current = of;
     if (!currentEngine || !model) return;
     let cancelled = false;
     chatApi.modelCaps(currentEngine.base_url, currentEngine.kind, model).then((c) => { if (!cancelled) setCaps(c); }).catch(() => {});
     return () => { cancelled = true; };
-  }, [currentEngine, model]);
+  }, [currentEngine, model, reloads]);
+
+  const vision = useVisionFile({
+    // Only when a picture is waiting and the engine says the model takes none.
+    wanted: caps?.vision === false && currentEngine?.kind === "llamacpp" && attachments.some((a) => a.kind === "image"),
+    baseUrl: engineUrl, model, busy,
+    seen: async (url) => {
+      const up = (await detect()).some((e) => e.base_url === url && e.models.length > 0);
+      if (up && url !== engineUrl) changeSettings({ engine_url: url });
+      if (up) setReloads((n) => n + 1);
+      return up;
+    },
+  });
 
   const draft: StoredMessage = { id: "draft", role: "user", content: input, reasoning: "", attachments, model: null, stats: null, error: null, created_at: "" };
   const plan = planRequest(editingId ? [...chat.messages.slice(0, Math.max(0, chat.messages.findIndex((m) => m.id === editingId))), draft] : [...chat.messages, draft], eff, memories, context);
@@ -570,13 +600,14 @@ export default function Chat({ onNavigate, active = true }: {
   }, [notify]);
 
   /** Ask for a reply to a chat whose last message is the user's. */
-  const startReply = (base: SavedChat, sending = false) => {
-    if (!engineUrl || !model || jobRef.current) return;
+  const startReply = (base: SavedChat, sending = false, again: { versions?: AnswerVersion[]; by?: OtherModel } = {}) => {
+    const asked = again.by ?? { engineUrl, model, context, remote: currentEngine?.models.some((m) => m.id === model && m.remote) ?? false };
+    if (!asked.engineUrl || !asked.model || jobRef.current) return;
     ++openSeq.current;
     const baseFolder = library.folders.find((f) => f.id === base.folder_id) ?? null;
     const s = effectiveSettings(base.settings, baseFolder?.settings);
     const servers = chatToolServers(base.settings.tools, toolServers, skills);
-    const p = planRequest(base.messages, s, activeMemories(library.memories, base.folder_id), context, { toolTurns: servers.length > 0 });
+    const p = planRequest(base.messages, s, activeMemories(library.memories, base.folder_id), asked.context, { toolTurns: servers.length > 0 });
     if (p.overflow) {
       setSendError(t("This message is longer than the model's context allows with the current max tokens. Lower the max tokens in the chat settings or shorten the message."));
       return;
@@ -589,7 +620,7 @@ export default function Chat({ onNavigate, active = true }: {
     setSendError(null);
     cancelSuggestions();
     const x = effectiveExtras(base.settings, baseFolder?.settings, presetViewRef.current?.defaults);
-    const reply: StoredMessage = { id: newId(), role: "assistant", content: "", reasoning: "", attachments: [], model, stats: null, error: null, created_at: nowIso(), pace: !x.delivery && x.pace > 0 ? x.pace : null };
+    const reply: StoredMessage = { id: newId(), role: "assistant", content: "", reasoning: "", attachments: [], model: asked.model, stats: null, error: null, created_at: nowIso(), pace: !x.delivery && x.pace > 0 ? x.pace : null, ...(again.versions?.length ? { versions: again.versions } : {}) };
     // Whole-message delivery hides the reply until it is written and its delay has passed; the
     // text is still saved as it streams. Otherwise a reading pace reveals it as it arrives.
     setPaced(x.delivery ? { msgId: reply.id, tps: 0, delivery: x.delivery } : x.pace > 0 ? { msgId: reply.id, tps: x.pace } : null);
@@ -607,17 +638,17 @@ export default function Chat({ onNavigate, active = true }: {
       setJob(running);
       setToolStatus(t("Starting tools"));
       toolsApi.agentRun({
-        base_url: engineUrl,
-        model,
+        base_url: asked.engineUrl,
+        model: asked.model,
         tools_revision: toolsRevision,
-        remote_model: currentEngine?.models.some((m) => m.id === model && m.remote) ?? false,
+        remote_model: asked.remote,
         messages: withSkill(p.messages, skills.find((x) => x.id === tools.skill) ?? null),
         servers,
         thinking: s.thinking,
-        max_tokens: s.max_tokens,
+        max_tokens: p.replyTokens,
         temperature: s.temperature,
         max_steps: tools.max_steps ?? null,
-        context_tokens: context,
+        context_tokens: asked.context,
         chat_id: next.id,
         loadout: tools.loadout ?? null,
         skills: skillOffers(tools, servers, skills),
@@ -644,7 +675,7 @@ export default function Chat({ onNavigate, active = true }: {
     earlyChatRef.current = [];
     jobRef.current = running;
     setJob(running);
-    chatApi.stream({ base_url: engineUrl, model, messages: p.messages, thinking: s.thinking, max_tokens: s.max_tokens, temperature: s.temperature, ...(x.top_p != null ? { top_p: x.top_p } : {}) })
+    chatApi.stream({ base_url: asked.engineUrl, model: asked.model, messages: p.messages, thinking: s.thinking, max_tokens: p.replyTokens, temperature: s.temperature, ...(x.top_p != null ? { top_p: x.top_p } : {}) })
       .then((id) => {
         // Stopped (or replaced) before the id came back: end the job that is still running.
         if (jobRef.current !== running) { void api.jobCancel(id).catch(() => {}); return; }
@@ -697,9 +728,25 @@ export default function Chat({ onNavigate, active = true }: {
   const longest = attachments.reduce((best, a, i) => (a.kind === "text" && a.data.length > (attachments[best]?.data.length ?? 0) ? i : best), -1);
   const tooLong = plan.overflow && longest >= 0 ? { index: longest, file: attachments[longest], room: roomForAttachment(draft, longest, eff, memories, context) ?? 0 } : null;
 
+  // Pictures alone can be too many as well: how many of the first ones fit.
+  const pictures = attachments.filter((a) => a.kind === "image");
+  const tooManyPictures = plan.overflow && longest < 0 && pictures.length > 0 && context !== null;
+  let picturesThatFit = pictures.length;
+  if (tooManyPictures) {
+    let over = plan.promptTokens + plan.reserve - context;
+    while (picturesThatFit > 0 && over > 0) over -= imageTokens(pictures[--picturesThatFit].data);
+  }
+  const keepPictures = (n: number) => setAttachments((prev) => prev.filter((a) => a.kind !== "image" || pictures.indexOf(a) < n));
+
+  const notes = useDocumentNotes({
+    long: tooLong, attachments, baseUrl: engineUrl, model, context, question: input, busy,
+    replace: (file, read) => setAttachments((prev) => prev.map((a) => (a === file ? read : a))),
+    failed: (why) => setAttachError(why || null),
+  });
+
   const visionBlocked = attachments.some((a) => a.kind === "image") && caps?.vision === false;
   const waitingFor = attachments.length === 0 ? needsText(input) : undefined;
-  const canSend = !waitingFor && (!!input.trim() || attachments.length > 0) && !!engineUrl && !!model && !busy && !visionBlocked && !reading && !tooLong;
+  const canSend = !waitingFor && (!!input.trim() || attachments.length > 0) && !!engineUrl && !!model && !busy && !visionBlocked && !vision.loading && !reading && !notes.reading && !tooLong && !tooManyPictures;
 
   const send = () => {
     if (!canSend) return;
@@ -708,7 +755,7 @@ export default function Chat({ onNavigate, active = true }: {
 
   /** Send a message: what is typed, or a suggested reply that was clicked. */
   const sendText = async (text: string) => {
-    if (!engineUrl || !model || busy || reading || visionBlocked || (!text && attachments.length === 0)) return;
+    if (!engineUrl || !model || busy || reading || notes.reading || visionBlocked || vision.loading || (!text && attachments.length === 0)) return;
     const source = chat.settings.source_folder;
     let parts: ChatAttachment[] = [];
     if (source && text) {
@@ -739,16 +786,49 @@ export default function Chat({ onNavigate, active = true }: {
   };
 
   // Through a ref, so the memoized messages keep one stable callback.
-  const regenerateRef = useRef<() => void>(() => {});
-  regenerateRef.current = () => {
+  const regenerateRef = useRef<(by?: OtherModel) => void>(() => {});
+  regenerateRef.current = (by) => {
     const c = chatRef.current;
     if (jobRef.current) return;
     let last = -1;
     c.messages.forEach((m, i) => { if (m.role === "user") last = i; });
     if (last < 0) return;
-    startReply({ ...c, messages: c.messages.slice(0, last + 1) });
+    // What was answered before stays, one click away.
+    startReply({ ...c, messages: c.messages.slice(0, last + 1) }, false, { versions: keptAnswers(c.messages[c.messages.length - 1]), by });
   };
   const regenerate = useCallback(() => regenerateRef.current(), []);
+
+  /** The same message to another model, for this answer only: the chat keeps its own model. */
+  const askRef = useRef<(engine: EngineStatus, id: string) => void>(() => undefined);
+  askRef.current = async (engine, id) => {
+    const c = chatRef.current;
+    const found = engine.models.find((m) => m.id === id);
+    setSendError(null);
+    const can = await chatApi.modelCaps(engine.base_url, engine.kind, id).catch(() => null);
+    if (chatRef.current !== c || jobRef.current) return;
+    if (can?.vision === false && c.messages.some((m) => m.attachments.some((a) => a.kind === "image"))) {
+      setSendError(t("{model} does not read images, and this chat has some.", { model: modelLabel(id) }));
+      return;
+    }
+    regenerateRef.current({ engineUrl: engine.base_url, model: id, context: can?.context_length || found?.context_length || null, remote: found?.remote ?? false });
+  };
+  const others = useMemo<MenuEntry[]>(() => {
+    const all = engines.flatMap((e) => e.models.filter((m) => !m.embedding && (m.loaded || loadsOnDemand(e)) && !(e.base_url === engineUrl && m.id === model)).map((m) => ({ e, m })));
+    const twice = (x: string) => all.filter((o) => modelLabel(o.m.id) === x).length > 1;
+    return all.sort((a, b) => Number(b.m.loaded) - Number(a.m.loaded)).map(({ e, m }) => {
+      const name = modelLabel(m.id);
+      const label = twice(name) ? `${m.id} · ${ENGINE_NAMES[e.kind]} ${e.base_url.replace(/^https?:\/\//, "")}` : name;
+      return { label: m.remote ? t("{model} (hosted)", { model: label }) : m.loaded ? label : t("{model} (loads first)", { model: label }), onSelect: () => askRef.current(e, m.id) };
+    });
+  }, [engines, engineUrl, model]);
+
+  const pickAnswer = useCallback((m: StoredMessage, i: number) => {
+    if (jobRef.current) return;
+    const c = chatRef.current;
+    const next = { ...c, messages: c.messages.map((x) => (x.id === m.id ? showAnswer(x, i) : x)) };
+    setCurrent(next);
+    persist(next);
+  }, [persist, setCurrent]);
 
   const edit = useCallback((m: StoredMessage) => {
     if (jobRef.current) return;
@@ -913,17 +993,43 @@ export default function Chat({ onNavigate, active = true }: {
     for (const f of files) {
       if (documentKind(f)) setReading(f.name);
       try {
-        const a = await readAttachment(f);
+        let scanned: number[] = [];
+        const { read, pages } = await readAttachment(f, (p) => { scanned = p; }).then((a) => ({ read: [a], pages: 1 }), async (e) => {
+          if (!(e instanceof ScannedPdf)) throw e;
+          const scan = await readScan(f);
+          return { read: scan.attachments, pages: scan.pages };
+        });
         if (!stillHere()) {
           notify({ tone: "warn", title: t("Attachment skipped"), text: t("The open draft changed while the file was being read.") });
           return;
         }
-        setAttachments((prev) => [...prev, a]);
+        setAttachments((prev) => [...prev, ...read]);
+        setHalfScans((prev) => [...prev.filter((h) => h.file.name !== f.name), ...(scanned.length > 0 ? [{ file: f, pages: scanned }] : [])]);
+        if (pages > read.length) notify({ tone: "warn", title: t("Only the first {n} pages are attached", { n: read.length }), text: t("{name} is a scan of {pages} pages. Split it to ask about the others.", { name: f.name, pages }) });
       } catch (e) {
         if (stillHere()) setAttachError(errorText(e));
       } finally {
         setReading(null);
       }
+    }
+  };
+
+  // Once the pictures are there, or the file is not, there is nothing left to say.
+  const halfScan = halfScans.find((h) => attachments.some((a) => a.kind === "text" && a.name === h.file.name));
+  const addScannedPages = async ({ file, pages }: { file: File; pages: number[] }) => {
+    const origin = chatRef.current.id;
+    const generation = composition.current;
+    setAttachError(null);
+    setReading(file.name);
+    try {
+      const { attachments: read } = await readScan(file, pages);
+      if (generation !== composition.current || origin !== chatRef.current.id) return;
+      setAttachments((prev) => [...prev, ...read]);
+      setHalfScans((prev) => prev.filter((h) => h.file !== file));
+    } catch (e) {
+      setAttachError(errorText(e));
+    } finally {
+      setReading(null);
     }
   };
 
@@ -1100,20 +1206,36 @@ export default function Chat({ onNavigate, active = true }: {
   }, []);
 
   const lastReplyIdx = chat.messages.reduce((acc, m, i) => (m.role === "assistant" ? i : acc), -1);
+  const comparedAt = comparing ? chat.messages.findIndex((m) => m.id === comparing) : -1;
+  const compared = comparedAt >= 0 ? chat.messages[comparedAt] : null;
   const noEngine = detected && engines.length === 0 && !detectError;
   const noModel = !!currentEngine && loaded.length === 0 && !model;
-  const showStart = chat.messages.length === 0 && (noEngine || noModel);
+  const showStart = chat.messages.length === 0 && !vision.loading && (noEngine || noModel);
   const openEngines = onNavigate ? () => onNavigate("engines") : undefined;
   const engineFound = async () => (await detect()).length > 0;
   const modelLoaded = async () => (await detect()).some((e) => e.base_url === engineUrl && e.models.some((m) => m.loaded && !m.embedding));
 
-  const imageNotice = attachments.some((a) => a.kind === "image") && model ? (
+  const imageNotice = vision.notice ?? (attachments.some((a) => a.kind === "image") && model ? (
     caps?.vision === false ? (
-      <Notice tone="warn">{currentEngine ? t("{model} does not read images ({kind} reports it as text only).", { model, kind: ENGINE_NAMES[currentEngine.kind] }) : t("{model} does not read images.", { model })}{" "}{t("Pick a vision model, or remove the image.")}</Notice>
+      <Notice tone="warn">{currentEngine ? t("{model} does not read images ({kind} reports it as text only).", { model, kind: ENGINE_NAMES[currentEngine.kind] }) : t("{model} does not read images.", { model })}{" "}{t("Pick a model that reads images, or remove the picture.")}</Notice>
     ) : caps?.vision == null ? (
       <Notice tone="info">{t("Anvil cannot tell whether {model} reads images. If it does not, the engine answers with an error.", { model })}</Notice>
     ) : null
-  ) : null;
+  ) : null);
+
+  const picturesNotice = (
+    <>
+      {tooManyPictures && (
+        <Notice tone="warn">
+          {t("The pictures need more room than this model has: it can hold {context} tokens with the reply.", { context: num(context) })}{" "}
+          {picturesThatFit > 0
+            ? <button type="button" className="link-button" onClick={() => keepPictures(picturesThatFit)}>{picturesThatFit === 1 ? t("Keep the first one") : t("Keep the first {n}", { n: picturesThatFit })}</button>
+            : t("Load the model with a longer context, or lower the max tokens in the chat settings.")}
+        </Notice>
+      )}
+      {pictures.length > 1 && <p className="small muted">{t("{n} pictures attached.", { n: pictures.length })}{" "}<button type="button" className="link-button" onClick={() => keepPictures(0)}>{t("Remove all pictures")}</button></p>}
+    </>
+  );
 
   const cut = tooLong && tooLong.room > 0 ? keepStart(tooLong.file.data, tooLong.room) : "";
   const replaceLong = (data: string) => { setAttachError(null); setAttachments((prev) => prev.map((a, i) => (i === tooLong?.index ? { ...a, data } : a))); };
@@ -1127,7 +1249,7 @@ export default function Chat({ onNavigate, active = true }: {
   );
   const documentNotice = reading ? (
     <p className="small muted" role="status">{t("Reading {reading}…", { reading })}</p>
-  ) : tooLong ? (
+  ) : notes.reading ? notes.notice : tooLong ? (
     <Notice tone="warn">
       {t("{name} is too long for this model: about {tokens} tokens, and it can hold {context} with the reply.", { name: tooLong.file.name, tokens: num(estimateTokens(tooLong.file.data)), context: num(context ?? 0) })}{" "}
       {cut ? (
@@ -1137,7 +1259,8 @@ export default function Chat({ onNavigate, active = true }: {
             : t("Write your question first to keep the parts about it.")}{" "}
           <button type="button" className="link-button" onClick={() => replaceLong(cut)}>
             {pageCount(cut) > 0 ? t("Keep the first {cut} of {data}", { cut: pageCount(cut), data: pagesLabel(tooLong.file.data) }) : t("Keep the start that fits")}
-          </button>
+          </button>{" "}
+          {notes.offer}
         </>
       ) : t("Load the model with a longer context, or lower the max tokens in the chat settings.")}
     </Notice>
@@ -1145,6 +1268,19 @@ export default function Chat({ onNavigate, active = true }: {
     <Notice tone="info">{plan.droppedFiles.length > 2
       ? t("The conversation is longer than the model can hold, so it no longer sees {slice} and {droppedFiles} more.", { slice: plan.droppedFiles.slice(0, 2).join(", "), droppedFiles: plan.droppedFiles.length - 2 })
       : t("The conversation is longer than the model can hold, so it no longer sees {droppedFiles}.", { droppedFiles: plan.droppedFiles.join(", ") })}{" "}{t("To ask more about it, attach it again or start a new chat.")}</Notice>
+  ) : null;
+
+  const scannedNotice = halfScan && !reading ? (
+    <Notice tone="info">
+      {halfScan.pages.length > MAX_SCAN_PAGES
+        ? t("More than {n} pages of {name} are pictures, so the model does not get what they say.", { n: MAX_SCAN_PAGES, name: halfScan.file.name })
+        : halfScan.pages.length === 1
+          ? t("Page {page} of {name} is a picture, so the model does not get what it says.", { page: halfScan.pages[0], name: halfScan.file.name })
+          : t("Pages {pages} of {name} are pictures, so the model does not get what they say.", { pages: halfScan.pages.join(", "), name: halfScan.file.name })}{" "}
+      <button type="button" className="link-button" onClick={() => void addScannedPages(halfScan)}>
+        {halfScan.pages.length > MAX_SCAN_PAGES ? t("Attach the first {n} as pictures", { n: MAX_SCAN_PAGES }) : halfScan.pages.length === 1 ? t("Attach it as a picture") : t("Attach them as pictures")}
+      </button>
+    </Notice>
   ) : null;
 
   const applyPresetToChat = (p: ChatPreset) => changeSettings(applyPreset(chatRef.current.settings, p));
@@ -1280,6 +1416,7 @@ export default function Chat({ onNavigate, active = true }: {
               <label className="compact-select model-select">
                 <span>{t("Model")}</span>
                 <select aria-label={t("Model")} value={model} onChange={(e) => changeSettings({ model: e.target.value })} disabled={loaded.length + onDemand.length === 0} title={model}>
+                  {!model && <option value="">{t("Pick a model")}</option>}
                   <ModelOptions models={loaded} onDemand={onDemand} />
                 </select>
               </label>
@@ -1347,6 +1484,9 @@ export default function Chat({ onNavigate, active = true }: {
                 onRegenerate={regenerate}
                 onDelete={deleteMessage}
                 onDecide={decideTool}
+                others={m.role === "assistant" && i === chat.messages.length - 1 ? others : undefined}
+                onAnswer={i === chat.messages.length - 1 ? pickAnswer : undefined}
+                onCompare={setComparing}
                 pace={paced?.msgId === m.id ? paced.tps : 0}
                 delivery={paced?.msgId === m.id ? paced.delivery ?? null : null}
                 split={m.role === "assistant" && !!extras.delivery?.split}
@@ -1396,7 +1536,7 @@ export default function Chat({ onNavigate, active = true }: {
             canSend={canSend}
             busy={streamingHere}
             placeholder={model ? t("Message {model}", { model: modelLabel(model) }) : engines.length === 0 ? t("Start an engine to chat") : t("Load a model to chat")}
-            notice={<>{imageNotice}{documentNotice}{jobNotice}</>}
+            notice={<>{imageNotice}{picturesNotice}{scannedNotice}{documentNotice}{jobNotice}</>}
             locked={!!reading && !!chat.settings.source_folder}
             source={(
               <SourceFolderBar
@@ -1450,6 +1590,10 @@ export default function Chat({ onNavigate, active = true }: {
 
       <input ref={importRef} type="file" accept=".json,application/json" hidden data-testid="import-input" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
 
+      {compared && (
+        <CompareAnswers m={compared} question={chat.messages[comparedAt - 1]?.content ?? ""} onClose={() => setComparing(null)}
+          onUse={!busy && comparedAt === chat.messages.length - 1 ? (i) => { pickAnswer(compared, i); setComparing(null); } : undefined} />
+      )}
       {libraryOpen && (
         <LibraryPanel
           library={library}

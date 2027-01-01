@@ -1,6 +1,6 @@
 // The flip card: one benchmark result, or up to five, on the front, the machine it ran on behind it.
 //
-// A card travels as a link, https://anvil.neorgon.com/card/#m=...&t=..., and everything on it is
+// A card travels as a link, https://anvil.neorgon.org/card/#m=...&t=..., and everything on it is
 // in the part after the "#". Browsers never send that part to a server, so a card needs no upload
 // and nobody but the people holding the link can read it. The app and the web page share this
 // file (vite.card.config.ts), so both draw the same card from the same link.
@@ -8,7 +8,7 @@
 // The web page reads links anyone can write: decodeCard accepts only known fields, bounded text
 // and sane numbers.
 
-export const CARD_PAGE = "https://anvil.neorgon.com/card/";
+export const CARD_PAGE = "https://anvil.neorgon.org/card/";
 /** The card alone, for a frame on another page. */
 export const CARD_EMBED = `${CARD_PAGE}embed/`;
 

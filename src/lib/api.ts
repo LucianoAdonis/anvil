@@ -1025,7 +1025,7 @@ export const api = {
   feedRead: () => invoke<FeedView>("feed_read"),
   feedRefresh: () => invoke<FeedView>("feed_refresh"),
   openFeedLink: async (url: string) => {
-    if (!/^https:\/\/(?:anvil\.neorgon\.com\/(?:es\/)?blog\/[a-z0-9-]+\/|github\.com\/[a-zA-Z0-9-]+\/[a-zA-Z0-9][a-zA-Z0-9_.-]*)$/.test(url)) {
+    if (!/^https:\/\/(?:anvil\.neorgon\.(?:org|com)\/(?:es\/)?blog\/[a-z0-9-]+\/|github\.com\/[a-zA-Z0-9-]+\/[a-zA-Z0-9][a-zA-Z0-9_.-]*)$/.test(url)) {
       throw new Error("Invalid feed link");
     }
     const { openUrl } = await import("@tauri-apps/plugin-opener");
@@ -3467,7 +3467,11 @@ export interface StoredMessage {
   suggestions?: string[];
   /** The reading pace this reply was shown at (tokens per second). */
   pace?: number | null;
+  /** Other answers to the same message, kept when it was asked again (src/lib/answers.ts). */
+  versions?: AnswerVersion[];
 }
+
+export type AnswerVersion = Omit<StoredMessage, "id" | "role" | "attachments" | "versions">;
 
 export interface SavedChat {
   id: string;
@@ -3526,6 +3530,14 @@ export interface ChatImportOutcome {
   folders: number;
   memories: number;
   renamed: number;
+}
+
+/** The file a running model needs before it reads pictures (anvil-core `library::vision`). */
+export interface VisionFile {
+  /** The model it belongs to, as a path. */
+  model: string;
+  /** What to download; null when it is beside the model already and only a reload is missing. */
+  download: { repo: string; path: string; bytes: number } | null;
 }
 
 export interface ModelCaps {
@@ -3654,6 +3666,10 @@ export const chatApi = {
   exportChats: (ids: string[] | null, format: ChatExportFormat) => invoke<ChatExportOutcome>("chats_export", { ids, format }),
   importChats: (text: string) => invoke<ChatImportOutcome>("chats_import", { text }),
   modelCaps: (baseUrl: string, engine: EngineKind, model: string) => invoke<ModelCaps>("chat_model_caps", { baseUrl, engine, model }),
+  /** For a model Anvil started; null when there is no such file, or none Anvil knows. */
+  visionFile: (baseUrl: string, model: string) => invoke<VisionFile | null>("chat_vision_file", { baseUrl, model }),
+  /** Stop the run that serves the model and start it again from the same profile. */
+  modelReload: (baseUrl: string, model: string) => invoke<StartedEngine>("chat_model_reload", { baseUrl, model }),
   stream: (req: ChatStreamRequest) => invoke<number>("chat_stream", { req }),
   /** Presets offered (built-ins not hidden, then the user's), hidden built-ins and app defaults. */
   presets: () => invoke<ChatPresetView>("chat_presets"),

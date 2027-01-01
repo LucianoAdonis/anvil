@@ -33,12 +33,12 @@ const GENERATED: &[&str] = &[
     "System Volume Information",
 ];
 const LOCKS: &[&str] = &["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "cargo.lock", "poetry.lock", "uv.lock", "composer.lock", "gemfile.lock", "go.sum"];
-const DOCUMENTS: &[&str] = &["pdf", "docx", "pptx", "odt"];
+const DOCUMENTS: &[&str] = &["pdf", "docx", "pptx", "odt", "xlsx", "xlsm", "ods"];
 /// Never text, whatever their first bytes look like.
 const BINARY: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "icns", "heic", "svg", "mp3", "wav", "flac", "ogg", "m4a", "mp4", "mov", "mkv", "avi", "webm", "zip", "gz", "tgz", "xz", "zst", "7z", "rar",
     "tar", "jar", "exe", "dll", "so", "dylib", "a", "o", "lib", "bin", "gguf", "safetensors", "pt", "pth", "onnx", "npy", "woff", "woff2", "ttf", "otf", "eot", "db", "sqlite", "sqlite3", "iso", "dmg",
-    "msi", "doc", "xls", "ppt", "xlsx", "rtf", "map", "class", "pyc", "wasm", "psd", "parquet",
+    "msi", "doc", "xls", "xlsb", "ppt", "rtf", "map", "class", "pyc", "wasm", "psd", "parquet",
 ];
 
 /// Files that usually hold a key or a password.
@@ -287,7 +287,7 @@ impl Index {
         let best = parts.first().map_or(0.0, |p| p.score);
         for p in parts {
             let of_file = taken.entry(p.file).or_default();
-            let cost = p.text.len() + if of_file.is_empty() { files[p.file].0.len() + 40 } else { 30 };
+            let cost = p.text.len() + if of_file.is_empty() { files[p.file].0.len() + 40 } else { 30 } + if p.page.as_deref().is_some_and(|p| p.starts_with("sheet ")) { COLUMNS } else { 0 };
             if p.score < best * 0.2 || of_file.len() >= 6 || cost > room {
                 continue;
             }
@@ -332,7 +332,9 @@ impl Index {
             let mut places: Vec<String> = vec![];
             for (first, last, page, text) in joined {
                 let place = page.unwrap_or_else(|| if first == last { format!("line {first}") } else { format!("lines {first}-{last}") });
-                out.push(format!("--- {}, {place} ---\n{}", files[i].0, text.trim_end()));
+                // Rows from the middle of a sheet say little without the names of their columns.
+                let columns = (place.starts_with("sheet ") && !text.starts_with("[Sheet: ")).then(|| columns_of(files[i].1, first)).flatten().map(|c| format!("{c}\n")).unwrap_or_default();
+                out.push(format!("--- {}, {place} ---\n{columns}{}", files[i].0, text.trim_end()));
                 if !places.contains(&place) {
                     places.push(place);
                 }
@@ -495,10 +497,27 @@ struct Part<'a> {
 const SOFT: usize = 1_000;
 const HARD: usize = 1_800;
 
-/// "[Page 3]" and "[Slide 3]" are the lines `src/lib/documents.ts` puts before each page.
+/// "[Page 3]", "[Slide 3]" and "[Sheet: Prices]" are the lines `src/lib/documents.ts` puts before
+/// each page of a document.
 fn page_of(line: &str) -> Option<String> {
+    if let Some(name) = line.strip_prefix("[Sheet: ").and_then(|l| l.strip_suffix(']')) {
+        return Some(format!("sheet {name}"));
+    }
     let (word, n) = line.strip_prefix('[')?.strip_suffix(']')?.split_once(' ')?;
     (matches!(word, "Page" | "Slide") && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then(|| format!("{} {n}", word.to_lowercase()))
+}
+
+/// Most bytes of a sheet's column names repeated before rows from further down.
+const COLUMNS: usize = 300;
+
+/// The row that names the columns of the sheet that line `first` is in: the one with most cells
+/// among its first ten. Titles above a table fill fewer.
+fn columns_of(text: &str, first: usize) -> Option<&str> {
+    let lines: Vec<&str> = text.lines().take(first).collect();
+    let top = lines.iter().rposition(|l| l.starts_with("[Sheet: ") && page_of(l).is_some())?;
+    let cells = |l: &str| l.split('\t').filter(|c| !c.is_empty()).count();
+    let row = lines[top + 1..].iter().take(10).rev().max_by_key(|l| cells(l))?;
+    (cells(row) > 1).then(|| &row[..row.floor_char_boundary(COLUMNS)])
 }
 
 /// A text in parts of about `SOFT` characters that end at an empty line, and never pass `HARD`
@@ -820,6 +839,18 @@ mod tests {
         let i = open(&root, Some(i));
         assert_eq!(i.summary().pending, ["locked.docx"]);
         assert!(i.search("changed", "", 3_000, false).matched);
+    }
+
+    #[test]
+    fn rows_of_a_sheet_come_with_its_columns() {
+        let (_t, root) = folder(&[("prices.xlsx", "PK")]);
+        let mut i = open(&root, None);
+        assert_eq!(i.summary().pending, ["prices.xlsx"]);
+        let rows: String = (1..=400).map(|n| format!("item {n}\t{}\n", if n == 300 { "zafiro".into() } else { format!("{n}.5") })).collect();
+        i.set_document("prices.xlsx", Some(format!("[Sheet: Notes]\nnothing\n\n[Sheet: Prices 2026]\nOur prices\nProduct\tCost\n{rows}")));
+        let f = i.search("zafiro", "", 3_000, false);
+        assert_eq!(f.sources, [Source { path: "prices.xlsx".into(), places: vec!["sheet Prices 2026".into()] }]);
+        assert!(f.text.contains("--- prices.xlsx, sheet Prices 2026 ---\nProduct\tCost\nitem "), "{}", f.text);
     }
 
     #[test]

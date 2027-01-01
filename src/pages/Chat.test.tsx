@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor, act, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -7,8 +7,10 @@ vi.mock("../lib/api", async (orig) => {
   return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), chatApi: mockChatApi() };
 });
 
-import { api, chatApi, type ChatDelta, type JobDoneEvent } from "../lib/api";
+import { api, chatApi, type ChatDelta, type DownloadItem, type JobDoneEvent } from "../lib/api";
 import * as f from "../test/fixtures";
+import * as attachments from "../lib/attachments";
+import { ScannedPdf } from "../lib/documents";
 import Chat from "./Chat";
 import { setIntent } from "../lib/intents";
 import { modelIntent } from "../lib/nav";
@@ -289,6 +291,61 @@ describe("Chat", () => {
     void l;
   });
 
+  it("attaches a scan as pictures of its pages, and offers the ones that fit the model", async () => {
+    vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: true, context_length: 8192, source: "engine" });
+    const page = (n: number) => ({ kind: "image" as const, name: `bill.pdf, page ${n}`, mime: "image/jpeg", data: "data:image/jpeg;base64,AAAA" });
+    const read = vi.spyOn(attachments, "readAttachment").mockRejectedValue(new ScannedPdf("bill.pdf has no text"));
+    const scan = vi.spyOn(attachments, "readScan").mockResolvedValue({ pages: 12, attachments: Array.from({ length: 10 }, (_, i) => page(i + 1)) });
+    try {
+      render(<Chat />);
+      await ready();
+      await userEvent.upload(screen.getByTestId("attach-input"), new File(["x"], "bill.pdf", { type: "application/pdf" }));
+      expect(await screen.findByRole("button", { name: "Remove bill.pdf, page 10" })).toBeInTheDocument();
+      expect(screen.queryByText("bill.pdf has no text")).toBeNull();
+      await userEvent.type(screen.getByLabelText(/^message/i), "When is it due?");
+      expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+      const keep = screen.getByRole("button", { name: /^Keep the first \d$/ });
+      await userEvent.click(keep);
+      const left = screen.getAllByRole("button", { name: /^Remove bill\.pdf, page/ });
+      expect(left).toHaveLength(Number(/\d/.exec(keep.textContent ?? "")?.[0]));
+      expect(left[0]).toHaveAccessibleName("Remove bill.pdf, page 1");
+      expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+      await userEvent.click(screen.getByRole("button", { name: "Remove all pictures" }));
+      expect(screen.queryByRole("button", { name: /^Remove bill/ })).toBeNull();
+    } finally {
+      read.mockRestore();
+      scan.mockRestore();
+    }
+  });
+
+  it("says which pages of a PDF are pictures, and attaches just those", async () => {
+    vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: true, context_length: 32768, source: "engine" });
+    const read = vi.spyOn(attachments, "readAttachment").mockImplementation(async (file, onScanned) => {
+      if (file.name === "lease.pdf") onScanned?.([2, 5]);
+      return { kind: "text", name: file.name, mime: "application/pdf", data: "[Page 1]\nLease" };
+    });
+    const picture = (n: number) => ({ kind: "image" as const, name: `lease.pdf, page ${n}`, mime: "image/jpeg", data: "data:image/jpeg;base64,AAAA" });
+    const scan = vi.spyOn(attachments, "readScan").mockResolvedValue({ pages: 6, attachments: [picture(2), picture(5)] });
+    try {
+      render(<Chat />);
+      await ready();
+      const lease = new File(["x"], "lease.pdf", { type: "application/pdf" });
+      await userEvent.upload(screen.getByTestId("attach-input"), [lease, new File(["x"], "plain.pdf", { type: "application/pdf" })]);
+      expect(await screen.findByText(/Pages 2, 5 of lease\.pdf are pictures/)).toBeInTheDocument();
+      // Without the file there is nothing to say; attached again, it is said again.
+      await userEvent.click(screen.getByRole("button", { name: "Remove lease.pdf" }));
+      expect(screen.queryByText(/are pictures/)).toBeNull();
+      await userEvent.upload(screen.getByTestId("attach-input"), lease);
+      await userEvent.click(await screen.findByRole("button", { name: "Attach them as pictures" }));
+      expect(scan).toHaveBeenCalledWith(lease, [2, 5]);
+      expect(await screen.findByRole("button", { name: "Remove lease.pdf, page 5" })).toBeInTheDocument();
+      expect(screen.queryByText(/are pictures/)).toBeNull();
+    } finally {
+      read.mockRestore();
+      scan.mockRestore();
+    }
+  });
+
   it("offers to keep the part of a long file that fits the model", async () => {
     vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: false, context_length: 8192, source: "engine" });
     render(<Chat />);
@@ -326,6 +383,139 @@ describe("Chat", () => {
     expect(sent).not.toContain("[Page 39]");
   });
 
+  it("keeps every answer, and asks another model for one", async () => {
+    const l = captureListeners();
+    vi.mocked(chatApi.stream).mockResolvedValue(31);
+    render(<Chat />);
+    await ready();
+    await userEvent.type(screen.getByLabelText(/^message/i), "Capital of Peru?");
+    await userEvent.click(screen.getByRole("button", { name: /^send/i }));
+    await act(async () => {});
+    const answer = (content: string) => act(() => {
+      l.delta({ job: 31, content, reasoning: "" });
+      l.done({ job: 31, kind: "chat", ok: true, message: "done", value: JSON.stringify({ seconds: 2, tokens_per_s: 40, completion_tokens: 80 }) });
+    });
+    answer("Lima.");
+    await screen.findByText("Lima.");
+    expect(screen.queryByText(/^Answer 1/)).toBeNull();
+    await new Promise((r) => setTimeout(r, 5));
+
+    await userEvent.click(screen.getByRole("button", { name: "Ask another model" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /^local-coder/ }));
+    await waitFor(() => expect(lastStream()).toMatchObject({ base_url: "http://127.0.0.1:8080", model: "local-coder" }));
+    expect(lastStream().messages.filter((m) => m.role !== "system")).toEqual([{ role: "user", content: "Capital of Peru?" }]);
+    answer("It is Lima, in Peru.");
+    expect(await screen.findByText("Answer 2 of 2")).toBeInTheDocument();
+    // The chat itself stays on its own model.
+    expect(modelSelect().value).toBe("qwen3.6-35b-a3b");
+
+    await userEvent.click(screen.getByRole("button", { name: "Compare" }));
+    const dialog = screen.getByRole("dialog", { name: "Compare answers" });
+    expect(within(dialog).getByText("Lima.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("heading", { name: "local-coder" })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Go on with this one" }));
+    expect(screen.getByText("Answer 1 of 2")).toBeInTheDocument();
+    const saved = vi.mocked(chatApi.save).mock.calls.at(-1)![0].messages.at(-1)!;
+    expect(saved).toMatchObject({ content: "Lima.", model: "qwen3.6-35b-a3b" });
+    expect(saved.versions).toMatchObject([{ content: "It is Lima, in Peru.", model: "local-coder" }]);
+
+    // The next message goes on with the answer that is shown, and then the choice is made.
+    await userEvent.type(screen.getByLabelText(/^message/i), "And of Chile?");
+    await userEvent.click(screen.getByRole("button", { name: /^send/i }));
+    expect(lastStream().messages.filter((m) => m.role === "assistant")).toEqual([{ role: "assistant", content: "Lima." }]);
+    await act(async () => {});
+    answer("Santiago.");
+    expect(screen.queryByRole("button", { name: "Next answer" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Compare" })).toBeInTheDocument();
+  });
+
+  describe("a document read whole, in parts", () => {
+    const text = Array.from({ length: 40 }, (_, i) => `[Page ${i + 1}]\n${"word ".repeat(200)}`).join("\n\n");
+    // The other tests get the usual stand-ins back.
+    afterEach(() => {
+      vi.mocked(chatApi.stream).mockReset().mockResolvedValue(31);
+      vi.mocked(api.onChatDelta).mockReset().mockResolvedValue(() => {});
+      vi.mocked(api.onJobDone).mockReset().mockResolvedValue(() => {});
+    });
+    /** Every listener hears every event, as in the app: Chat's own and the one that takes notes. */
+    function hearAll() {
+      const [deltas, dones] = [new Set<(e: ChatDelta) => void>(), new Set<(e: JobDoneEvent) => void>()];
+      vi.mocked(api.onChatDelta).mockImplementation(async (cb) => { deltas.add(cb); return () => { deltas.delete(cb); }; });
+      vi.mocked(api.onJobDone).mockImplementation(async (cb) => { dones.add(cb); return () => { dones.delete(cb); }; });
+      return {
+        listeners: () => deltas.size,
+        reply: (job: number, content: string, end: Partial<JobDoneEvent> = {}) => {
+          deltas.forEach((f) => f({ job, content, reasoning: "" }));
+          dones.forEach((f) => f({ job, kind: "chat", ok: true, message: "done", value: null, ...end }));
+        },
+      };
+    }
+    async function attachLong() {
+      vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: false, context_length: 8192, source: "engine" });
+      render(<Chat />);
+      const box = await screen.findByLabelText("Message");
+      const file = Object.assign(new File([text], "manual.txt", { type: "text/plain" }), { text: async () => text });
+      fireEvent.change(screen.getByTestId("attach-input"), { target: { files: [file] } });
+      const all = await screen.findByRole("button", { name: /^Read all of it in \d+ parts$/ });
+      return { box, all };
+    }
+
+    it("sends notes on every part in its place, about the question", async () => {
+      const engine = hearAll();
+      let job = 100;
+      vi.mocked(chatApi.stream).mockImplementation(async () => {
+        const id = ++job;
+        // The first answer is there before the call says which job it is.
+        if (id === 101) engine.reply(id, "fact 101");
+        else setTimeout(() => act(() => engine.reply(id, `fact ${id}`)), 0);
+        return id;
+      });
+      const { box, all } = await attachLong();
+      const parts = Number(/\d+/.exec(all.textContent!)![0]);
+      await userEvent.type(box, "What does it cost?");
+      await userEvent.click(all);
+      expect(await screen.findByRole("button", { name: "Remove manual.txt (notes)" })).toBeInTheDocument();
+      const asked = vi.mocked(chatApi.stream).mock.calls.map((c) => c[0]);
+      expect(asked).toHaveLength(parts);
+      expect(asked[0]).toMatchObject({ thinking: "off", model: "qwen3.6-35b-a3b" });
+      expect(JSON.stringify(asked[0].messages)).toContain("What does it cost?");
+      // Every page was read once.
+      const read = asked.map((a) => JSON.stringify(a.messages)).join("");
+      for (let n = 1; n <= 40; n++) expect(read.split(`[Page ${n}]`)).toHaveLength(2);
+      expect(engine.listeners()).toBe(1);
+      expect(chatApi.save).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      const sent = JSON.stringify(lastStream().messages);
+      expect(sent).toContain("[Notes on part 1 of");
+      expect(sent).toContain("pages 1 to ");
+      expect(sent).toContain(`fact ${100 + parts}`);
+      expect(sent).not.toContain("word word");
+    });
+
+    it("can be stopped, and says when it fails", async () => {
+      const engine = hearAll();
+      vi.mocked(chatApi.stream).mockResolvedValue(7);
+      const { all } = await attachLong();
+      await userEvent.click(all);
+      expect(await screen.findByText(/Taking notes on manual\.txt: part 1 of/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+      await waitFor(() => expect(chatApi.stream).toHaveBeenCalledTimes(1));
+      await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+      expect(api.jobCancel).toHaveBeenCalledWith(7);
+      await userEvent.click(await screen.findByRole("button", { name: /^Read all of it/ }));
+      await waitFor(() => expect(chatApi.stream).toHaveBeenCalledTimes(2));
+      act(() => engine.reply(7, "", { ok: false, message: "the engine went away" }));
+      expect(await screen.findByText(/Could not read all of manual\.txt: the engine went away/)).toBeInTheDocument();
+      // Taking the file off ends it as well.
+      await userEvent.click(await screen.findByRole("button", { name: /^Read all of it/ }));
+      await waitFor(() => expect(chatApi.stream).toHaveBeenCalledTimes(3));
+      await userEvent.click(screen.getByRole("button", { name: "Remove manual.txt" }));
+      await waitFor(() => expect(api.jobCancel).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.queryByText(/Taking notes/)).toBeNull());
+    });
+  });
+
   it("attaches images and text files, and warns when the model cannot read images", async () => {
     render(<Chat />);
     await ready();
@@ -353,6 +543,69 @@ describe("Chat", () => {
     expect(parts[1].image_url!.url).toMatch(/^data:image\/png;base64,/);
   });
 
+  describe("a model without its vision file", () => {
+    const at = "http://127.0.0.1:8080";
+    const file = "C:/Users/me/Anvil/models/unsloth/Coder-GGUF/Coder-Q4_K_M.gguf";
+    const download = { repo: "unsloth/Coder-GGUF", path: "mmproj-F16.gguf", bytes: 900_000_000 };
+    const item = { id: "d1", repo: download.repo, path: download.path, dest: "", total: download.bytes, downloaded: 90_000_000, state: "running" } as unknown as DownloadItem;
+    let queue: (items: DownloadItem[]) => void = vi.fn();
+    const attach = async () => {
+      render(<Chat />);
+      await ready();
+      await userEvent.selectOptions(screen.getByLabelText(/^engine$/i), at);
+      fireEvent.change(screen.getByTestId("attach-input"), { target: { files: [new File([new Uint8Array([137, 80])], "bill.png", { type: "image/png" })] } });
+      await screen.findByText("bill.png");
+    };
+    beforeEach(() => {
+      vi.mocked(api.onDownloads).mockImplementation(async (cb) => { queue = cb; return () => undefined; });
+      vi.mocked(api.downloadEnqueue).mockResolvedValue(item);
+    });
+
+    it("downloads it, loads the model again and then sends the picture", async () => {
+      vi.mocked(chatApi.visionFile).mockResolvedValue({ model: file, download });
+      await attach();
+      await userEvent.click(await screen.findByRole("button", { name: /^Add it/ }));
+      expect(api.downloadEnqueue).toHaveBeenCalledWith({ repo: download.repo, path: download.path, sha256: null, size: download.bytes });
+      act(() => queue([item]));
+      expect(await screen.findByText(/Downloading mmproj-F16.gguf, 10%.*loads again when it is done/)).toBeInTheDocument();
+      expect(chatApi.modelReload).not.toHaveBeenCalled();
+      vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: true, context_length: 32768, source: "engine" });
+      act(() => queue([{ ...item, state: "done" }]));
+      await waitFor(() => expect(chatApi.modelReload).toHaveBeenCalledWith(at, "local-coder"));
+      await userEvent.type(screen.getByLabelText(/^message/i), "How much is it?");
+      await waitFor(() => expect(screen.getByRole("button", { name: /^send/i })).toBeEnabled());
+      expect(screen.queryByText(/can read pictures|does not read images/)).toBeNull();
+      expect(chatApi.modelReload).toHaveBeenCalledTimes(1);
+    });
+
+    it("says why when the download or the load fails, and does not offer it twice in vain", async () => {
+      vi.mocked(chatApi.visionFile).mockResolvedValue({ model: file, download });
+      await attach();
+      await userEvent.click(await screen.findByRole("button", { name: /^Add it/ }));
+      act(() => queue([{ ...item, state: "failed", error: "No room on the disk" }]));
+      expect(await screen.findByText("No room on the disk")).toBeInTheDocument();
+      expect(chatApi.modelReload).not.toHaveBeenCalled();
+      // The file is here now, and the load is refused; then it loads and still takes no pictures.
+      vi.mocked(chatApi.visionFile).mockResolvedValue({ model: file, download: null });
+      vi.mocked(chatApi.modelReload).mockRejectedValueOnce("the router does not answer");
+      vi.mocked(api.downloadEnqueue).mockResolvedValue({ ...item, id: "d2" });
+      await userEvent.click(screen.getByRole("button", { name: /^Add it/ }));
+      act(() => queue([{ ...item, id: "d2", state: "done" }]));
+      expect(await screen.findByText(/the router does not answer/)).toBeInTheDocument();
+      await userEvent.click(await screen.findByRole("button", { name: "Load the model again" }));
+      expect(await screen.findByText(/does not read images/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Load the model again" })).toBeNull();
+    });
+
+    it("keeps the plain message for a server Anvil did not start", async () => {
+      vi.mocked(chatApi.visionFile).mockResolvedValue(null);
+      await attach();
+      await waitFor(() => expect(chatApi.visionFile).toHaveBeenCalledWith(at, "local-coder"));
+      expect(screen.getByText(/does not read images/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Add it|Load the model again/ })).toBeNull();
+    });
+  });
+
   it("refuses unsupported files", async () => {
     render(<Chat />);
     await ready();
@@ -361,12 +614,29 @@ describe("Chat", () => {
     expect(await screen.findByText(/only images .* and text files can be attached/i)).toBeInTheDocument();
   });
 
+  it("answers with a model that has a 4K context, without touching a setting", async () => {
+    vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: false, context_length: 4096, source: "engine" });
+    render(<Chat />);
+    await ready();
+    await screen.findByText(/4K tokens, as loaded/);
+    await userEvent.type(screen.getByLabelText(/^message/i), "Hello");
+    await userEvent.click(screen.getByRole("button", { name: /^send/i }));
+    expect(chatApi.stream).toHaveBeenCalledTimes(1);
+    const asked = lastStream().max_tokens!;
+    expect(asked).toBeGreaterThan(3000);
+    expect(asked).toBeLessThan(4096);
+  });
+
   it("warns when the conversation is longer than the context", async () => {
     vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: false, context_length: 4608, source: "engine" });
     render(<Chat />);
     await ready();
     await screen.findByText(/5K tokens, as loaded/);
     fireEvent.change(screen.getByLabelText(/^message/i), { target: { value: "x".repeat(4000) } });
+    // The default room for a reply gives way in a small context: this message can be sent.
+    expect(screen.queryByText(/newest message alone does not fit/i)).toBeNull();
+    expect(screen.getByRole("button", { name: /^send/i })).toBeEnabled();
+    fireEvent.change(screen.getByLabelText(/^message/i), { target: { value: "x".repeat(16000) } });
     expect(await screen.findByText(/longer than the context/i)).toBeInTheDocument();
     expect(screen.getByText(/newest message alone does not fit/i)).toBeInTheDocument();
     await userEvent.clear(screen.getByLabelText(/^max tokens per reply/i));

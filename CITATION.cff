@@ -4,7 +4,7 @@ message: >-
   For benchmarks, include the Anvil version and the engine build in your methods.
 title: "Anvil: A desktop app and CLI for running and benchmarking local language models"
 type: software
-version: "0.13.0"
+version: "0.14.0"
 authors:
   - given-names: "Luciano"
     family-names: "Adonis Villarroel"
@@ -16,7 +16,7 @@ abstract: >-
   It measures time to first token separately from generation speed and
   records the thinking mode and parallel slots used in each benchmark.
 repository-code: "https://github.com/LucianoAdonis/anvil"
-url: "https://anvil.neorgon.com/"
+url: "https://anvil.neorgon.org/"
 license: MIT
 keywords:
   - local inference

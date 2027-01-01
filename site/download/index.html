@@ -2,36 +2,20 @@
 <html lang="en" data-target="auto">
 <head>
   <meta charset="utf-8" />
+  <script src="/domain.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Download Anvil</title>
   <meta name="description" content="Download Anvil, the free and open-source desktop app for running local AI models." />
   <meta name="robots" content="noindex" />
-  <link rel="canonical" href="https://anvil.neorgon.com/#download" />
+  <link rel="canonical" href="https://anvil.neorgon.org/#download" />
   <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="../favicon.ico" sizes="any" />
-  
-  <style>
-    /* Same ground, ink and DIN title as the landing page (site/styles.css), kept inline so this
-       page stays one request before it hands over to the installer. */
-    @font-face { font-family: "D-DIN"; src: url("../fonts/D-DIN-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
-    :root { color-scheme: light dark; --bg: #f3f3f1; --text: #141518; --text-2: #4f4e4a; --line: #e6e5e0; --edge: #8a8984; }
-    @media (prefers-color-scheme: dark) { :root { --bg: #121316; --text: #e6e3dd; --text-2: #a9a59e; --line: #33343a; --edge: #6b6c73; } }
-    body { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; background: var(--bg); color: var(--text); }
-    main { width: 100%; max-width: 34rem; }
-    h1 { font: 700 clamp(32px, 6vw, 44px)/1.05 "D-DIN", "DIN Alternate", "Bahnschrift", sans-serif; margin: 0 0 .75rem; }
-    p { margin: .5rem 0; color: var(--text-2); }
-    #status { color: var(--text); }
-    ul { list-style: none; padding: 0; margin: 1.5rem 0; border-top: 2px solid var(--text); }
-    li { border-bottom: 1px solid var(--line); }
-    li a { display: flex; align-items: center; min-height: 52px; color: var(--text); font-weight: 600; text-decoration: none; }
-    li a:hover { text-decoration: underline; text-underline-offset: 3px; }
-    a { color: var(--text); text-decoration-color: var(--edge); text-underline-offset: 3px; }
-    :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
-    .fine { font-size: .875rem; }
-  </style>
+  <meta name="theme-color" content="#0b0a12">
+  <link rel="stylesheet" href="../download/install.css">
 </head>
 <body>
   <main>
+    <a class="brand" href="../"><img src="../family/product.svg" width="42" height="42" alt="">Anvil</a>
     <h1>Download Anvil</h1>
     <p id="status">Pick your system below.</p>
     <p>If nothing happens, <a id="manual" href="../#download">start the download here</a>.</p>
@@ -43,6 +27,7 @@
     <p class="fine">Windows installers are unsigned. Compare the SHA-256 digest before opening. The Mac app is signed and notarized. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">Code signing policy</a></p>
     <p class="fine">GitHub update checks are on by default. You can disable them in Settings. <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/PRIVACY-AND-SAFETY.md">Privacy and safety</a></p>
     <p class="fine">Release notes and checksums: <a href="https://github.com/LucianoAdonis/anvil/releases/latest">latest release on GitHub</a>.</p>
+    <a class="first" href="../#how">Run your first benchmark ›</a>
   </main>
   <script src="go.js"></script>
 </body>

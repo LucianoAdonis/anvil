@@ -636,3 +636,33 @@ a.sim-tag.measured::after, a.sim-tag.reported::after { content: ""; width: 5px; 
 html:not([data-windows-signing="signpath"]) [data-signing-when="signpath"],
 html[data-windows-signing="signpath"] [data-signing-when="off"] { display: none; }
 html[lang="es"] .dl-card.current::after { content: "Tu sistema"; }
+
+/* Reading pages and the speed table share the product palette. Leave an explicit
+   light preference in place. The landing page uses its own rail in family/. */
+@font-face { font-family:Jost; font-weight:300 500; font-display:swap; src:url("family/jost-latin.woff2") format("woff2") }
+html:not([data-theme=light]) :is(.blog-page,.sim-page) {
+  color-scheme:dark;
+  --bg:#0b0a12; --bg-alt:#100e19; --surface:#13111d; --surface-2:#221f2e; --sunken:#07060c;
+  --text:#f3f0fa; --text-2:#c9c4d6; --text-3:#a59fbc; --link:#f2a6f3; --steel:#8cc0ee;
+  --line:#35313f; --rule:#51495f; --line-strong:#827994; --accent:#8cc0ee; --accent-2:#b4dcff;
+  --accent-text:#0b0a12; --accent-soft:#243142; --ok:#7fdca2; --warn:#f2c688; --bad:#ff9da2;
+  --logo-tile:transparent; --logo-edge:transparent;
+  background:var(--bg); color:var(--text);
+}
+html:not([data-theme=light]) :is(.blog-page,.sim-page) .nav { background:var(--sunken); border-bottom:1px solid var(--line) }
+html:not([data-theme=light]) :is(.blog-page,.sim-page) .btn.primary { background:#263549; color:var(--text); border:1px solid #6686a4 }
+html:not([data-theme=light]) :is(.blog-page,.sim-page) .btn.primary:hover { background:#334863 }
+html:not([data-theme=light]) :is(.blog-page,.sim-page) .i-sun { display:none }
+html:not([data-theme=light]) :is(.blog-page,.sim-page) .i-moon { display:block }
+:is(.blog-page,.sim-page) :is(h1,h2,.brand) { font-family:Jost,sans-serif; font-weight:400; letter-spacing:-.02em }
+:is(.blog-page,.sim-page) .brand { font-size:24px; font-weight:500 }
+:is(.blog-page,.sim-page) .icon-btn { width:44px; height:44px }
+:is(.blog-page,.sim-page) .btn { min-height:44px }
+:is(.blog-page,.sim-page) :focus-visible { outline:2px solid var(--link); outline-offset:2px }
+html:not([data-theme=light]) .blog-page .prose {
+  padding:clamp(16px,4vw,32px); border-radius:8px; background:#221f2e; color:#dcd8e6;
+  font:400 16.5px/1.72 system-ui,sans-serif; overflow-wrap:anywhere;
+}
+.blog-page .prose :is(p,li) { max-width:62ch }
+.blog-page .prose h2 { font:600 20px/1.4 system-ui,sans-serif }
+.blog-page .prose a { color:var(--link) }

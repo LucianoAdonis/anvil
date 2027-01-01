@@ -6,27 +6,28 @@
 <html lang="es" data-base="../" data-windows-signing="off">
 <head>
   <meta charset="utf-8" />
+  <script src="/domain.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Anvil | Prueba la IA local en tu Mac o PC</title>
   <meta name="description" content="Mide cuánto tarda un modelo local en empezar a responder y a qué velocidad escribe. Compara ajustes en el mismo Mac o PC. Gratis y de código abierto." />
-  <link rel="canonical" href="https://anvil.neorgon.com/es/" />
-  <link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/" />
-  <link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/" />
-  <link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.com/" />
+  <link rel="canonical" href="https://anvil.neorgon.org/es/" />
+  <link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/" />
+  <link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/" />
+  <link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.org/" />
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://anvil.neorgon.com/es/" />
+  <meta property="og:url" content="https://anvil.neorgon.org/es/" />
   <meta property="og:title" content="Anvil | Prueba la IA local en tu Mac o PC" />
   <meta property="og:description" content="Repite la misma prueba antes y después de un cambio en tu IA local. Decide qué ajustes conservar." />
   <meta property="og:site_name" content="Anvil" />
   <meta property="og:locale" content="es_419" />
-  <meta property="og:image" content="https://anvil.neorgon.com/screenshots/site-home-og.png" />
+  <meta property="og:image" content="https://anvil.neorgon.org/screenshots/site-home-og.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Pantalla de inicio de Anvil con este equipo, los motores en marcha y los últimos resultados de benchmark" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Anvil | Prueba la IA local en tu Mac o PC" />
   <meta name="twitter:description" content="Repite la misma prueba antes y después de un cambio en tu IA local. Decide qué ajustes conservar." />
-  <meta name="twitter:image" content="https://anvil.neorgon.com/screenshots/site-home-og.png" />
+  <meta name="twitter:image" content="https://anvil.neorgon.org/screenshots/site-home-og.png" />
   <meta name="author" content="Luciano Adonis" />
   <script type="application/ld+json">
   {
@@ -34,17 +35,17 @@
     "@graph": [
       {
         "@type": "SoftwareApplication",
-        "@id": "https://anvil.neorgon.com/#app",
+        "@id": "https://anvil.neorgon.org/#app",
         "name": "Anvil",
         "description": "Mide cuánto tarda un modelo local en empezar a responder y a qué velocidad escribe. Compara ajustes en el mismo Mac o PC. Gratis y de código abierto.",
-        "url": "https://anvil.neorgon.com/es/",
+        "url": "https://anvil.neorgon.org/es/",
         "inLanguage": "es",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Windows, macOS",
         "downloadUrl": "https://github.com/LucianoAdonis/anvil/releases/latest",
         "softwareHelp": "https://github.com/LucianoAdonis/anvil/tree/main/docs",
-        "screenshot": "https://anvil.neorgon.com/screenshots/home-light.png",
-        "image": "https://anvil.neorgon.com/screenshots/site-home-og.png",
+        "screenshot": "https://anvil.neorgon.org/screenshots/home-light.png",
+        "image": "https://anvil.neorgon.org/screenshots/site-home-og.png",
         "license": "https://opensource.org/licenses/MIT",
         "isAccessibleForFree": true,
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -54,203 +55,173 @@
       },
       {
         "@type": "WebSite",
-        "@id": "https://anvil.neorgon.com/#website",
+        "@id": "https://anvil.neorgon.org/#website",
         "name": "Anvil",
-        "url": "https://anvil.neorgon.com/",
+        "url": "https://anvil.neorgon.org/",
         "inLanguage": ["en", "es"],
-        "about": { "@id": "https://anvil.neorgon.com/#app" }
+        "about": { "@id": "https://anvil.neorgon.org/#app" }
       }
     ]
   }
   </script>
-  <meta name="theme-color" content="#f3f3f1" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#0b0a12" />
   <link rel="icon" href="../favicon.ico" sizes="48x48" />
   <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
   <link rel="manifest" href="../site.webmanifest" />
-  <link rel="preload" href="../fonts/D-DIN-Bold.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="../family/jost-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="../styles.css" />
+  <link rel="stylesheet" href="../family/frame.css">
+  <script defer src="../family/frame.js"></script>
+  <link rel="stylesheet" href="../start.css">
   <script>
-    // Before first paint: the saved theme (if any) and a flag that turns on the scripted layout.
+    // Enable the interactive tour before first paint.
     (function () {
       var d = document.documentElement;
       d.classList.add("js");
-      try { var t = localStorage.getItem("anvil-theme"); if (t === "light" || t === "dark") d.dataset.theme = t; } catch (e) {}
+      d.dataset.theme = "dark";
       // Spanish-language browsers land on es/ once, unless the visitor picked a language with the
       // EN/ES switch (stored as anvil-lang). Links with #anchors keep their anchor.
       try {
         var l = localStorage.getItem("anvil-lang");
         var pref = (navigator.languages && navigator.languages[0]) || navigator.language || "";
-        if (!l && /^es\b/i.test(pref) && d.lang === "en") location.replace("es/" + location.hash);
+        if (!window.anvilMoving && !l && /^es\b/i.test(pref) && d.lang === "en") location.replace("es/" + location.search + location.hash);
       } catch (e) {}
     })();
   </script>
 </head>
 <body>
   <a class="skip" href="#main">Ir al contenido</a>
-
-  <header class="nav" id="nav">
-    <div class="wrap nav-inner">
-      <a class="brand" href="#top" aria-label="Anvil, volver arriba">
-        <img src="../favicon.svg" alt="" width="32" height="32" />
-        <span class="brand-word">Anvil</span>
-      </a>
-      <nav class="nav-links" id="nav-links" aria-label="Principal">
-        <a href="#tour">Recorrido</a>
-        <a href="#features">Funciones</a>
-        <a href="../simulator/" hreflang="en">Simulador <span lang="en">(EN)</span></a>
-        <a href="blog/">Blog</a>
-        <a href="#engines">Motores</a>
-        <a href="#privacy">Privacidad</a>
-        <a href="#faq">Preguntas</a>
-        <a href="https://github.com/LucianoAdonis/anvil/tree/main/docs" data-open-docs>Docs</a>
+  <div class="workbench">
+    <aside class="rail">
+      <a class="identity" href="#top"><img src="../family/product.svg" width="43" height="43" alt=""><span>Anvil<small>una app de Neorgon</small></span></a>
+      <details class="menu"><summary aria-label="Menú" aria-controls="sections"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6H21M3 12H21M3 18H16"/></svg></summary></details>
+      <nav id="sections" aria-label="Secciones">
+        <a href="#top" aria-current="location"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></svg><span>Inicio</span></a>
+        <a href="#how"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4V20H21M9 15V10M14 15V5M19 15V8"/></svg><span>Primera prueba</span></a>
+        <a href="#pilot"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3H15M10 3V10L4 19Q3 21 6 21H18Q21 21 20 19L14 10V3M7 15H17"/></svg><span>Prueba piloto</span></a>
+        <a href="#download"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span>Descargas</span></a>
+        <div class="group" aria-hidden="true"></div>
+        <a href="../simulator/" hreflang="en"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8L20 9h-8Z"/></svg><span>Simulador (EN)</span></a>
+        <a href="#updates"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4H20V20H4ZM8 8H16M8 12H16M8 16H13"/></svg><span>Noticias y motores</span></a>
+        <a href="#privacy"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 21 6V11Q21 18 12 22Q3 18 3 11V6ZM8 12 11 15 16 9"/></svg><span>Privacidad</span></a>
+        <a href="https://github.com/LucianoAdonis/anvil/tree/main/docs" data-open-docs><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg><span>Documentación</span><span aria-hidden="true" class="out">↗</span></a>
+        <a href="../" class="lang" hreflang="en" lang="en"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M2 12H22M12 2Q3 12 12 22Q21 12 12 2"/></svg><span>English</span></a>
+        <a href="https://neorgon.org/"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span>neorgon.org</span><span aria-hidden="true" class="out">↗</span></a>
       </nav>
-      <div class="nav-actions">
-        <a class="icon-btn lang" href="../" hreflang="en" lang="en" aria-label="Read in English" title="Read in English">EN</a>
-        <button class="icon-btn" id="theme-toggle" type="button" aria-label="Cambiar tema" title="Cambiar tema">
-          <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-          <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
-        </button>
-        <a class="icon-btn gh" href="https://github.com/LucianoAdonis/anvil" aria-label="Anvil en GitHub">
-          <svg viewBox="0 0 16 16" aria-hidden="true" class="fill"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
-          <span class="label">GitHub</span>
-        </a>
-        <a class="btn primary small nav-dl" href="#download">Descargar</a>
-        <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="nav-links">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="l1" d="M4 7h16"/><path class="l2" d="M4 12h16"/><path class="l3" d="M4 17h16"/></svg>
-        </button>
-      </div>
-    </div>
-  </header>
-
-  <main id="main">
-    <section class="hero" id="top">
-      <div class="wrap hero-inner">
-        <a class="hero-release" href="blog/anvil-0-13-0/"><strong>v0.13.0</strong> <span>Novedades y cómo participar</span><span aria-hidden="true">→</span></a>
-        <h1>¿Tu IA local responde <span class="hot">más rápido?</span></h1>
-        <p class="lead reveal" style="--d:2">Prueba un modelo que ya usas o busca uno que quepa en tu Mac o PC. Mide cuánto tarda en empezar a responder y a qué velocidad escribe. Cambia un ajuste y repite la misma prueba.</p>
-        <div class="cta reveal" style="--d:3">
-          <a id="primary-download" class="btn primary" href="../download/">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
-            <span>Descarga para tu PC</span>
-          </a>
-          <a class="btn ghost" href="#retest">Ver una prueba real</a>
+    </aside>
+    <div class="workspace">
+      <main id="main" tabindex="-1">
+    <section class="mast" id="top" aria-labelledby="headline">
+      <div>
+        <h1 id="headline">¿Tu IA local es más rápida ahora?</h1>
+        <p class="introduction">Mide cuánto tarda tu modelo en responder y a qué velocidad escribe. Repite la prueba después de actualizar.</p>
+        <div class="actions">
+          <a id="primary-download" href="#download"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span>Descargar Anvil</span></a>
+          <a href="#how">Primera prueba</a>
         </div>
-        <p class="dl-next" id="dl-next" role="status" hidden></p>
-        <p class="fine reveal" style="--d:3" id="primary-note">Gratis y de código abierto (MIT). Windows 10 y 11, y macOS 11 o posterior. Linux solo está disponible como código fuente y aún no se ha probado.</p>
-        <a class="hero-sim reveal" style="--d:3" href="../simulator/" hreflang="en">
-          <svg class="dial" viewBox="0 0 40 40" aria-hidden="true">
-            <path d="M7.3 32.7a18 18 0 1 1 25.4 0" stroke-width="3"/>
-            <path d="M8 20h2m10-12v2m-8.5 1.5 1.4 1.4M30 20h2"/>
-            <path d="M20 20l9-10" stroke-width="2.5"/><circle cx="20" cy="20" r="2" fill="currentColor"/>
-          </svg>
-          <span><strong>Prueba el simulador de velocidad</strong> Estima qué tan rápido correría un modelo en tu equipo (en inglés).</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-        </a>
-
-        <figure class="window hero-shot reveal" style="--d:4">
-          <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span><em>Anvil</em></div>
-          <picture>
-            <source srcset="../screenshots/home-dark.png" media="(prefers-color-scheme: dark)" />
-            <img class="shot" data-shot="home" src="../screenshots/home-light.png" alt="Pantalla de inicio de Anvil con este equipo, la memoria en uso, tres motores corriendo y los últimos resultados de benchmark" width="2560" height="1600" fetchpriority="high" />
-          </picture>
-        </figure>
-
-        <ul class="stats" aria-label="Anvil en números">
-          <li class="reveal"><strong>19</strong><span>motores compatibles</span></li>
-          <li class="reveal" style="--d:1"><strong>35</strong><span>modelos seleccionados en el catálogo</span></li>
-          <li class="reveal" style="--d:2"><strong>22</strong><span>servidores MCP, con fuente</span></li>
-          <li class="reveal" style="--d:3"><strong>0</strong><span>cuentas o telemetría</span></li>
-        </ul>
+        <p id="dl-next" class="dl-next" role="status" hidden></p>
+        <p id="verify-win" class="fine" data-signing-when="off" hidden>Instalador de Windows sin firma. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">Cómo verificarlo ↗</a></p>
       </div>
+      <img class="module-art" src="../family/module.svg" alt="" width="440" height="340">
     </section>
 
-    <section class="section" id="retest" aria-labelledby="retest-title">
-      <div class="wrap retest-grid">
-        <div>
-          <h2 id="retest-title">¿Cuántos agentes de programación usarías a la vez?</h2>
-          <p class="section-lead">Con cuatro agentes simulados logramos la mayor cantidad de tokens por segundo en nuestra RTX 5090. Supongamos que además quieres que el percentil 95 del tiempo por turno (p95) sea inferior a 10 segundos. Con dos agentes se cumplió la meta en la primera prueba.</p>
-          <p class="fine">Qwen3.8 27B UD-Q4_K_XL · llama.cpp b11541 · 4 slots · 8 turnos por agente · razonamiento desactivado tanto en la solicitud como en las respuestas.</p>
-          <a class="link" href="blog/how-many-coding-agents/">Ver la configuración y repetir la prueba</a>
-        </div>
-        <div class="retest-results">
-          <table>
-            <caption>Tiempo por turno en segundos (p95)</caption>
-            <thead><tr><th scope="col">Agentes</th><th scope="col">Prueba 1</th><th scope="col">Prueba 2</th><th scope="col">Prueba 3</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">1</th><td>4,7</td><td>5,2</td><td>5,1</td></tr>
-              <tr><th scope="row">2</th><td>7,5</td><td><strong>17,8</strong></td><td>7,2</td></tr>
-              <tr><th scope="row">4</th><td>12,4</td><td>14,3</td><td>13,9</td></tr>
-            </tbody>
-          </table>
-          <details>
-            <summary>¿Se repitió el resultado con dos agentes?</summary>
-            <p>Solo con un agente se cumplió la meta en las tres pruebas. Con dos se superó el límite en la segunda. Usa <strong>Benchmarks → Multi-agent</strong> en Anvil para encontrar el límite de tu equipo.</p>
-          </details>
-        </div>
+    <section class="launch wrap" id="how" aria-labelledby="how-title" tabindex="-1">
+      <div class="line-title">
+        <h2 id="how-title">Haz tu primera prueba</h2>
+        <a href="#download">Todas las descargas ›</a>
       </div>
-    </section>
-
-    <section class="section alt" id="machines" aria-labelledby="machines-title">
-      <div class="wrap">
-        <header class="section-head reveal">
-          <h2 id="machines-title">Cómo corre en nuestros propios equipos</h2>
-          <p class="section-lead">Velocidad de escritura medida con Anvil en los dos computadores donde lo desarrollamos: uno de escritorio con una tarjeta gráfica grande y un notebook delgado sin ventilador.</p>
-        </header>
-        <ul class="machines">
-          <li class="machine reveal">
-            <img src="../machines/graphics-card.webp" alt="" width="720" height="467" loading="lazy" decoding="async" />
-            <h3>PC con RTX 5090</h3>
-            <p>32 GB de VRAM + 128 GB de RAM, Windows</p>
-            <ul class="machine-speeds">
-              <li><span class="speed"><strong>557</strong> tok/s</span><span class="speed-of">Qwen3.6-35B-A3B<small>Basalt</small></span></li>
-              <li><span class="speed"><strong>324</strong> tok/s</span><span class="speed-of">Mistral 5 Nano 95B<small>Basalt, con parte del modelo en la RAM</small></span></li>
-              <li><span class="speed"><strong>216</strong> tok/s</span><span class="speed-of">Qwen3.8-27B<small>Basalt</small></span></li>
-            </ul>
+      <div class="first-run">
+        <ol class="checklist">
+          <li><h3>Inicia un modelo local</h3>
+            <p>Elige un modelo en <strong>Modelos</strong> y selecciona <strong>Ejecutar</strong>. Si ya tienes uno en marcha, pasa al paso 2.</p>
+            <details><summary>¿Necesitas un modelo o un motor?</summary>
+              <p>Abre <strong>Descubrir</strong> para ver los tamaños. Elige un modelo que quepa en tu equipo y revisa el motor que sugiere Anvil. También puedes configurarlo en <strong>Motores</strong>.</p>
+              <a href="../simulator/" hreflang="en">Estima la velocidad antes de descargar (EN) ›</a>
+            </details>
           </li>
-          <li class="machine reveal" style="--d:1">
-            <img src="../machines/laptop.webp" alt="" width="720" height="615" loading="lazy" decoding="async" />
-            <h3>MacBook Air M4</h3>
-            <p>24 GB de memoria unificada, macOS</p>
-            <ul class="machine-speeds">
-              <li><span class="speed"><strong>17</strong> tok/s</span><span class="speed-of">Qwen3.5-9B<small>LM Studio</small></span></li>
-            </ul>
+          <li><h3>Ejecuta Quick y guarda el resultado</h3>
+            <p>Abre <strong>Benchmarks → Prueba de velocidad → Quick</strong>. Elige el motor activo. Necesitas al menos 4.646 tokens de contexto por solicitud.</p>
           </li>
-        </ul>
-        <div class="machines-foot reveal">
-          <p class="fine">Velocidad de escritura en chat, una solicitud a la vez, sin thinking. RTX 5090: promedio de dos corridas de la suite estándar, modelos de 4 bits con drafting. MacBook Air: una corrida de la suite rápida.</p>
-          <a class="link" href="blog/basalt-vs-llama-cpp-rtx-5090/">Ver todos los motores en la RTX 5090</a>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="how" aria-labelledby="how-title">
-      <div class="wrap">
-        <header class="section-head reveal">
-          <h2 id="how-title">Prueba tu primer chat local</h2>
-          <p class="section-lead">¿Ya tienes un modelo en marcha? Ve directo a <strong>Benchmarks → Speed suite → Quick</strong> en Anvil. Prueba un chat breve y un prompt largo con el mismo modelo.</p>
-        </header>
-        <ol class="steps">
-          <li class="card reveal">
-            <span class="num">1</span>
-            <h3>Elige un modelo</h3>
-            <p>¿Ya tienes un modelo? Elígelo en Models. Si no, compara los tamaños de descarga en Discover. Fits my PC indica que al menos una variante podría caber, a veces con ayuda de la CPU y a menor velocidad.</p>
-          </li>
-          <li class="card reveal" style="--d:1">
-            <span class="num">2</span>
-            <h3>Revisa e inicia</h3>
-            <p>Pulsa Run. Anvil busca un motor compatible, el programa que carga el modelo. Revisa la selección y confirma, o abre Engines para instalar uno.</p>
-          </li>
-          <li class="card reveal" style="--d:2">
-            <span class="num">3</span>
-            <h3>Haz una pregunta</h3>
-            <p>Pulsa Chat with it. Prueba con “¿Qué puedo cocinar con arroz, huevos y zanahorias?”. Luego pregunta “¿Puedo hacerlo en 15 minutos?”.</p>
+          <li><h3>Cambia una sola cosa y repite</h3>
+            <p>Actualiza el motor, abre el resultado guardado y elige <strong>Repetir esta prueba → Ejecutar la repetición</strong>.</p>
+            <details><summary>¿Cómo hago una comparación justa?</summary>
+              <p>Usa el mismo equipo, archivo del modelo, configuración y cupos en paralelo. Deja el razonamiento desactivado. Si cambian los cupos o el razonamiento solicitado u observado, el resultado no es concluyente.</p>
+              <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md#en-español">Guía de comparación ↗</a>
+            </details>
           </li>
         </ol>
+        <figure class="readout">
+          <figcaption>Espera hasta el primer token</figcaption>
+          <p>Apple M4 · llama.cpp · entrada de 4K</p>
+          <div class="timings">
+            <span>Original</span><meter aria-hidden="true" min="0" max="7" value="4.88"></meter><b>4,88 s</b>
+            <span>Actualización</span><meter aria-hidden="true" min="0" max="7" value="5.31"></meter><b>5,31 s</b>
+            <span>Otra vez el original</span><meter aria-hidden="true" min="0" max="7" value="6.87"></meter><b>6,87 s</b>
+          </div>
+          <p>La variación en la versión original superó la diferencia entre versiones. No pudimos determinar cuál era más rápida.</p>
+          <a href="https://github.com/ggml-org/llama.cpp/discussions/36451">Ver las seis pruebas ↗</a>
+          <a class="pilot-link" href="#pilot">Prueba piloto ›</a>
+        </figure>
       </div>
     </section>
 
+    <section class="pilot wrap" id="pilot" aria-labelledby="pilot-title" tabindex="-1">
+      <div>
+        <h2 id="pilot-title">Prueba piloto de llama.cpp</h2>
+        <p>Compara dos versiones en tu equipo. También nos sirve saber si el rendimiento bajó o si el resultado no fue concluyente.</p>
+        <a href="blog/llama-cpp-update/">Ver la guía del piloto ›</a>
+        <a href="blog/anvil-0-13-1/comparison.md" download>Descargar la plantilla ↓</a>
+      </div>
+      <div class="volunteer" data-pilot-until="2027-01-29">
+        <h3>Participa en el piloto de cinco personas</h3>
+        <p>Inscríbete hasta el 28 de enero de 2027. El formulario de GitHub es público. Comparte solo tu plataforma y avance. Omite registros, prompts y rutas de archivos.</p>
+        <a href="https://github.com/LucianoAdonis/anvil/issues/new?template=benchmark-pilot.yml">Inscribirme en GitHub ↗</a>
+      </div>
+      <div class="volunteer" id="pilot-closed" hidden>
+        <h3>Se cerraron las inscripciones</h3>
+        <p>Puedes hacer la comparación en privado con la guía y la plantilla.</p>
+      </div>
+    </section>
+
+    <section class="section alt" id="download" aria-labelledby="download-title">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <h2 id="download-title">Descarga Anvil</h2>
+          <p id="primary-note">Gratis y de código abierto (MIT). Windows 10 y 11, y macOS 11 o posterior. Linux solo está disponible como código fuente y aún no se ha probado.</p>
+          <p class="section-lead" id="release-line">Cada botón descarga el instalador directamente. Las notas de la versión están <a href="https://github.com/LucianoAdonis/anvil/releases/latest">en GitHub</a>.</p>
+        </header>
+        <p class="fine note" id="sign-note" data-signing-when="off">La app para Mac está firmada y notarizada. Las descargas para Windows no están firmadas. SmartScreen puede mostrar una advertencia. Consulta la <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">política de firma de código (Code signing policy)</a> para verificar tu descarga antes de abrirla.</p>
+        <p class="fine note" data-signing-when="signpath">Las versiones para Windows tienen firma de código. Firma de código gratuita de <a href="https://about.signpath.io">SignPath.io</a>, certificado de <a href="https://signpath.org">SignPath Foundation</a>, así que el instalador muestra "SignPath Foundation" como editor. Revisa la <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">política de firma de código</a>. La app para macOS se firma con Developer ID y Apple la notariza.</p>
+        <div class="dl-grid">
+          <div class="dl-card" data-os="windows">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3zM12.5 4.2L21 3v8.5h-8.5zM3 12.5h7.5v7L3 18.5zM12.5 12.5H21V21l-8.5-1.2z"/></svg></span>
+            <h3>Windows</h3>
+            <p class="muted">Windows 10 u 11, x64. Usa el .exe para instalar Anvil para tu usuario. Abre Motores para ver los motores que ya tienes.</p>
+            <a class="link installer" data-asset="windows-setup" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-windows-x64-setup.exe">Instalador (.exe)</a>
+            <a class="link" data-asset="windows-msi" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-windows-x64.msi">Paquete MSI (para todo el equipo, pide administrador)</a>
+            <a class="link" data-asset="windows-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-windows-x64.exe">Herramienta de línea de comandos</a>
+          </div>
+          <div class="dl-card" data-os="macos">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.8-3-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 6.9 1.2 9.2.8 1.1 1.7 2.3 2.8 2.3 1.1 0 1.6-.7 3-.7s1.8.7 3 .7c1.2 0 2-1.1 2.8-2.2.9-1.3 1.2-2.5 1.3-2.6-.1 0-2.4-.9-2.4-3.8zM14.3 5.8c.6-.8 1.1-1.8.9-2.8-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.7-.9 2.7 1 .1 2-.5 2.6-1.3z"/></svg></span>
+            <h3>macOS</h3>
+            <p class="muted">Abre el .dmg y arrastra Anvil a Aplicaciones. Usa GGUF en Intel o Apple Silicon. En Apple Silicon también puedes usar MLX.</p>
+            <a class="link installer" data-asset="mac-dmg" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-macos-universal.dmg">Imagen de disco (.dmg)</a>
+            <a class="link" data-asset="mac-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-macos-universal.dmg">Herramienta de línea de comandos (Apple Silicon e Intel)</a>
+          </div>
+          <div class="dl-card" data-os="source">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg></span>
+            <h3>Compila desde el código</h3>
+            <p class="muted">Rust, Node y pnpm. Funciona en Windows y macOS; en Linux compila en CI, pero no está probado.</p>
+            <a class="link" href="https://github.com/LucianoAdonis/anvil#readme">Instrucciones de compilación</a>
+          </div>
+        </div>
+        <p class="fine"><a href="/licenses/windows/">Windows notices and source code</a></p>
+      </div>
+    </section>
+
+    <div class="wrap archive">
+      <details class="library"><summary>Recorre la app</summary>
     <section class="section alt" id="tour" aria-labelledby="tour-title">
       <div class="wrap">
         <header class="section-head reveal">
@@ -374,6 +345,8 @@
       </div>
     </section>
 
+      </details>
+      <details class="library"><summary>Más funciones</summary>
     <section class="section" id="features" aria-labelledby="features-title">
       <div class="wrap">
         <header class="section-head reveal">
@@ -429,37 +402,8 @@
       </div>
     </section>
 
-    <section class="section" id="simulator" aria-labelledby="simulator-title">
-      <div class="wrap">
-        <div class="sim-teaser reveal">
-          <div class="sim-teaser-copy">
-            <h2 id="simulator-title">¿Qué tan rápido correrá? Revísalo antes de descargar.</h2>
-            <p>Tokens por segundo esperados para tamaños de modelo populares en Macs de M1 a M5, PCs desde una RTX 3060 hasta dos RTX 3090, PCs con memoria compartida y equipos solo con CPU, con llama.cpp, LM Studio, Ollama, MLX y vLLM lado a lado. Medido donde alguien lo corrió, con la fuente enlazada; en el resto, estimaciones marcadas como tales.</p>
-            <ul class="sim-teaser-facts" aria-label="Qué trae el simulador">
-              <li><strong data-sim-count="machines">74</strong>equipos</li>
-              <li><strong data-sim-count="models">14</strong>modelos</li>
-              <li><strong data-sim-count="engines">5</strong>motores</li>
-              <li><strong data-sim-count="measured">56</strong>celdas medidas</li>
-            </ul>
-            <div class="cta">
-              <a class="btn primary" href="../simulator/" hreflang="en">Abrir el simulador de velocidad (en inglés)</a>
-              <a class="btn ghost" href="../simulator/#feel" hreflang="en">¿Cómo se siente cada tok/s?</a>
-            </div>
-          </div>
-          <div class="sim-mini" id="sim-mini">
-            <div class="sim-mini-head">
-              <p class="sim-mini-title">Velocidad de escritura con llama.cpp<span id="sim-mini-sub">Q4_K_M, una solicitud, prompt corto</span></p>
-              <div class="tabs" role="group" aria-label="Tamaño del modelo" id="sim-mini-tabs"></div>
-            </div>
-            <ul class="sim-mini-rows" id="sim-mini-rows" aria-live="polite">
-              <li><span class="sim-mini-name">Abre el simulador para ver la tabla completa de equipos y motores.</span></li>
-            </ul>
-            <p class="sim-mini-foot" id="sim-mini-foot">Aproximado: las estimaciones caen dentro de un ±30% para decode. Tu propio benchmark vale más que cualquier tabla.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
+      </details>
+      <details class="library"><summary>Motores compatibles</summary>
     <section class="section alt" id="engines" aria-labelledby="engines-title">
       <div class="wrap">
         <header class="section-head reveal">
@@ -491,13 +435,111 @@
       </div>
     </section>
 
+      </details>
+      <details class="library"><summary>Estima la velocidad del modelo</summary>
+    <section class="section" id="simulator" aria-labelledby="simulator-title">
+      <div class="wrap">
+        <div class="sim-teaser reveal">
+          <div class="sim-teaser-copy">
+            <h2 id="simulator-title">¿Qué tan rápido correrá? Revísalo antes de descargar.</h2>
+            <p>Tokens por segundo esperados para tamaños de modelo populares en Macs de M1 a M5, PCs desde una RTX 3060 hasta dos RTX 3090, PCs con memoria compartida y equipos solo con CPU, con llama.cpp, LM Studio, Ollama, MLX y vLLM lado a lado. Medido donde alguien lo corrió, con la fuente enlazada; en el resto, estimaciones marcadas como tales.</p>
+            <ul class="sim-teaser-facts" aria-label="Qué trae el simulador">
+              <li><strong data-sim-count="machines">74</strong>equipos</li>
+              <li><strong data-sim-count="models">14</strong>modelos</li>
+              <li><strong data-sim-count="engines">5</strong>motores</li>
+              <li><strong data-sim-count="measured">56</strong>celdas medidas</li>
+            </ul>
+            <div class="cta">
+              <a class="btn primary" href="../simulator/" hreflang="en">Abrir el simulador de velocidad (en inglés)</a>
+              <a class="btn ghost" href="../simulator/#feel" hreflang="en">¿Cómo se siente cada tok/s?</a>
+            </div>
+          </div>
+          <div class="sim-mini" id="sim-mini">
+            <div class="sim-mini-head">
+              <p class="sim-mini-title">Velocidad de escritura con llama.cpp<span id="sim-mini-sub">Q4_K_M, una solicitud, prompt corto</span></p>
+              <div class="tabs" role="group" aria-label="Tamaño del modelo" id="sim-mini-tabs"></div>
+            </div>
+            <ul class="sim-mini-rows" id="sim-mini-rows" aria-live="polite">
+              <li><span class="sim-mini-name">Abre el simulador para ver la tabla completa de equipos y motores.</span></li>
+            </ul>
+            <p class="sim-mini-foot" id="sim-mini-foot">Aproximado: las estimaciones caen dentro de un ±30% para decode. Tu propio benchmark vale más que cualquier tabla.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+      </details>
+      <details class="library"><summary>Resultados con varios agentes</summary>
+    <section class="section" id="retest" aria-labelledby="retest-title">
+      <div class="wrap retest-grid">
+        <div>
+          <h2 id="retest-title">¿Cuántos agentes de programación usarías a la vez?</h2>
+          <p class="section-lead">Con cuatro agentes simulados logramos la mayor cantidad de tokens por segundo en nuestra RTX 5090. Supongamos que además quieres que el percentil 95 del tiempo por turno (p95) sea inferior a 10 segundos. Con dos agentes se cumplió la meta en la primera prueba.</p>
+          <p class="fine">Qwen3.8 27B UD-Q4_K_XL · llama.cpp b11541 · 4 slots · 8 turnos por agente · razonamiento desactivado tanto en la solicitud como en las respuestas.</p>
+          <a class="link" href="blog/how-many-coding-agents/">Ver la configuración y repetir la prueba</a>
+        </div>
+        <div class="retest-results">
+          <table>
+            <caption>Tiempo por turno en segundos (p95)</caption>
+            <thead><tr><th scope="col">Agentes</th><th scope="col">Prueba 1</th><th scope="col">Prueba 2</th><th scope="col">Prueba 3</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">1</th><td>4,7</td><td>5,2</td><td>5,1</td></tr>
+              <tr><th scope="row">2</th><td>7,5</td><td><strong>17,8</strong></td><td>7,2</td></tr>
+              <tr><th scope="row">4</th><td>12,4</td><td>14,3</td><td>13,9</td></tr>
+            </tbody>
+          </table>
+          <details>
+            <summary>¿Se repitió el resultado con dos agentes?</summary>
+            <p>Solo con un agente se cumplió la meta en las tres pruebas. Con dos se superó el límite en la segunda. Usa <strong>Benchmarks → Multi-agent</strong> en Anvil para encontrar el límite de tu equipo.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+      </details>
+      <details class="library"><summary>Resultados de otros equipos</summary>
+    <section class="section alt" id="machines" aria-labelledby="machines-title">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <h2 id="machines-title">Cómo corre en nuestros propios equipos</h2>
+          <p class="section-lead">Velocidad de escritura medida con Anvil en los dos computadores donde lo desarrollamos: uno de escritorio con una tarjeta gráfica grande y un notebook delgado sin ventilador.</p>
+        </header>
+        <ul class="machines">
+          <li class="machine reveal">
+            <img src="../machines/graphics-card.webp" alt="" width="720" height="467" loading="lazy" decoding="async" />
+            <h3>PC con RTX 5090</h3>
+            <p>32 GB de VRAM + 128 GB de RAM, Windows</p>
+            <ul class="machine-speeds">
+              <li><span class="speed"><strong>557</strong> tok/s</span><span class="speed-of">Qwen3.6-35B-A3B<small>Basalt</small></span></li>
+              <li><span class="speed"><strong>324</strong> tok/s</span><span class="speed-of">Mistral 5 Nano 95B<small>Basalt, con parte del modelo en la RAM</small></span></li>
+              <li><span class="speed"><strong>216</strong> tok/s</span><span class="speed-of">Qwen3.8-27B<small>Basalt</small></span></li>
+            </ul>
+          </li>
+          <li class="machine reveal" style="--d:1">
+            <img src="../machines/laptop.webp" alt="" width="720" height="615" loading="lazy" decoding="async" />
+            <h3>MacBook Air M4</h3>
+            <p>24 GB de memoria unificada, macOS</p>
+            <ul class="machine-speeds">
+              <li><span class="speed"><strong>17</strong> tok/s</span><span class="speed-of">Qwen3.5-9B<small>LM Studio</small></span></li>
+            </ul>
+          </li>
+        </ul>
+        <div class="machines-foot reveal">
+          <p class="fine">Velocidad de escritura en chat, una solicitud a la vez, sin thinking. RTX 5090: promedio de dos corridas de la suite estándar, modelos de 4 bits con drafting. MacBook Air: una corrida de la suite rápida.</p>
+          <a class="link" href="blog/basalt-vs-llama-cpp-rtx-5090/">Ver todos los motores en la RTX 5090</a>
+        </div>
+      </div>
+    </section>
+
+      </details>
+    </div>
     <section class="section" id="updates" aria-labelledby="updates-title">
       <div class="wrap">
         <header class="section-head">
           <h2 id="updates-title">Desde Anvil</h2>
-          <a class="link" data-pilot-until="2027-01-29" href="blog/llama-cpp-update/">Participa en el piloto de llama.cpp para cinco personas</a>
+          <a class="link" href="blog/anvil-0-13-1/"><strong>v0.13.1</strong> <span>Novedades y cómo participar</span> ›</a>
         </header>
-        <p class="fine" id="cite">¿Publicas un benchmark? Incluye la versión de Anvil y las dos versiones del motor. <a href="https://doi.org/10.5281/zenodo.25834240">Cita la v0.13.0 en Zenodo</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/CITATION.cff">Archivo de cita</a> · <a href="https://orcid.org/0009-0008-8239-8011">ORCID del autor</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md#en-español">Cómo publicar una comparación</a></p>
+        <p class="fine" id="cite">¿Publicas un benchmark? Incluye la versión de Anvil y las dos versiones del motor. <a href="https://doi.org/10.5281/zenodo.25843091">Cita la v0.13.1 en Zenodo</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/CITATION.cff">Archivo de cita</a> · <a href="https://orcid.org/0009-0008-8239-8011">ORCID del autor</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md#en-español">Cómo publicar una comparación</a></p>
         <div class="feed-columns">
           <div>
             <h3>Novedades y artículos</h3>
@@ -545,45 +587,6 @@
       </div>
     </section>
 
-    <section class="section alt" id="download" aria-labelledby="download-title">
-      <div class="wrap">
-        <header class="section-head reveal">
-          <h2 id="download-title">Descarga Anvil</h2>
-          <p class="section-lead" id="release-line">Cada botón descarga el instalador directamente. Las notas de la versión están <a href="https://github.com/LucianoAdonis/anvil/releases/latest">en GitHub</a>.</p>
-        </header>
-        <div class="dl-grid">
-          <div class="card dl-card reveal" data-os="windows">
-            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3zM12.5 4.2L21 3v8.5h-8.5zM3 12.5h7.5v7L3 18.5zM12.5 12.5H21V21l-8.5-1.2z"/></svg></span>
-            <h3>Windows</h3>
-            <p class="muted">Windows 10 u 11, x64. Usa el .exe para instalar Anvil para tu usuario. Abre Engines para ver los motores que ya tienes.</p>
-            <a class="btn primary" data-asset="windows-setup" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-windows-x64-setup.exe">Instalador (.exe)</a>
-            <a class="link" data-asset="windows-msi" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-windows-x64.msi">Paquete MSI (para todo el equipo, pide administrador)</a>
-            <a class="link" data-asset="windows-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-windows-x64.exe">Herramienta de línea de comandos</a>
-          </div>
-          <div class="card dl-card reveal" style="--d:1" data-os="macos">
-            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.8-3-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 6.9 1.2 9.2.8 1.1 1.7 2.3 2.8 2.3 1.1 0 1.6-.7 3-.7s1.8.7 3 .7c1.2 0 2-1.1 2.8-2.2.9-1.3 1.2-2.5 1.3-2.6-.1 0-2.4-.9-2.4-3.8zM14.3 5.8c.6-.8 1.1-1.8.9-2.8-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.7-.9 2.7 1 .1 2-.5 2.6-1.3z"/></svg></span>
-            <h3>macOS</h3>
-            <p class="muted">Abre el .dmg y arrastra Anvil a Aplicaciones. Usa GGUF en Intel o Apple Silicon. En Apple Silicon también puedes usar MLX.</p>
-            <a class="btn primary" data-asset="mac-dmg" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-macos-universal.dmg">Imagen de disco (.dmg)</a>
-            <a class="link" data-asset="mac-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-macos-universal.zip">Herramienta de línea de comandos (Apple Silicon e Intel)</a>
-          </div>
-          <div class="card dl-card reveal" style="--d:2" data-os="source">
-            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg></span>
-            <h3>Compila desde el código</h3>
-            <p class="muted">Rust, Node y pnpm. Funciona en Windows y macOS; en Linux compila en CI, pero no está probado.</p>
-            <pre><code>git clone https://github.com/LucianoAdonis/anvil
-cd anvil
-pnpm install
-pnpm tauri dev</code></pre>
-            <a class="link" href="https://github.com/LucianoAdonis/anvil#readme">Instrucciones de compilación</a>
-          </div>
-        </div>
-        <p class="fine"><a href="/licenses/windows/">Windows notices and source code</a></p>
-        <p class="fine note" id="sign-note" data-signing-when="off">La app para Mac está firmada y notarizada. Las descargas para Windows no están firmadas. SmartScreen puede mostrar una advertencia. Consulta la <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">política de firma de código (Code signing policy)</a> para verificar tu descarga antes de abrirla.</p>
-        <p class="fine note" data-signing-when="signpath">Las versiones para Windows tienen firma de código. Firma de código gratuita de <a href="https://about.signpath.io">SignPath.io</a>, certificado de <a href="https://signpath.org">SignPath Foundation</a>, así que el instalador muestra "SignPath Foundation" como editor. Revisa la <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">política de firma de código</a>. La app para macOS se firma con Developer ID y Apple la notariza.</p>
-      </div>
-    </section>
-
     <section class="section alt" id="faq" aria-labelledby="faq-title">
       <div class="wrap faq-wrap">
         <header class="section-head reveal">
@@ -624,38 +627,17 @@ pnpm tauri dev</code></pre>
       </div>
     </section>
 
-    <section class="section cta-band" aria-labelledby="cta-title">
-      <div class="wrap">
-        <div class="cta-card reveal">
-          <img src="../favicon.svg" alt="" width="56" height="56" />
-          <h2 id="cta-title">Forja tu IA local</h2>
-          <p>Gratis, de código abierto y tuyo para siempre. Sin cuenta.</p>
-          <div class="cta">
-            <a class="btn primary" href="#download">Descargar Anvil</a>
-            <a class="btn ghost" href="https://github.com/LucianoAdonis/anvil">Dale una estrella en GitHub</a>
-          </div>
-        </div>
-      </div>
-    </section>
   </main>
-
-  <footer class="foot">
-    <div class="wrap foot-inner">
-      <a class="brand" href="#top"><img src="../favicon.svg" alt="" width="24" height="24" /><span>Anvil</span></a>
-      <p class="muted">Código abierto bajo la licencia MIT.</p>
-      <nav class="foot-links" aria-label="Pie de página">
-        <a href="https://github.com/LucianoAdonis/anvil">GitHub</a>
-        <a href="https://github.com/LucianoAdonis/anvil/tree/main/docs" data-open-docs>Documentación</a>
-        <a href="../simulator/" hreflang="en">Simulador de velocidad (en inglés)</a>
-        <a href="blog/">Blog</a>
-        <a href="#updates">Novedades y motores</a>
-        <a href="https://github.com/LucianoAdonis/anvil/releases">Versiones</a>
-        <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">Política de firma de código (Code signing policy)</a>
-        <a href="https://github.com/LucianoAdonis/anvil/issues">Reportar un problema</a>
-      </nav>
+  <footer class="service">
+    <div>
+      <span>Gratis y de código abierto · MIT</span>
+      <a href="https://github.com/LucianoAdonis/anvil">Código fuente ↗</a>
+      <a href="https://github.com/LucianoAdonis/anvil/issues">Informar de un problema ↗</a>
+      <span>Un responsable responde en un plazo de siete días.</span>
     </div>
   </footer>
-
+  </div>
+  </div>
   <!-- Documentation popup. Every link points at a file in this repo. .github/workflows/site-docs.yml
        checks that each linked file still exists and, on the 1st of every month, fails (GitHub emails
        the repo owner) once the review date below is more than 90 days old. To review: check the
@@ -695,7 +677,7 @@ pnpm tauri dev</code></pre>
         <section class="docs-group">
           <h3>Medir</h3>
           <ul>
-            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/SIMULATOR.md"><strong>Simulador de velocidad</strong><span>Velocidad esperada por equipo y motor: el método, los márgenes de error y las fuentes.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/SIMULATOR.md"><strong>Simulador (EN)</strong><span>Expected speed by machine and engine: the method, error bars and sources.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/BENCHMARKS.md"><strong>Benchmarks</strong><span>Tipos de prueba, thinking observado, medición de la GPU y el control de calidad.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MULTI-AGENT.md"><strong>Prueba multiagente</strong><span>Cómo Anvil simula varios agentes de código compartiendo un motor.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/COMMUNITY.md"><strong>Resultados de la comunidad</strong><span>Qué envía la opción de compartir y cómo se comparan los resultados.</span></a></li>
@@ -712,6 +694,5 @@ pnpm tauri dev</code></pre>
   </dialog>
 
   <script src="../script.js"></script>
-  <script type="module" src="../simulator/teaser.js"></script>
 </body>
 </html>

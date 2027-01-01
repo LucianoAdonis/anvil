@@ -43,6 +43,7 @@ describe("documents", () => {
     expect(documentKind({ name: "Contrato.PDF", type: "" })).toBe("pdf");
     expect(documentKind({ name: "download", type: "application/pdf" })).toBe("pdf");
     expect(documentKind({ name: "a.docx", type: "" })).toBe("docx");
+    expect(documentKind({ name: "Budget.XLSM", type: "" })).toBe("xlsx");
     expect(documentKind({ name: "a.md", type: "text/markdown" })).toBeNull();
   });
 
@@ -101,6 +102,16 @@ describe("documents", () => {
     const slide = (t: string) => `<p ${A}><a:p><a:r><a:t>${t}</a:t></a:r></a:p></p>`;
     const file = zip({ "ppt/slides/slide10.xml": slide("ten"), "ppt/slides/slide2.xml": slide("two"), "ppt/notes.xml": "<x/>" });
     expect(await readDocument("pptx", file)).toBe("[Slide 1]\ntwo\n\n[Slide 2]\nten");
+  });
+
+  it("reads a spreadsheet, and says when it is empty", async () => {
+    const book = (rows: string) => zip({
+      "xl/workbook.xml": '<workbook xmlns:r="urn:r"><sheets><sheet name="A" r:id="r1"/></sheets></workbook>',
+      "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>',
+      "xl/worksheets/sheet1.xml": `<worksheet><sheetData>${rows}</sheetData></worksheet>`,
+    });
+    expect(await readDocument("xlsx", book("<row><c><v>7</v></c></row>"))).toBe("[Sheet: A]\n7");
+    await expect(readDocument("xlsx", book(""))).rejects.toThrow("nothing written in its cells");
   });
 
   it("says what is wrong with a file it cannot read", async () => {

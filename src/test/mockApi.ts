@@ -321,6 +321,8 @@ export function mockChatApi() {
     exportChats: vi.fn().mockResolvedValue({ path: "C:/Users/me/Anvil/exports/anvil-chats-20261130-120000.md", text: "# KV cache", chats: 3 }),
     importChats: vi.fn().mockResolvedValue({ chats: 2, folders: 1, memories: 0, renamed: 1 }),
     modelCaps: vi.fn().mockResolvedValue({ vision: false, context_length: 131072, source: "engine" }),
+    visionFile: vi.fn().mockResolvedValue(null),
+    modelReload: vi.fn().mockResolvedValue({ profile: "llamacpp-quick", engine: "llamacpp", base_url: "http://127.0.0.1:8080", pid: null, command: [], reused: true }),
     stream: vi.fn().mockResolvedValue(31),
     presets: vi.fn().mockResolvedValue(structuredClone(f.chatPresetView)),
     presetSave: vi.fn().mockImplementation(async (p: import("../lib/api").ChatPreset) => ({ ...f.chatPresetView, presets: [...f.chatPresetView.presets, { ...p, id: p.id || "p-new", builtin: false }] })),

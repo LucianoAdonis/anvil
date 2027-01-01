@@ -16,3 +16,4 @@ pub mod remove;
 pub mod scan;
 pub mod shared;
 pub mod specialized;
+pub mod vision;

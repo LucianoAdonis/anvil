@@ -2,9 +2,9 @@
 
 **Is your local AI faster now?** Anvil is a free, open-source desktop app and CLI for Windows and macOS. Test the model you already run, change one setting and see what improved. Starting from scratch? Find a model that fits and chat on your own machine. No account or telemetry.
 
-**Website and downloads: https://anvil.neorgon.com/** · [Code signing policy](CODE_SIGNING_POLICY.md)
+**Website and downloads: https://anvil.neorgon.org/** · [Code signing policy](CODE_SIGNING_POLICY.md)
 
-Direct downloads of the newest release: [Windows installer](https://anvil.neorgon.com/download/windows/) · [macOS disk image](https://anvil.neorgon.com/download/macos/) · [all files](https://github.com/LucianoAdonis/anvil/releases/latest)
+Direct downloads of the newest release: [Windows installer](https://anvil.neorgon.org/download/windows/) · [macOS disk image](https://anvil.neorgon.org/download/macos/) · [all files](https://github.com/LucianoAdonis/anvil/releases/latest)
 
 [![Latest release](https://img.shields.io/github/v/release/LucianoAdonis/anvil?label=latest&sort=semver)](https://github.com/LucianoAdonis/anvil/releases/latest) [![ci](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml/badge.svg)](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
@@ -40,7 +40,7 @@ For more control, try a task preset in **Profiles**, or choose **Plain chat** in
 
 ## News and new engine listings
 
-Choose **Refresh feed** on Home or Engines to get news, blog articles and independent engine listings from the [Anvil website](https://anvil.neorgon.com/#updates). The last successful refresh stays available offline. Engine listings link to projects on GitHub and are separate from the install catalog. [How to publish an entry](docs/FEED.md).
+Choose **Refresh feed** on Home or Engines to get news, blog articles and independent engine listings from the [Anvil website](https://anvil.neorgon.org/#updates). The last successful refresh stays available offline. Engine listings link to projects on GitHub and are separate from the install catalog. [How to publish an entry](docs/FEED.md).
 
 ## Share your computer’s performance
 
@@ -57,7 +57,7 @@ Open **Benchmarks → Make a card** after a local speed test. Choose up to five 
 - **Profiles**: one TOML file per engine configuration (context, parallel slots, GPU layers, KV cache, flash attention, thinking on/off, port), turned into `llama-server` / `lms load` arguments and request settings. Advanced options add raw arguments, extra flags and environment variables, with a live preview of the exact command line. **From a command** turns a pasted `llama-server` command into an unsaved profile, or a llama-swap `config.yaml` into one profile per model, and says what works differently in Anvil. Profiles and settings export to and import from one JSON or TOML file.
 - **Benchmarks**: three standard suites (quick, standard, deep) with deterministic prompts, plus one-click run types: a thinking off/on pair, a parallel sweep (1, 2, 4, 8), a 41-question quality check scored automatically, and a multi-agent test ([docs/MULTI-AGENT.md](docs/MULTI-AGENT.md)). Thinking is detected from the responses, not trusted from the request, and comparisons refuse pairs whose requested or observed thinking differs. Runs sample the GPU once a second and flag VRAM near full. A measured engine capability table (JSON schema held, parallel gain, thinking switch honoured) and llmbench import/export. Each suite shows the prompt, output and context size of every test and warns when the loaded context is too small; **Make a card** turns one result, or up to five side by side, into a card that flips (speed on the front, your setup and a QR code on the back) to send as a link or a picture; with no model ready, the page loads one into LM Studio, Ollama or llama.cpp (command shown first) and waits for it. Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 - **English and Spanish**: every page is in both, and the app starts in your computer's language ([docs/LANGUAGES.md](docs/LANGUAGES.md)).
-- **Chat**: a local chat app for the running engine: Markdown replies with highlighted code, many chats with search, pins, folders (each with its own default prompt, model and settings) and memories, per-chat context budget with a token estimate, PDF, Word, PowerPoint and text attachments, questions about a folder of code or documents with the files each answer used, images for vision models, export and import as Markdown or JSON. Saved in the Anvil home; requests go only to your engine ([docs/CHAT.md](docs/CHAT.md)).
+- **Chat**: a local chat app for the running engine: Markdown replies with highlighted code, many chats with search, pins, folders (each with its own default prompt, model and settings) and memories, per-chat context budget with a token estimate, PDF, Word, PowerPoint, Excel and text attachments, questions about a folder of code or documents with the files each answer used, images for vision models, export and import as Markdown or JSON. Saved in the Anvil home; requests go only to your engine ([docs/CHAT.md](docs/CHAT.md)).
 - **Tools**: a sourced catalog of 22 MCP servers (web search and fetch, browser automation, files, git and GitHub, memory, databases, docs lookup, code sandboxes) with privacy and license for each; install and test them with the command shown first, keep one `tools.json`, write their config into LM Studio, Claude Code, OpenCode, Continue, Cline and Zed, pick reusable skills, and let Chat call them with Allow and Deny per call ([docs/TOOLS.md](docs/TOOLS.md)).
 - **Optimize**: settings for a goal (several subagents on one model, a coding agent, extraction, long documents, chat) on this machine, each labelled measured, estimate or rule of thumb, with one-click profile, a multi-agent check and subagent configs for Claude Code and OpenCode; plus a prompt builder that writes a sanitized prompt about your setup for a stronger model ([docs/OPTIMIZE.md](docs/OPTIMIZE.md)).
 - **Speed simulator**: expected decode and prefill speed for 14 model presets (size classes plus named models such as Inkling 2 Mini, Qwen4-35B-A3B, Gemma 4 26B A4B and Qwen3.8 Flash Next) on Macs from M1 to M5, common PC builds by GPU, CPU-only and shared-memory PCs, engine by engine (llama.cpp, LM Studio, Ollama, MLX, vLLM), with measured cells linked to their source, estimates shown as ranges, a This PC row with your own benchmarks, a quantization quality ladder and a "what does tok/s feel like" guide ([docs/SIMULATOR.md](docs/SIMULATOR.md)).
@@ -71,7 +71,7 @@ The benchmark method and the engine findings behind its defaults (thinking off, 
 
 ## Install and update
 
-1. **Install**: download the [Windows installer](https://anvil.neorgon.com/download/windows/) or the [macOS disk image](https://anvil.neorgon.com/download/macos/) from the official release. The Windows installer is currently unsigned. [Check your download](CODE_SIGNING_POLICY.md#verify-a-windows-download) before opening it.
+1. **Install**: download the [Windows installer](https://anvil.neorgon.org/download/windows/) or the [macOS disk image](https://anvil.neorgon.org/download/macos/) from the official release. The Windows installer is currently unsigned. [Check your download](CODE_SIGNING_POLICY.md#verify-a-windows-download) before opening it.
 2. **Update (0.5.0 and newer)**: click the version number at the bottom of the sidebar. Anvil checks for a new release, shows what's new and installs it with one click, then restarts. It also checks on its own at start and every 6 hours (Settings can turn that off), and an "Update ready" button appears in the sidebar when one is waiting. An update waits for running downloads, benchmarks and installs to finish.
 3. **Update from 0.4.x**: those versions cannot update themselves (the update key changed in 0.5.0). Download the installer again and run it over the old copy. Your settings, profiles and models stay.
 
@@ -208,7 +208,9 @@ Sharing is opt-in (Settings). What is sent, how the Convex endpoint protects its
 
 ## Cite Anvil
 
-For **v0.13.0**, cite [Luciano Adonis Villarroel](https://orcid.org/0009-0008-8239-8011) (2026). *Anvil: A desktop app and CLI for running and benchmarking local language models* (v0.13.0). Zenodo. [https://doi.org/10.5281/zenodo.25834240](https://doi.org/10.5281/zenodo.25834240). [Release verification](docs/releases/0.13.0-verification.md) includes the installer checks and archive details.
+For **v0.13.1**, cite [Luciano Adonis Villarroel](https://orcid.org/0009-0008-8239-8011) (2026). *Anvil: A desktop app and CLI for running and benchmarking local language models* (v0.13.1). Zenodo. [https://doi.org/10.5281/zenodo.25843091](https://doi.org/10.5281/zenodo.25843091). [Release verification](docs/releases/0.13.1-verification.md) includes the installer and updater checks, download hashes and archive details.
+
+For v0.13.0, use its [version DOI](https://doi.org/10.5281/zenodo.25834240) and [verification report](docs/releases/0.13.0-verification.md).
 
 Copy the citation for the build you used from **Settings → About → Cite this version of Anvil**. Use that version’s DOI when available or link its exact [GitHub release](https://github.com/LucianoAdonis/anvil/releases). Use the [all-versions DOI](https://doi.org/10.5281/zenodo.25834237) for the project as a whole. See the [citation metadata](CITATION.cff).
 
@@ -231,7 +233,7 @@ Most of `anvil-core`'s parsers and the UI pages were written by a local model (Q
 
 [MIT](LICENSE). The license covers only original repository content. Model weights and third-party software that Anvil downloads remain under their own licenses and terms.
 
-See the [Windows and Mac dependency review](docs/licensing/README.md) and [third-party notices](docs/licensing/THIRD-PARTY-NOTICES.txt) for bundled components. [Download the Windows source archive and notices](https://anvil.neorgon.com/licenses/windows/). From v0.11.4, use `anvil licenses` for an offline copy. In the desktop app, find `THIRD-PARTY-NOTICES.txt` next to the Windows executable or in `Anvil.app/Contents/Resources` on Mac.
+See the [Windows and Mac dependency review](docs/licensing/README.md) and [third-party notices](docs/licensing/THIRD-PARTY-NOTICES.txt) for bundled components. [Download the Windows source archive and notices](https://anvil.neorgon.org/licenses/windows/). From v0.11.4, use `anvil licenses` for an offline copy. In the desktop app, find `THIRD-PARTY-NOTICES.txt` next to the Windows executable or in `Anvil.app/Contents/Resources` on Mac.
 
 ## Screenshots and website
 

@@ -1,0 +1,107 @@
+/* The directory and first-run guide share the Neorgon frame.
+   Existing deep links, article styles, simulator and tour retain their own selectors. */
+html:root, html:root[data-theme] {
+  --bg:var(--night); --bg-alt:var(--night); --text:var(--ink); --text-2:var(--ink-2); --text-3:var(--ink-3);
+  --line:var(--divider); --line-strong:#766f8d; --rule:var(--divider); --link:var(--glow);
+  --steel:#8cc0ee; --accent:var(--steel); --accent-2:#addeff; --accent-text:var(--ink); --accent-soft:#1b2a3b;
+  --surface:var(--pane); --surface-2:var(--dusk); --sunken:var(--rail);
+  --section-y:32px; --head-gap:18px; --nav-h:0px; --sans:var(--ui);
+}
+.workspace h2, .workspace h3 { font:600 20px/1.35 var(--ui); color:var(--ink); letter-spacing:-.018em }
+.workspace h3 { font-size:17px }
+.mast #verify-win, .mast #dl-next { margin:12px 0 0; text-align:left; color:var(--ink-2) }
+.mast #verify-win a, .mast #dl-next a { color:var(--glow) }
+.launch, .pilot, #download, .archive { color:var(--ink-2) }
+.line-title { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0 16px; border-bottom:1px solid var(--divider); padding-bottom:8px }
+.launch a, .pilot a, .checklist summary { color:var(--glow); text-decoration:none; display:inline-flex; align-items:center; min-height:44px; font-size:15px; font-weight:500 }
+.launch a:hover, .pilot a:hover, .checklist summary:hover { text-decoration:underline; text-underline-offset:4px }
+.first-run, .pilot { display:grid; grid-template-columns:minmax(0,1fr) 40%; gap:6%; align-items:start; padding:26px 0 22px }
+.checklist { margin:0; padding:0; list-style:none; counter-reset:step }
+.checklist li { counter-increment:step; position:relative; padding-left:40px }
+.checklist li::before { content:counter(step,decimal-leading-zero); position:absolute; left:0; top:1px; font:700 19px var(--din-display); color:var(--accent) }
+.checklist li + li { margin-top:15px }
+.checklist li:nth-child(2) { margin-bottom:24px }
+.checklist p, .pilot p { margin:6px 0 0; line-height:1.55 }
+.checklist strong { font-weight:600; color:var(--ink) }
+.checklist details[open] { background:var(--dusk); border-radius:6px; padding:0 14px 10px; margin-top:8px }
+.checklist summary, .library > summary { cursor:pointer; list-style:none }
+.checklist summary::after { content:"+"; margin-left:10px }
+.checklist details[open] summary::after { content:"−" }
+.checklist summary::-webkit-details-marker, .library > summary::-webkit-details-marker { display:none }
+.readout { margin:0; padding:22px 22px 12px; background:var(--pane); border-radius:8px; border:1px solid var(--divider); font-size:15px }
+.readout figcaption { color:var(--ink); font-size:17px; font-weight:600; margin-bottom:4px }
+.readout figcaption + p { font-size:14px; color:var(--ink-3) }
+.timings { display:grid; grid-template-columns:auto 1fr auto; gap:12px; align-items:center; font-size:14px; margin:20px 0; font-variant-numeric:tabular-nums }
+.timings b { font:700 19px var(--din-display); color:var(--ink) }
+.timings meter { width:100%; height:9px; appearance:none; background:#322e43; border-radius:2px; border:none; overflow:hidden }
+.timings meter::-webkit-meter-bar { background:#322e43; border:none; border-radius:2px }
+.timings meter::-webkit-meter-optimum-value { background:var(--accent) }
+.timings meter::-moz-meter-bar { background:var(--accent) }
+.pilot { border-block:1px solid var(--divider); padding-block:30px }
+.pilot a { margin-right:14px }
+.pilot .volunteer { padding-left:20px; border-left:2px solid var(--magenta) }
+.volunteer p { font-size:15px }
+.volunteer a { color:var(--ink); font-weight:600 }
+.workspace .section.alt { background:transparent; border:0 }
+#release-line, #primary-note { margin-top:8px; font-size:15px; color:var(--ink-2) }
+#download .dl-grid { display:block; border-top:1px solid var(--divider) }
+#download .dl-card { display:grid; grid-template-columns:25% 1fr; column-gap:20px; row-gap:0; position:relative; padding:18px 0; border-bottom:1px solid var(--divider); box-shadow:none }
+.dl-card .ico { position:absolute; left:0; top:21px; width:22px; height:22px; background:none; color:var(--accent) }
+.dl-card h3 { grid-row:1/span 5; margin:0; padding-left:36px }
+.dl-card .muted { margin-bottom:4px }
+#download .dl-card .link { grid-column:2; margin:0; color:var(--ink-2); text-decoration:none }
+#download .dl-card .installer { color:var(--glow); font-weight:600 }
+#download .dl-card .link::after { content:"↓"; margin-left:8px }
+#download [data-os="source"] .link::after { content:"↗" }
+#download .dl-card a:hover { text-decoration:underline }
+.archive { margin-bottom:12px }
+.library { border-block-end:1px solid var(--divider) }
+.library:first-child { border-top:1px solid var(--divider) }
+.library > summary { min-height:58px; display:flex; align-items:center; justify-content:space-between; color:var(--ink); font-weight:500 }
+.library > summary::after { content:"+"; color:var(--glow); font-size:22px }
+.library[open] > summary::after { content:"−" }
+.archive .wrap { width:100% }
+.archive .section { padding-top:12px }
+.workspace .btn.primary { color:var(--ink); background:#253245; border-color:#6283a7 }
+.workspace .btn.primary:hover { background:#304361 }
+.workspace .btn, .workspace .link { min-height:44px }
+.workspace .link { display:inline-flex; align-items:center }
+#updates, #privacy { border-top:1px solid var(--divider) }
+.feed-columns a { color:var(--glow) }
+@media (min-width:761px) and (max-width:1060px) {
+  .workspace .steps, .workspace .grid-3, .workspace .feed-columns, .workspace .panel, .workspace .sim-grid { grid-template-columns:1fr }
+}
+@media (max-width:970px) {
+  .first-run,.pilot { grid-template-columns:1fr; gap:18px }
+  .pilot .volunteer { border-left:none; border-top:1px solid var(--divider); padding:18px 0 0 }
+  #download .dl-card { grid-template-columns:1fr; gap:3px }
+  .dl-card h3, #download .dl-card .link { grid-area:auto; margin-bottom:6px }
+}
+@media (max-width:760px) {
+  .line-title { padding-bottom:12px }
+  .line-title h2 { font-size:19px }
+  .mast #verify-win { text-align:center }
+  .checklist li { padding-left:31px }
+  .readout { padding:18px 16px 8px }
+  .timings { gap:9px; font-size:13px }
+  .workspace .section { overflow-wrap:anywhere }
+}
+.readout .pilot-link { margin-left:14px }
+#download .fine.note { margin:14px 0; text-align:left; max-width:67ch }
+#download .fine:not(.note) { text-align:left }
+#download .fine a { color:var(--glow) }
+@media(max-width:1150px) {
+  .readout { display:flex; flex-wrap:wrap; align-items:center; column-gap:16px }
+  .readout > :not(a) { flex-basis:100% }
+  .readout .pilot-link { margin-left:0 }
+}
+/* Long localized labels and the tab strips must fit inside a narrow disclosure. */
+.archive .sim-teaser-copy { min-width:0 }
+.archive .cta .btn { white-space:normal; text-align:center; padding-block:10px; max-width:100% }
+.archive .logo.mono { background:color-mix(in srgb,var(--c) 65%,var(--rail)) }
+.archive .tabs button:is([aria-selected=true],[aria-pressed=true]) { background:var(--accent-soft); color:var(--ink) }
+.archive .tabs button { min-height:44px }
+@media (max-width:1120px) {
+  .archive .sim-teaser { grid-template-columns:minmax(0,1fr) }
+  .archive .sim-teaser-facts { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}

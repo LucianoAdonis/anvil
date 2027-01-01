@@ -3,38 +3,38 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <script src="/domain.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Did your llama.cpp update change the wait for the first token? | Anvil</title>
   <meta name="description" content="Join five volunteers comparing one engine update on their own computers. Learn how to measure the wait and writing speed separately." />
-  <link rel="canonical" href="https://anvil.neorgon.com/blog/llama-cpp-update/" />
-  <link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/llama-cpp-update/" />
-  <link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/llama-cpp-update/" />
-  <link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.com/blog/llama-cpp-update/" />
-  <link rel="alternate" type="application/atom+xml" title="Anvil blog: local AI engines and models, measured" href="https://anvil.neorgon.com/blog/feed.xml" />
+  <link rel="canonical" href="https://anvil.neorgon.org/blog/llama-cpp-update/" />
+  <link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/llama-cpp-update/" />
+  <link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/llama-cpp-update/" />
+  <link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.org/blog/llama-cpp-update/" />
+  <link rel="alternate" type="application/atom+xml" title="Anvil blog: local AI engines and models, measured" href="https://anvil.neorgon.org/blog/feed.xml" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Anvil" />
-  <meta property="og:url" content="https://anvil.neorgon.com/blog/llama-cpp-update/" />
+  <meta property="og:url" content="https://anvil.neorgon.org/blog/llama-cpp-update/" />
   <meta property="og:title" content="Did your llama.cpp update change the wait for the first token? | Anvil" />
   <meta property="og:description" content="Join five volunteers comparing one engine update on their own computers. Learn how to measure the wait and writing speed separately." />
   <meta property="og:locale" content="en_US" />
-  <meta property="og:image" content="https://anvil.neorgon.com/screenshots/benchmarks-light.png" />
+  <meta property="og:image" content="https://anvil.neorgon.org/screenshots/benchmarks-light.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta property="article:published_time" content="2026-12-29" />
   <meta property="article:modified_time" content="2026-12-31" />
   <meta property="article:tag" content="benchmarks" />
   <meta property="article:tag" content="llama.cpp" />
   <meta property="article:tag" content="community" />
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Did your llama.cpp update change the wait for the first token?", "description": "Join five volunteers comparing one engine update on their own computers. Learn how to measure the wait and writing speed separately.", "datePublished": "2026-12-29", "dateModified": "2026-12-31", "inLanguage": "en", "mainEntityOfPage": "https://anvil.neorgon.com/blog/llama-cpp-update/", "url": "https://anvil.neorgon.com/blog/llama-cpp-update/", "image": "https://anvil.neorgon.com/screenshots/benchmarks-light.png", "keywords": "benchmarks, llama.cpp, community", "author": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.com/"}, "publisher": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.com/", "logo": {"@type": "ImageObject", "url": "https://anvil.neorgon.com/icon-512.png"}}}</script>
-  <meta name="theme-color" content="#f3f3f1" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)" />
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Did your llama.cpp update change the wait for the first token?", "description": "Join five volunteers comparing one engine update on their own computers. Learn how to measure the wait and writing speed separately.", "datePublished": "2026-12-29", "dateModified": "2026-12-31", "inLanguage": "en", "mainEntityOfPage": "https://anvil.neorgon.org/blog/llama-cpp-update/", "url": "https://anvil.neorgon.org/blog/llama-cpp-update/", "image": "https://anvil.neorgon.org/screenshots/benchmarks-light.png", "keywords": "benchmarks, llama.cpp, community", "author": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.org/"}, "publisher": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.org/", "logo": {"@type": "ImageObject", "url": "https://anvil.neorgon.org/icon-512.png"}}}</script>
+  <meta name="theme-color" content="#0b0a12" />
   <link rel="icon" href="../../favicon.ico" sizes="48x48" />
   <link rel="icon" href="../../favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="../../apple-touch-icon.png" />
-  <link rel="preload" href="../../fonts/D-DIN-Bold.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="../../family/jost-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="../../styles.css" />
   <link rel="stylesheet" href="../../blog/blog.css" />
   <script>
-    // Before first paint: the saved theme (shared with the landing page) and the scripted layout flag.
+    // Before first paint: the saved reading theme and the scripted layout flag.
     (function () {
       var d = document.documentElement;
       d.classList.add("js");
@@ -52,13 +52,14 @@
         <span class="brand-word">Anvil</span>
       </a>
       <nav class="nav-links" id="nav-links" aria-label="Main">
-        <a href="../../#features">Features</a>
+        <a href="../../#how">First benchmark</a>
+        <a href="../../#pilot">Pilot</a>
         <a href="../../simulator/">Simulator</a>
         <a href="../../blog/" class="active">Blog</a>
         <a href="https://github.com/LucianoAdonis/anvil/tree/main/docs">Docs</a>
       </nav>
       <div class="nav-actions">
-        <a class="icon-btn lang" href="../../es/blog/llama-cpp-update/" hreflang="es" lang="es" aria-label="Leer en español" title="Leer en español">ES</a>
+        <a class="icon-btn lang" href="../../es/blog/llama-cpp-update/" hreflang="es" lang="es" aria-label="ES · Leer en español" title="Leer en español">ES</a>
         <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch theme" title="Switch theme">
           <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
           <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
@@ -89,14 +90,14 @@
         <h2>Before you update</h2>
         <p>Pick the question that matters to you. Does a reply start sooner after a long prompt? Does it keep writing as fast? A build can help with one and hurt the other.</p>
         <ol>
-          <li>With your model running, open <strong>Benchmarks → Speed suite → Quick</strong> in Anvil. Allow about 4.5K context per request. Save the result and note the build.</li>
+          <li>With your model running, open <strong>Benchmarks → Speed suite → Quick</strong> in Anvil. Select llama.cpp as the engine. Quick requires at least 4,646 tokens of context per request. If your model and memory allow, use 8,192 per slot for both runs. With multiple slots, check the context available to each one. Save the result and note the build.</li>
           <li>Update only llama.cpp. Keep the same machine, Anvil version, model file, quantization, backend, GPU offload, context, cache policy, sampler and parallel slots. Keep thinking off by default.</li>
           <li>Load the same model, open the original result and select <strong>Repeat this test → Run repeat</strong>. In <strong>What changed</strong>, read the median time to first token in milliseconds and decode speed in tokens per second separately for short chat and the 4K prompt.</li>
         </ol>
         <aside class="note">Keep the sample counts, spread and warnings. If the slots or requested or observed thinking differ, or a setting is uncertain, call it inconclusive. A cached prompt or an early stop can distort the result.</aside>
 
         <h2>Would you keep the update?</h2>
-        <p>Using Anvil v0.13.0? <a href="/blog/anvil-0-13-0/comparison.md" download="anvil-v0.13.0-comparison.md">Download the two-run worksheet</a> with the <a href="https://doi.org/10.5281/zenodo.25834240">version DOI</a>. Fill it in on your own device.</p>
+        <p>Using Anvil v0.13.1? <a href="/blog/anvil-0-13-1/comparison.md" download="anvil-v0.13.1-comparison.md">Download the two-run worksheet</a> with the <a href="https://doi.org/10.5281/zenodo.25843091">version DOI</a>. Fill it in on your own device.</p>
         <p>Tell us what you decided and which step, if any, got in the way. A slowdown, no visible change or an inconclusive test is useful. Use the <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md#share-a-result-if-you-want-to">report template</a> to describe both runs. Publish in your own words or <a href="https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml">submit a benchmark</a> and link it in your thread. We’ll ask before featuring your work.</p>
         <p>Leave out private model names, paths, server addresses, prompts, credentials, raw exports and screenshots. If Anvil fails, <a href="https://github.com/LucianoAdonis/anvil/issues/new?template=bug_report.yml">report the blocked step</a>.</p>
         <p><a href="/#download">Get Anvil</a> · Windows releases are currently unsigned. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">Check the download</a> and follow your device’s security policy.</p>

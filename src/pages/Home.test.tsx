@@ -65,9 +65,9 @@ describe("Home", () => {
     await userEvent.click(screen.getByRole("button", { name: "Español" }));
     expect(screen.getByText("Comparte una tarjeta de benchmark")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^Deja que Anvil/ }));
-    expect(api.openFeedLink).toHaveBeenCalledWith("https://anvil.neorgon.com/es/blog/anvil-tuner-llama-cpp/");
+    expect(api.openFeedLink).toHaveBeenCalledWith("https://anvil.neorgon.org/es/blog/anvil-tuner-llama-cpp/");
     await userEvent.click(screen.getByRole("button", { name: "In English" }));
-    expect(api.openFeedLink).toHaveBeenCalledWith("https://anvil.neorgon.com/blog/english-only/");
+    expect(api.openFeedLink).toHaveBeenCalledWith("https://anvil.neorgon.org/blog/english-only/");
     expect(api.feedRefresh).not.toHaveBeenCalled();
   });
 

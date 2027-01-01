@@ -26,10 +26,9 @@ OUT = ROOT / "site" / "es" / "index.html"
 TEXT: list[tuple[str, str]] = [
     ('Anvil checks GitHub for updates by default and can download an update in the background. Turn checks off in Settings. From v0.13.0 you can also opt out in the welcome guide, and Community waits for you to fetch results unless you chose automatic access.',
      'Por defecto, Anvil busca actualizaciones en GitHub y puede descargarlas en segundo plano. Puedes desactivar las búsquedas en Ajustes. Desde la versión 0.13.0 también puedes hacerlo en la guía de bienvenida. Comunidad espera a que solicites resultados, salvo que hayas elegido el acceso automático.'),
-    ('Publishing a benchmark? Include your Anvil version and both engine builds. <a href="https://doi.org/10.5281/zenodo.25834240">Cite v0.13.0 on Zenodo</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/CITATION.cff">Citation file</a> · <a href="https://orcid.org/0009-0008-8239-8011">Author ORCID</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md">How to report a comparison</a>',
-     '¿Publicas un benchmark? Incluye la versión de Anvil y las dos versiones del motor. <a href="https://doi.org/10.5281/zenodo.25834240">Cita la v0.13.0 en Zenodo</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/CITATION.cff">Archivo de cita</a> · <a href="https://orcid.org/0009-0008-8239-8011">ORCID del autor</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md#en-español">Cómo publicar una comparación</a>'),
+    ('Publishing a benchmark? Include your Anvil version and both engine builds. <a href="https://doi.org/10.5281/zenodo.25843091">Cite v0.13.1 on Zenodo</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/CITATION.cff">Citation file</a> · <a href="https://orcid.org/0009-0008-8239-8011">Author ORCID</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md">How to report a comparison</a>',
+     '¿Publicas un benchmark? Incluye la versión de Anvil y las dos versiones del motor. <a href="https://doi.org/10.5281/zenodo.25843091">Cita la v0.13.1 en Zenodo</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/CITATION.cff">Archivo de cita</a> · <a href="https://orcid.org/0009-0008-8239-8011">ORCID del autor</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md#en-español">Cómo publicar una comparación</a>'),
     ("What’s new and how to take part", "Novedades y cómo participar"),
-    ("Join the five-person llama.cpp pilot", "Participa en el piloto de llama.cpp para cinco personas"),
     # Editorial feed. scripts/site_feed.py fills the lists at publish time.
     (">From Anvil<", ">Desde Anvil<"),
     (">News and articles<", ">Novedades y artículos<"),
@@ -38,7 +37,6 @@ TEXT: list[tuple[str, str]] = [
     ("Independent projects to explore on GitHub. Anvil hasn't tested these engines.",
      "Proyectos independientes para explorar en GitHub. Anvil aún no ha probado estos motores."),
     (">No current listings.<", ">Por ahora no hay motores destacados.<"),
-    (">News and engines<", ">Novedades y motores<"),
     # Head
     ('content="Anvil home screen with this machine, running engines and the latest benchmark results"',
      'content="Pantalla de inicio de Anvil con este equipo, los motores en marcha y los últimos resultados de benchmark"'),
@@ -51,44 +49,73 @@ TEXT: list[tuple[str, str]] = [
     ('content="Run the same test before and after a change to your local AI setup. See which settings to keep."',
      'content="Repite la misma prueba antes y después de un cambio en tu IA local. Decide qué ajustes conservar."'),
     # Structured data (JSON-LD): the Spanish page describes the app in Spanish and points at itself.
-    ('"description": "Measure how long a local model takes to start a reply and how fast it writes. Compare settings on the same Mac or PC. Free and open source.",\n        "url": "https://anvil.neorgon.com/",',
-     '"description": "Mide cuánto tarda un modelo local en empezar a responder y a qué velocidad escribe. Compara ajustes en el mismo Mac o PC. Gratis y de código abierto.",\n        "url": "https://anvil.neorgon.com/es/",\n        "inLanguage": "es",'),
-    # Nav
+    ('"description": "Measure how long a local model takes to start a reply and how fast it writes. Compare settings on the same Mac or PC. Free and open source.",\n        "url": "https://anvil.neorgon.org/",',
+     '"description": "Mide cuánto tarda un modelo local en empezar a responder y a qué velocidad escribe. Compara ajustes en el mismo Mac o PC. Gratis y de código abierto.",\n        "url": "https://anvil.neorgon.org/es/",\n        "inLanguage": "es",'),
+    # Navigation, first benchmark, pilot and section headings.
+    ('a Neorgon app', 'una app de Neorgon'),
+    ('aria-label="Sections"', 'aria-label="Secciones"'),
+    ('aria-label="Menu"', 'aria-label="Menú"'),
+    ('>Overview<', '>Inicio<'),
+    ('>First benchmark<', '>Primera prueba<'),
+    ('>Benchmark pilot<', '>Prueba piloto<'),
+    ('>Downloads<', '>Descargas<'),
+    ('>Speed simulator<', '>Simulador (EN)<'),
+    ('>News &amp; engines<', '>Noticias y motores<'),
+    ('>Privacy<', '>Privacidad<'),
+    ('>Documentation<', '>Documentación<'),
+    ('href="es/" class="lang" hreflang="es" lang="es"', 'href="../" class="lang" hreflang="en" lang="en"'),
+    ('>Español<', '>English<'),
+    ('Is your local AI faster now?', '¿Tu IA local es más rápida ahora?'),
+    ('Measure how long your model takes to start a reply and how fast it writes, then repeat the test after an update.', 'Mide cuánto tarda tu modelo en responder y a qué velocidad escribe. Repite la prueba después de actualizar.'),
+    ('>Download Anvil<', '>Descargar Anvil<'),
+    ('Unsigned Windows installer.', 'Instalador de Windows sin firma.'),
+    ('How to verify it ↗', 'Cómo verificarlo ↗'),
+    ('Run your first benchmark', 'Haz tu primera prueba'),
+    ('All downloads ›', 'Todas las descargas ›'),
+    ('Start a local model', 'Inicia un modelo local'),
+    ('Choose a model in <strong>Models</strong> and select <strong>Run</strong>. Already running one? Skip to step 2.', 'Elige un modelo en <strong>Modelos</strong> y selecciona <strong>Ejecutar</strong>. Si ya tienes uno en marcha, pasa al paso 2.'),
+    ('Need a model or engine?', '¿Necesitas un modelo o un motor?'),
+    ('Open <strong>Discover</strong> to check model sizes. Choose a model that fits, then review the engine Anvil suggests. You can also set one up in <strong>Engines</strong>.', 'Abre <strong>Descubrir</strong> para ver los tamaños. Elige un modelo que quepa en tu equipo y revisa el motor que sugiere Anvil. También puedes configurarlo en <strong>Motores</strong>.'),
+    ('Estimate speed before downloading ›', 'Estima la velocidad antes de descargar (EN) ›'),
+    ('Run Quick and save the result', 'Ejecuta Quick y guarda el resultado'),
+    ('Open <strong>Benchmarks → Speed suite → Quick</strong>. Select the running engine. Allow at least 4,646 context tokens per request.', 'Abre <strong>Benchmarks → Prueba de velocidad → Quick</strong>. Elige el motor activo. Necesitas al menos 4.646 tokens de contexto por solicitud.'),
+    ('Change one thing and repeat', 'Cambia una sola cosa y repite'),
+    ('Update the engine, then open the saved result and choose <strong>Repeat this test → Run repeat</strong>.', 'Actualiza el motor, abre el resultado guardado y elige <strong>Repetir esta prueba → Ejecutar la repetición</strong>.'),
+    ('What makes a fair comparison?', '¿Cómo hago una comparación justa?'),
+    ('Use the same computer, model file, settings and parallel slots. Leave thinking off. If slots or requested or observed thinking differ, treat the result as inconclusive.', 'Usa el mismo equipo, archivo del modelo, configuración y cupos en paralelo. Deja el razonamiento desactivado. Si cambian los cupos o el razonamiento solicitado u observado, el resultado no es concluyente.'),
+    ('Full comparison guide ↗', 'Guía de comparación ↗'),
+    ('Time to first token', 'Espera hasta el primer token'),
+    ('4K prompt</p>', 'entrada de 4K</p>'),
+    ('>Update<', '>Actualización<'),
+    ('Original again', 'Otra vez el original'),
+    ('>4.88 s<', '>4,88 s<'),
+    ('>5.31 s<', '>5,31 s<'),
+    ('>6.87 s<', '>6,87 s<'),
+    ('The original build varied more than the gap between builds. We couldn’t tell which was faster.', 'La variación en la versión original superó la diferencia entre versiones. No pudimos determinar cuál era más rápida.'),
+    ('See all six runs ↗', 'Ver las seis pruebas ↗'),
+    ('The llama.cpp benchmark pilot', 'Prueba piloto de llama.cpp'),
+    ('Compare two builds on your own computer. A slowdown or an inconclusive result helps too.', 'Compara dos versiones en tu equipo. También nos sirve saber si el rendimiento bajó o si el resultado no fue concluyente.'),
+    ('Read the pilot guide ›', 'Ver la guía del piloto ›'),
+    ('Get the worksheet ↓', 'Descargar la plantilla ↓'),
+    ('Join the five-person pilot', 'Participa en el piloto de cinco personas'),
+    ('Volunteer by January 28, 2027. The GitHub form is public. Share your platform and progress only. Leave out logs, prompts and file paths.', 'Inscríbete hasta el 28 de enero de 2027. El formulario de GitHub es público. Comparte solo tu plataforma y avance. Omite registros, prompts y rutas de archivos.'),
+    ('Volunteer on GitHub ↗', 'Inscribirme en GitHub ↗'),
+    ('Enrollment has ended', 'Se cerraron las inscripciones'),
+    ('You can still run the comparison privately using the guide and worksheet.', 'Puedes hacer la comparación en privado con la guía y la plantilla.'),
+    ('Explore the app', 'Recorre la app'),
+    ('More features', 'Más funciones'),
+    ('>Supported engines<', '>Motores compatibles<'),
+    ('Estimate model speed', 'Estima la velocidad del modelo'),
+    ('Multi-agent results', 'Resultados con varios agentes'),
+    ('More hardware results', 'Resultados de otros equipos'),
+    ('Free and open source · MIT', 'Gratis y de código abierto · MIT'),
+    ('Source ↗', 'Código fuente ↗'),
+    ('Report a problem ↗', 'Informar de un problema ↗'),
+    ('A maintainer answers within seven days.', 'Un responsable responde en un plazo de siete días.'),
     ('>Skip to content<', '>Ir al contenido<'),
-    ('aria-label="Anvil, back to top"', 'aria-label="Anvil, volver arriba"'),
-    ('<nav class="nav-links" id="nav-links" aria-label="Main">', '<nav class="nav-links" id="nav-links" aria-label="Principal">'),
-    ('<a href="#tour">Tour</a>', '<a href="#tour">Recorrido</a>'),
-    ('<a href="#features">Features</a>', '<a href="#features">Funciones</a>'),
-    ('<a href="simulator/">Simulator</a>', '<a href="simulator/">Simulador <span lang="en">(EN)</span></a>'),
-    ('<a href="#engines">Engines</a>', '<a href="#engines">Motores</a>'),
-    ('<a href="#privacy">Privacy</a>', '<a href="#privacy">Privacidad</a>'),
-    ('<a href="#faq">FAQ</a>', '<a href="#faq">Preguntas</a>'),
-    ('data-open-docs>Docs</a>', 'data-open-docs>Docs</a>'),
-    ('aria-label="Switch theme" title="Switch theme"', 'aria-label="Cambiar tema" title="Cambiar tema"'),
-    ('aria-label="Anvil on GitHub"', 'aria-label="Anvil en GitHub"'),
-    ('<a class="btn primary small nav-dl" href="#download">Download</a>', '<a class="btn primary small nav-dl" href="#download">Descargar</a>'),
-    ('aria-label="Open menu" aria-expanded', 'aria-label="Abrir menú" aria-expanded'),
-    # Language switch: the English page links to Spanish; here it links back.
-    ('<a class="icon-btn lang" href="es/" hreflang="es" lang="es" aria-label="Leer en español" title="Leer en español">ES</a>',
-     '<a class="icon-btn lang" href="../" hreflang="en" lang="en" aria-label="Read in English" title="Read in English">EN</a>'),
-    # Hero
-    ('<h1>Is your local AI <span class="hot">faster now?</span></h1>',
-     '<h1>¿Tu IA local responde <span class="hot">más rápido?</span></h1>'),
-    ("Test a model you already use or find one that fits your Mac or PC. Measure the wait for the first token and how fast the model writes. Change one setting and run the same test again.",
-     "Prueba un modelo que ya usas o busca uno que quepa en tu Mac o PC. Mide cuánto tarda en empezar a responder y a qué velocidad escribe. Cambia un ajuste y repite la misma prueba."),
-    ("<span>Download for your PC</span>", "<span>Descarga para tu PC</span>"),
-    ('<a class="btn ghost" href="#retest">See a real test</a>', '<a class="btn ghost" href="#retest">Ver una prueba real</a>'),
+    ("Benchmark pilot ›", "Prueba piloto ›"),
     ("Free and open source (MIT). Windows 10 and 11, and macOS 11 or later. Linux is source-only and untested.",
      "Gratis y de código abierto (MIT). Windows 10 y 11, y macOS 11 o posterior. Linux solo está disponible como código fuente y aún no se ha probado."),
-    ('<span><strong>Try the speed simulator</strong> Estimate how fast a model could run on your hardware.</span>',
-     '<span><strong>Prueba el simulador de velocidad</strong> Estima qué tan rápido correría un modelo en tu equipo (en inglés).</span>'),
-    ('alt="Anvil home screen with this machine, memory in use, three running engines and the latest benchmark results"',
-     'alt="Pantalla de inicio de Anvil con este equipo, la memoria en uso, tres motores corriendo y los últimos resultados de benchmark"'),
-    ('aria-label="Anvil in numbers"', 'aria-label="Anvil en números"'),
-    ("<span>engines supported</span>", "<span>motores compatibles</span>"),
-    ("<span>curated models in the hub</span>", "<span>modelos seleccionados en el catálogo</span>"),
-    ("<span>MCP tool servers, sourced</span>", "<span>servidores MCP, con fuente</span>"),
-    ("<span>accounts or telemetry</span>", "<span>cuentas o telemetría</span>"),
     # Reference runs
     ("How many coding agents would you run?", "¿Cuántos agentes de programación usarías a la vez?"),
     ("Four simulated agents wrote the most tokens per second on our RTX 5090. Suppose you also want the 95th percentile of turn times (p95) under 10 seconds. Two agents passed on the first try.",
@@ -104,19 +131,6 @@ TEXT: list[tuple[str, str]] = [
     (">Run 3<", ">Prueba 3<"),
     ("Only one agent stayed under the limit in all three runs. Two missed it on the second run. Try <strong>Benchmarks → Multi-agent</strong> in Anvil to find the limit on your machine.",
      "Solo con un agente se cumplió la meta en las tres pruebas. Con dos se superó el límite en la segunda. Usa <strong>Benchmarks → Multi-agent</strong> en Anvil para encontrar el límite de tu equipo."),
-    ("Already running a model? Go straight to <strong>Benchmarks → Speed suite → Quick</strong> in Anvil. Test a short chat and a long prompt with the same model.",
-     "¿Ya tienes un modelo en marcha? Ve directo a <strong>Benchmarks → Speed suite → Quick</strong> en Anvil. Prueba un chat breve y un prompt largo con el mismo modelo."),
-    # How
-    ("Try your first local chat", "Prueba tu primer chat local"),
-    ("<h3>Choose a model</h3>", "<h3>Elige un modelo</h3>"),
-    ("Already have a model? Pick it in Models. Otherwise, open Discover and compare download sizes. Fits my PC means at least one variant may fit, sometimes with slower CPU offload.",
-     "¿Ya tienes un modelo? Elígelo en Models. Si no, compara los tamaños de descarga en Discover. Fits my PC indica que al menos una variante podría caber, a veces con ayuda de la CPU y a menor velocidad."),
-    ("<h3>Review and run</h3>", "<h3>Revisa e inicia</h3>"),
-    ('Select Run. Anvil checks for a compatible engine, the program that loads the model. Review the choice and confirm, or open Engines to set one up.',
-     'Pulsa Run. Anvil busca un motor compatible, el programa que carga el modelo. Revisa la selección y confirma, o abre Engines para instalar uno.'),
-    ("<h3>Ask a question</h3>", "<h3>Haz una pregunta</h3>"),
-    ("Select Chat with it. Try “What can I cook with rice, eggs and carrots?” Then ask “Can I make it in 15 minutes?”",
-     "Pulsa Chat with it. Prueba con “¿Qué puedo cocinar con arroz, huevos y zanahorias?”. Luego pregunta “¿Puedo hacerlo en 15 minutos?”."),
     # Tour
     ("Everything for local models, in one window", "Todo para modelos locales, en una sola ventana"),
     ("Built for people starting out, with every setting still within reach for people who like to tune.",
@@ -266,7 +280,7 @@ TEXT: list[tuple[str, str]] = [
     ('<h2 id="download-title">Get Anvil</h2>', '<h2 id="download-title">Descarga Anvil</h2>'),
     ('Each button downloads the installer directly. Release notes are <a href="https://github.com/LucianoAdonis/anvil/releases/latest">on GitHub</a>.',
      'Cada botón descarga el instalador directamente. Las notas de la versión están <a href="https://github.com/LucianoAdonis/anvil/releases/latest">en GitHub</a>.'),
-    ("Windows 10 or 11, x64. Use the .exe for a per-user install, then open Engines to check for an existing engine.", "Windows 10 u 11, x64. Usa el .exe para instalar Anvil para tu usuario. Abre Engines para ver los motores que ya tienes."),
+    ("Windows 10 or 11, x64. Use the .exe for a per-user install, then open Engines to check for an existing engine.", "Windows 10 u 11, x64. Usa el .exe para instalar Anvil para tu usuario. Abre Motores para ver los motores que ya tienes."),
     (">Installer (.exe)</a>", ">Instalador (.exe)</a>"),
     (">MSI package (per machine, needs admin)</a>", ">Paquete MSI (para todo el equipo, pide administrador)</a>"),
     (">Command-line tool (Apple Silicon and Intel)</a>", ">Herramienta de línea de comandos (Apple Silicon e Intel)</a>"),
@@ -307,18 +321,6 @@ TEXT: list[tuple[str, str]] = [
      'Las versiones actuales todavía no tienen firma de código, así que Windows no reconoce al editor. El código fuente y el proceso de compilación son públicos en GitHub. Las versiones firmadas para Windows vienen a través del programa SignPath Foundation (<a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">política de firma de código</a>).'),
     ("Windows installers are signed by SignPath Foundation, which checks that they were built from Anvil's public source code on GitHub (<a href=\"https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md\">code signing policy</a>). A new signature can still meet SmartScreen's \"not commonly downloaded\" warning for a few days after a release, until enough people have downloaded it. An antivirus warning on a signed file is worth reporting to us and to the antivirus vendor.",
      "Los instaladores de Windows los firma SignPath Foundation, que verifica que se compilaron desde el código público de Anvil en GitHub (<a href=\"https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md\">política de firma de código</a>). Una firma nueva igual puede recibir el aviso de SmartScreen de \"no se descarga con frecuencia\" durante algunos días después de una versión, hasta que suficientes personas la hayan descargado. Si tu antivirus advierte sobre un archivo firmado, vale la pena reportarlo a nosotros y al fabricante del antivirus."),
-    # Closing band and footer
-    ("Forge your local AI setup", "Forja tu IA local"),
-    ("Free, open source, and yours to keep. No account needed.", "Gratis, de código abierto y tuyo para siempre. Sin cuenta."),
-    ('<a class="btn primary" href="#download">Download Anvil</a>', '<a class="btn primary" href="#download">Descargar Anvil</a>'),
-    ('href="https://github.com/LucianoAdonis/anvil">Star on GitHub</a>', 'href="https://github.com/LucianoAdonis/anvil">Dale una estrella en GitHub</a>'),
-    ("Open source under the MIT license.", "Código abierto bajo la licencia MIT."),
-    ('aria-label="Footer"', 'aria-label="Pie de página"'),
-    ('data-open-docs>Documentation</a>', 'data-open-docs>Documentación</a>'),
-    ('<a href="simulator/">Speed simulator</a>', '<a href="simulator/">Simulador de velocidad (en inglés)</a>'),
-    ('/releases">Releases</a>', '/releases">Versiones</a>'),
-    ('CODE_SIGNING_POLICY.md">Code signing policy</a>', 'CODE_SIGNING_POLICY.md">Política de firma de código (Code signing policy)</a>'),
-    ('/issues">Report a problem</a>', '/issues">Reportar un problema</a>'),
     # Docs dialog (the documents themselves are in English, so the dialog says so)
     ('<h2 id="docs-title">Documentation</h2>', '<h2 id="docs-title">Documentación</h2>'),
     ("Plain-language guides, kept in the repository next to the code.", "Guías en palabras simples, en el repositorio junto al código. Por ahora están en inglés."),
@@ -351,7 +353,7 @@ TEXT: list[tuple[str, str]] = [
 
 # Paths in the English page that are relative to site/; the Spanish page lives one folder down.
 RELATIVE = ("favicon.ico", "favicon.svg", "apple-touch-icon.png", "site.webmanifest", "styles.css", "script.js",
-            "fonts/", "screenshots/", "engines/", "machines/", "simulator/", "card/", "download/")
+            "family/", "start.css", "fonts/", "screenshots/", "engines/", "machines/", "simulator/", "card/", "download/")
 
 
 def build(html: str) -> str:
@@ -372,10 +374,12 @@ def build(html: str) -> str:
     # "(en inglés)" notes are in TEXT. Drop both when it gets a Spanish version.
     html = re.sub(r'(href="\.\./simulator/(?:#[\w-]+)?")', r'\1 hreflang="en"', html)
 
+    html = html.replace('docs/REPEAT-FIELD-GUIDE.md">Guía de comparación', 'docs/REPEAT-FIELD-GUIDE.md#en-español">Guía de comparación')
+
     # The Spanish page's own identity.
     html = html.replace('<html lang="en" data-windows-signing=', '<html lang="es" data-base="../" data-windows-signing=')
-    html = html.replace('<link rel="canonical" href="https://anvil.neorgon.com/" />', '<link rel="canonical" href="https://anvil.neorgon.com/es/" />')
-    html = html.replace('<meta property="og:url" content="https://anvil.neorgon.com/" />', '<meta property="og:url" content="https://anvil.neorgon.com/es/" />')
+    html = html.replace('<link rel="canonical" href="https://anvil.neorgon.org/" />', '<link rel="canonical" href="https://anvil.neorgon.org/es/" />')
+    html = html.replace('<meta property="og:url" content="https://anvil.neorgon.org/" />', '<meta property="og:url" content="https://anvil.neorgon.org/es/" />')
     html = html.replace('<meta property="og:locale" content="en_US" />', '<meta property="og:locale" content="es_419" />')
     banner = "<!-- Generated from site/index.html by scripts/site-es.py. Edit the English page and the script, not this file. -->\n"
     return html.replace("<!doctype html>\n", "<!doctype html>\n" + banner, 1)

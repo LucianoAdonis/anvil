@@ -40,16 +40,16 @@ describe("Benchmarks: suite context", () => {
     const row = within(table).getByText("prefill-4k").closest("tr")!;
     expect(row).toHaveTextContent("4K");
     expect(row).toHaveTextContent("128");
-    expect(row).toHaveTextContent("4.5K");
-    expect(screen.getByLabelText("Context this suite needs")).toHaveTextContent("Needs at least 4.5K of context");
-    expect(screen.getByRole("option", { name: "quick (needs 4.5K context)" })).toBeInTheDocument();
+    expect(row).toHaveTextContent("4646");
+    expect(screen.getByLabelText("Context this suite needs")).toHaveTextContent("Needs at least 4646 of context");
+    expect(screen.getByRole("option", { name: "quick (needs 4646 context)" })).toBeInTheDocument();
   });
 
   it("warns before a run when the loaded context is too small", async () => {
     vi.mocked(api.enginesDetect).mockResolvedValue([{ ...loadedLms, models: [{ ...loadedLms.models[0], context_length: 4096 }] }]);
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<Benchmarks />);
-    expect(await screen.findByText(/loaded with 4K of context; this suite needs 4.5K/)).toBeInTheDocument();
+    expect(await screen.findByText(/loaded with 4K of context; this suite needs 4646/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^run$/i }));
     expect(confirm).toHaveBeenCalled();
     expect(api.benchRun).not.toHaveBeenCalled();

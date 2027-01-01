@@ -36,7 +36,7 @@ function FeedRow({ item, language, open, hide }: {
   const title = item.kind === "engine" ? item.name : item.title[lang];
   const body = item.kind === "engine" ? item.description[lang] : item.kind === "news" ? item.body[lang] : null;
   const url = item.kind === "engine" ? "https://github.com/" + item.repo
-    : item.kind === "article" ? "https://anvil.neorgon.com/" + (lang === "es" ? "es/" : "") + "blog/" + item.id + "/" : null;
+    : item.kind === "article" ? "https://anvil.neorgon.org/" + (lang === "es" ? "es/" : "") + "blog/" + item.id + "/" : null;
   return (
     <li>
       <div className="feed-meta">
@@ -138,7 +138,7 @@ export default function AnvilFeed({ enginesOnly = false }: { enginesOnly?: boole
         <Button size="sm" variant="ghost" onClick={switchLanguage} title={t("Change feed language")}>
           {language === "en" ? "Español" : "English"}
         </Button>
-        <Button size="sm" icon="refresh" loading={busy} onClick={() => void refresh()} title={t("Check anvil.neorgon.com for news and engine listings")}>
+        <Button size="sm" icon="refresh" loading={busy} onClick={() => void refresh()} title={t("Check anvil.neorgon.org for news and engine listings")}>
           {t("Refresh feed")}
         </Button>
       </>}

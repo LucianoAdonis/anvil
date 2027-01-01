@@ -7,10 +7,13 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use anvil_core::engines::install;
+use anvil_core::engines::runstate::ManagedRecord;
 use anvil_core::engines::model_ops::{self, EngineLocalModel, ModelOpsSupport, PullProgress, RunPlan, RunTarget};
 use anvil_core::engines::start_guard::StartDecision;
 use anvil_core::engines::presence::{self, EnginePresence};
 use anvil_core::engines::{detect, EngineKind, EngineStatus};
+use anvil_core::library::vision::VisionFile;
+use anvil_core::profiles::Profile;
 use anvil_core::secrets::{KeyEntry, KeyStore};
 use anvil_core::{hf, Error, Result};
 use serde::Serialize;
@@ -756,6 +759,48 @@ pub async fn model_unload(app: AppHandle, state: State<'_, AppState>, kind: Engi
         }
         _ => Err(Error::Invalid(format!("Anvil cannot unload models from {} yet", kind.display_name()))),
     }
+}
+
+/// Anvil's own llama.cpp run that serves `model` at `base_url`, with the profile it was started
+/// from. `None` for a server Anvil did not start.
+fn own_llama_run(state: &AppState, base_url: &str, model: &str) -> Option<(ManagedRecord, Profile)> {
+    use anvil_core::engines::start_guard::{expected_ids, same_model};
+    state
+        .running
+        .records()
+        .into_iter()
+        .filter(|r| r.is_live() && r.engine == EngineKind::LlamaCpp && anvil_core::engines::runstate::same_endpoint(&r.base_url, base_url))
+        .filter_map(|r| r.profile.clone().map(|p| (r, p)))
+        .find(|(r, p)| r.loaded.iter().any(|id| id == model) || (r.pid.is_some() && expected_ids(p).iter().any(|id| same_model(EngineKind::LlamaCpp, id, model))))
+}
+
+/// The vision file that would let a running model read pictures (`library::vision`), for a model
+/// Anvil started and whose profile leaves the vision projector on Auto.
+#[tauri::command]
+pub async fn chat_vision_file(state: State<'_, AppState>, base_url: String, model: String) -> Result<Option<VisionFile>> {
+    let Some((_, profile)) = own_llama_run(&state, &base_url, &model) else { return Ok(None) };
+    if profile.mmproj_choice() != anvil_core::profiles::Mmproj::Auto {
+        return Ok(None);
+    }
+    let files = crate::commands::library_files_async(&state, &state.store.settings()?).await;
+    let Some(path) = crate::router_run::model_path(&profile, &files) else { return Ok(None) };
+    let (root, dir) = (state.store.root.clone(), state.store.models_dir());
+    tokio::task::spawn_blocking(move || anvil_core::library::vision::for_model(&path, &dir, &anvil_core::library::hub::load(&root))).await.map_err(|e| Error::Other(e.to_string()))
+}
+
+/// Stop the run that serves `model` and start it again from the same profile, so it takes a
+/// vision file that was put beside the model meanwhile.
+#[tauri::command]
+pub async fn chat_model_reload(app: AppHandle, state: State<'_, AppState>, base_url: String, model: String) -> Result<StartedEngine> {
+    let (rec, profile) = own_llama_run(&state, &base_url, &model).ok_or_else(|| Error::Other("Anvil did not start this model; load it again where it was started".into()))?;
+    let own_server = rec.pid.is_some();
+    crate::commands::stop_run(&app, &state, &rec.key).await?;
+    for id in &rec.loaded {
+        if !crate::router_run::wait_unloaded(&state, &rec.base_url, id).await {
+            return Err(Error::Other(format!("\"{id}\" is still being unloaded from the llama.cpp router; try again in a moment")));
+        }
+    }
+    crate::commands::resolve_and_start(&app, &state, &profile, crate::commands::StartOpts { own_server, ..Default::default() }).await
 }
 
 /// A target named only by its file name (from a suggestion or Discover) gets its library path.

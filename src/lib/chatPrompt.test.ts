@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMemory, StoredMessage } from "./api";
-import { activeMemories, composeSystemPrompt, effectiveSettings, messageText, planRequest, roomForAttachment, shortWhen, stableStart, titleFrom, toRich, IMAGE_TOKENS } from "./chatPrompt";
+import { activeMemories, composeSystemPrompt, effectiveSettings, messageText, planRequest, imageTokens, roomForAttachment, shortWhen, stableStart, titleFrom, toRich, IMAGE_TOKENS } from "./chatPrompt";
 
 const msg = (role: "user" | "assistant", content: string, extra: Partial<StoredMessage> = {}): StoredMessage => ({
   id: `${role}-${content}`, role, content, reasoning: "", attachments: [], model: null, stats: null, error: null, created_at: "", ...extra,
@@ -10,7 +10,7 @@ const mem = (text: string, folder_id: string | null, enabled = true): ChatMemory
 describe("chat prompt", () => {
   it("resolves settings chat over folder over defaults", () => {
     const s = effectiveSettings({ temperature: 0.2, system_prompt: null }, { system_prompt: "Folder prompt", model: "m1", temperature: 0.9, thinking: "on" });
-    expect(s).toEqual({ engine_url: null, model: "m1", system_prompt: "Folder prompt", temperature: 0.2, thinking: "on", max_tokens: 4096, history: null, use_memories: true });
+    expect(s).toEqual({ engine_url: null, model: "m1", system_prompt: "Folder prompt", temperature: 0.2, thinking: "on", max_tokens: 4096, max_tokens_set: false, history: null, use_memories: true });
     expect(effectiveSettings({}).thinking).toBe("off");
     expect(effectiveSettings({ system_prompt: "" }, { system_prompt: "x" }).system_prompt).toBe("");
   });
@@ -124,6 +124,24 @@ describe("chat prompt", () => {
     expect(p.breakdown.system + p.breakdown.memories + p.breakdown.history + p.breakdown.newest).toBe(p.promptTokens);
   });
 
+  it("leaves room to ask in a small context, and asks for no more than fits", () => {
+    const hi = [msg("user", "hi")];
+    const standard = effectiveSettings({});
+    for (const context of [2048, 4096, 8192]) {
+      const p = planRequest(hi, standard, [], context);
+      expect(p.overflow).toBe(false);
+      expect(p.reserve).toBe(Math.floor(context / 3));
+      // A short question can still get a long reply.
+      expect(p.replyTokens).toBeGreaterThan(Math.min(4000, context * 0.9));
+      expect(p.replyTokens + p.promptTokens).toBeLessThanOrEqual(context);
+    }
+    // Nothing changes where there is plenty, or where the context is not known.
+    for (const context of [32768, null]) expect(planRequest(hi, standard, [], context)).toMatchObject({ reserve: 4096, replyTokens: 4096 });
+    // A number someone chose is kept, as long as there is anything left to ask with.
+    expect(planRequest(hi, effectiveSettings({ max_tokens: 6000 }), [], 8192)).toMatchObject({ reserve: 6000, replyTokens: 6000, overflow: false });
+    expect(planRequest(hi, effectiveSettings({}, { max_tokens: 9000 }), [], 8192)).toMatchObject({ reserve: 6144, overflow: false });
+  });
+
   it("drops the oldest messages to fit the context and flags overflow", () => {
     const long = "x".repeat(4000); // about 1000 tokens
     const conv = [msg("user", long), msg("assistant", long), msg("user", "short")];
@@ -139,6 +157,18 @@ describe("chat prompt", () => {
 
     const img = planRequest([msg("user", "", { attachments: [{ kind: "image", name: "i", mime: "image/png", data: "data:image/png;base64,A" }] })], effectiveSettings({}), [], null);
     expect(img.promptTokens).toBeGreaterThanOrEqual(IMAGE_TOKENS);
+  });
+
+  it("counts a picture by its size, between a small one and a page of a scan", () => {
+    const url = (type: string, bytes: number[]) => `data:image/${type};base64,${btoa(String.fromCharCode(...bytes, ...Array(12).fill(0)))}`;
+    // JPEG: a first part of 4 bytes, then the size (1415 high, 1000 wide).
+    const jpeg = (h: number, w: number) => url("jpeg", [0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, 0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255]);
+    expect(imageTokens(jpeg(1415, 1000))).toBe(1382);
+    expect(imageTokens(jpeg(4000, 3000))).toBe(1400);
+    expect(imageTokens(jpeg(100, 100))).toBe(IMAGE_TOKENS);
+    expect(imageTokens(url("png", [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 4, 0, 0, 0, 4, 0]))).toBe(1024);
+    expect(imageTokens("data:image/webp;base64,AAAA")).toBe(IMAGE_TOKENS);
+    expect(imageTokens("data:image/jpeg;base64,!!")).toBe(IMAGE_TOKENS);
   });
 
   it("makes short titles and list times", () => {

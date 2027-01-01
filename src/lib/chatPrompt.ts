@@ -12,6 +12,8 @@ export interface EffectiveSettings {
   temperature: number | null;
   thinking: Thinking;
   max_tokens: number;
+  /** The chat or its folder sets `max_tokens`; false or absent: it is only the default. */
+  max_tokens_set?: boolean;
   history: number | null;
   use_memories: boolean;
 }
@@ -35,6 +37,7 @@ export function effectiveSettings(chat: ChatSettings, folder?: ChatSettings | nu
     temperature: pick(chat.temperature, f.temperature),
     thinking: pick(chat.thinking, f.thinking) ?? "off",
     max_tokens: pick(chat.max_tokens, f.max_tokens) ?? DEFAULT_MAX_TOKENS,
+    max_tokens_set: pick(chat.max_tokens, f.max_tokens) !== null,
     history: pick(chat.history, f.history),
     use_memories: pick(chat.use_memories, f.use_memories) ?? true,
   };
@@ -55,6 +58,15 @@ export function composeSystemPrompt(base: string, memories: ChatMemory[]): strin
   return parts.join("\n\n");
 }
 
+/**
+ * Tokens kept free for the reply while deciding what fits. The default for long contexts would
+ * fill a small one (4096 tokens is all an engine such as Ollama may load a model with) and leave
+ * no room to ask anything, so it gives way; a number someone chose does so only at the end.
+ */
+export function replyReserve(s: Pick<EffectiveSettings, "max_tokens" | "max_tokens_set">, context: number | null): number {
+  return context === null ? s.max_tokens : Math.min(s.max_tokens, Math.floor(context * (s.max_tokens_set ? 0.75 : 1 / 3)));
+}
+
 /** About four characters per token: a planning estimate, not the engine's tokenizer. */
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
@@ -69,8 +81,34 @@ export function messageText(m: Pick<StoredMessage, "content" | "attachments">): 
   return [...blocks, m.content].filter((s) => s.trim() !== "").join("\n\n");
 }
 
+/** Width times height of a PNG or JPEG data URL, from its first bytes; null when they do not say. */
+function pixels(url: string): number | null {
+  const base64 = /^data:image\/(?:png|jpeg);base64,([^]{0,4096})/.exec(url)?.[1];
+  if (!base64) return null;
+  let b: string;
+  try {
+    b = atob(base64.slice(0, base64.length - (base64.length % 4)));
+  } catch {
+    return null;
+  }
+  const u16 = (i: number) => b.charCodeAt(i) * 256 + b.charCodeAt(i + 1);
+  if (b.startsWith("\x89PNG")) return (u16(16) * 65536 + u16(18)) * (u16(20) * 65536 + u16(22)) || null;
+  // JPEG: skip its parts until the one that holds the size.
+  for (let i = 2; i + 9 < b.length && b.charCodeAt(i) === 0xff; i += 2 + u16(i + 2)) {
+    const part = b.charCodeAt(i + 1);
+    if (part >= 0xc0 && part <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(part)) return u16(i + 5) * u16(i + 7);
+  }
+  return null;
+}
+
+/** About one token for each 32 by 32 pixels, up to a page of a scan: engines shrink larger ones. */
+export function imageTokens(url: string): number {
+  const n = pixels(url);
+  return n === null ? IMAGE_TOKENS : Math.round(Math.min(1400, Math.max(IMAGE_TOKENS, n / 1024)));
+}
+
 export function messageTokens(m: Pick<StoredMessage, "content" | "attachments">): number {
-  return estimateTokens(messageText(m)) + m.attachments.filter((a) => a.kind === "image").length * IMAGE_TOKENS + 4;
+  return estimateTokens(messageText(m)) + m.attachments.reduce((n, a) => n + (a.kind === "image" ? imageTokens(a.data) : 0), 0) + 4;
 }
 
 /** Tool results of replies older than the newest one with tools are cut to this many characters. */
@@ -142,7 +180,7 @@ export function roomForAttachment(draft: Pick<StoredMessage, "content" | "attach
   if (context === null) return null;
   const system = composeSystemPrompt(s.system_prompt, s.use_memories ? memories : []);
   const rest = { ...draft, attachments: draft.attachments.map((a, i) => (i === index ? { ...a, data: "" } : a)) };
-  const tokens = context - s.max_tokens - (system ? estimateTokens(system) + 4 : 0) - messageTokens(rest);
+  const tokens = context - replyReserve(s, context) - (system ? estimateTokens(system) + 4 : 0) - messageTokens(rest);
   return Math.max(0, Math.floor(tokens * DOCUMENT_SHARE) * 4);
 }
 
@@ -160,12 +198,16 @@ export interface RequestPlan {
   droppedFiles: string[];
   /** Even the newest message plus the reply budget does not fit the context. */
   overflow: boolean;
+  /** Most tokens the reply may take: what was asked for, or what the prompt leaves of the context. */
+  replyTokens: number;
+  /** Of those, the tokens kept free whatever the conversation grows to. */
+  reserve: number;
 }
 
 /**
  * The messages to send for a conversation that ends with the user's newest message.
  * Assistant messages that failed or are empty are skipped. `history` keeps only the last N
- * messages; a known `context` drops the oldest until the prompt plus `max_tokens` fits,
+ * messages; a known `context` drops the oldest until the prompt plus the room for a reply fits,
  * moving the cut in steps (`TRIM_STEP`) so the engine's prompt cache keeps working.
  * The newest message is always sent.
  */
@@ -186,7 +228,8 @@ export function planRequest(conversation: StoredMessage[], s: EffectiveSettings,
 
   let start = 0;
   if (s.history !== null && s.history > 0) start = Math.max(0, usable.length - s.history);
-  const budget = context !== null ? context - s.max_tokens - systemTokens : Infinity;
+  const reserve = replyReserve(s, context);
+  const budget = context !== null ? context - reserve - systemTokens : Infinity;
   let used = costs.slice(start).reduce((a, b) => a + b, 0);
   let minStart = start;
   let fit = used;
@@ -216,6 +259,9 @@ export function planRequest(conversation: StoredMessage[], s: EffectiveSettings,
     dropped: start,
     droppedFiles: usable.slice(0, start).flatMap((m) => m.attachments.filter((a) => !a.from_folder).map((a) => a.name)),
     overflow: used > budget,
+    // The prompt is an estimate, and some engines refuse a prompt and a reply that pass the context together.
+    replyTokens: context === null ? s.max_tokens : Math.max(reserve, Math.min(s.max_tokens, Math.floor(context - (systemTokens + used) * 1.25))),
+    reserve,
   };
 }
 

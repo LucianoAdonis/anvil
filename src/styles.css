@@ -1406,9 +1406,9 @@ kbd {
 .chat-page .composer { position: sticky; bottom: 0; }
 .composer-editing { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); margin-bottom: 6px; }
 .composer > .notice { margin-bottom: 8px; }
-.attachments { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.attachments { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; max-height: 92px; overflow-y: auto; }
 .attachment { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; padding: 4px 4px 4px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); font-size: 12px; }
-.attachment img { width: 28px; height: 28px; object-fit: cover; border-radius: var(--radius-sm); }
+.attachment img { width: 28px; height: 28px; object-fit: cover; object-position: top; border-radius: var(--radius-sm); }
 .attachment-pages { white-space: nowrap; }
 .attachment button { background: none; border: 0; padding: 3px; border-radius: var(--radius-sm); color: var(--text-3); cursor: pointer; display: grid; place-items: center; }
 .attachment button:hover { color: var(--text); background: var(--surface); }
@@ -1671,6 +1671,18 @@ kbd {
 .chat-folder-head .menu-anchor { opacity: 0.6; }
 .chat-folder-head:hover .menu-anchor, .chat-folder-head:focus-within .menu-anchor { opacity: 1; }
 .msg-action.danger:hover { color: var(--bad); }
+/* Several answers to one message: always in view, or nobody knows they are there. */
+.msg-actions.stay { opacity: 1; }
+.msg-answers { display: inline-flex; align-items: center; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.msg-action.flip svg { transform: rotate(180deg); }
+.msg-menu .btn { font-size: 12px; font-weight: 400; color: var(--text-3); padding: 3px 7px; height: auto; min-height: 0; }
+.msg-menu .menu { max-height: min(320px, 50vh); overflow-y: auto; left: 0; right: auto; }
+.compare-question { max-height: 4.5em; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 12px; color: var(--text-2); }
+.compare-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; align-items: start; }
+.compare-columns section { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 12px 14px; min-width: 0; }
+.compare-columns section.shown { border-color: var(--text-2); }
+.compare-columns h3 { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.compare-columns .bubble { padding: 6px 0; }
 .toast > .btn { flex: none; align-self: center; }
 
 .avatar.custom { overflow: hidden; border: 1px solid var(--line); background: var(--sunken); color: var(--text); }

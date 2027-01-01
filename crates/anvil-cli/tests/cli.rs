@@ -20,6 +20,12 @@ fn help_and_version() {
     let h = anvil(&["--help"]);
     assert!(h.status.success());
     assert!(text(&h).contains("anvil profiles show <name>"));
+    let help = text(&h);
+    for command in ["anvil change ", "anvil targets "] {
+        let section = help.split_once(command).unwrap().1.split("\n  anvil ").next().unwrap();
+        assert!(section.contains("at least one positive target"), "{section}");
+        assert!(section.contains("--first-ms") && section.contains("--reply-ms") && section.contains("--min-tps"));
+    }
     let v = anvil(&["--version"]);
     assert!(v.status.success());
     assert_eq!(String::from_utf8_lossy(&v.stdout).trim(), format!("anvil {}", env!("CARGO_PKG_VERSION")));

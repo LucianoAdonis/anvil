@@ -1,0 +1,28 @@
+---
+slug: anvil-0-13-1
+title: Check your setup before a repeat with Anvil v0.13.1
+description: Quick now shows its exact context requirement. Read the comparison in Spanish, check a target from the CLI and verify the Windows and Mac downloads.
+date: 2026-12-31
+tags: release, benchmarks, llama.cpp
+---
+<p class="tldr"><strong>Anvil v0.13.1 is available for Windows and Mac.</strong> Quick needs at least <strong>4,646 tokens per slot</strong>. Anvil now shows that exact number. A server with 8,192 tokens split evenly across two slots gives each request 4,096, which falls short.</p>
+<p><a href="/#download">Download Anvil</a> · <a href="https://github.com/LucianoAdonis/anvil/releases/tag/v0.13.1">Release notes and files</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/releases/0.13.1-verification.md">Installer checks and SHA-256 hashes</a></p>
+
+<h2>Before you update llama.cpp</h2>
+<ol>
+  <li>Open <strong>Benchmarks → Speed suite → Quick</strong>. Choose llama.cpp, confirm the loaded model and check the context per slot. If you change a setting to make Quick fit, save a new baseline before updating.</li>
+  <li>Keep the computer, Anvil version, model file, backend, offload, context, cache, sampler and parallel slots the same. Leave thinking off for both runs. Change only the llama.cpp build.</li>
+  <li>Open the saved result and choose <strong>Repeat this test → Run repeat</strong>. Compare time to first token and writing speed separately for short chat and the 4K prompt. All five Quick measurements and their explanations are now available in Spanish.</li>
+</ol>
+<p>If the result surprises you, try the original build again with the same settings and the same pause between runs. If its timing also changes substantially, the comparison is inconclusive. Keep the warnings and each attempt in the <a href="comparison.md" download="anvil-v0.13.1-comparison.md">v0.13.1 worksheet</a>.</p>
+
+<h2>More changes in this patch</h2>
+<p>The CLI help for <code>anvil change</code> and <code>anvil targets</code> now explains how to set a positive target. For example, <code>--first-ms 500</code> sets a half-second limit for the first token. Chat now offers examples when you start a conversation. Folder questions, network error messages and small-window layouts also received fixes.</p>
+
+<h2>Install or update</h2>
+<p>Already using Anvil? Click the version in the sidebar to check for updates. If automatic checks are on, Anvil can download the update in the background. You confirm installation and restart. We verified fresh installs and upgrades from v0.13.0 on Windows, Intel Mac and Apple Silicon.</p>
+<p>Both Mac disk images are signed and notarized. The Windows installers and CLI are unsigned. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">Check the Windows download</a> against its published hash.</p>
+
+<h2>Try a comparison or help with the guide</h2>
+<p><a href="/blog/llama-cpp-update/">Join the five-person pilot</a> by January 28, 2027, while places remain. Signup on GitHub is public. Measurements can stay on your computer. You can also <a href="https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml">submit a public comparison</a> or <a href="https://github.com/LucianoAdonis/anvil/blob/main/CONTRIBUTING.md#first-contribution-without-an-installation">suggest a clearer instruction</a> in English or Spanish.</p>
+<p>For results measured with this version, cite <a href="https://orcid.org/0009-0008-8239-8011">Luciano Adonis Villarroel (ORCID)</a>, Anvil v0.13.1 (2026), <a href="https://doi.org/10.5281/zenodo.25843091">Zenodo DOI 10.5281/zenodo.25843091</a>. Include both engine builds.</p>

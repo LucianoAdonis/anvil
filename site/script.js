@@ -4,45 +4,43 @@
 (function () {
   var REPO = "LucianoAdonis/anvil";
   var root = document.documentElement;
-  // The Spanish page (es/index.html) sets lang="es" and data-base="../" so the shared script finds
-  // the screenshots one folder up and speaks Spanish in the strings it writes.
-  var BASE = root.getAttribute("data-base") || "";
+  // Read the language from the page so generated notices match the interface.
   var ES = (root.lang || "").slice(0, 2) === "es";
   var T = ES ? {
-    closeMenu: "Cerrar menú", openMenu: "Abrir menú", play: "Reproducir el recorrido", pause: "Pausar el recorrido",
-    started: "<strong>La descarga empezó.</strong> ",
+    play: "Reproducir el recorrido", pause: "Pausar el recorrido",
     runWin: function (f) { return "Cuando termine, ejecuta <code>" + f + "</code>."; },
     smartscreen: 'El instalador de Windows no está firmado. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">Verifica la descarga</a> antes de abrirlo.',
     mac: "Abre la imagen de disco y arrastra Anvil a Aplicaciones. El desarrollador firma la app con Developer ID y Apple la notariza.",
     dlWin: "Descargar para Windows", dlMac: "Descargar para macOS", sendLink: "Envía el enlace a tu computador",
     handheldNote: "Anvil es una app de escritorio para Windows 10 y 11 y macOS 11 o posterior. Gratis y de código abierto (MIT).",
     shareText: "Anvil, una app de escritorio gratuita para correr modelos de IA locales",
-    copied: "<strong>Enlace copiado.</strong> ", openOn: "Abre <code>anvil.neorgon.com/download</code> en tu PC con Windows o en tu Mac y se descarga el instalador correcto.",
+    copied: "<strong>Enlace copiado.</strong> ", openOn: "Abre <code>anvil.neorgon.org/download</code> en tu PC con Windows o en tu Mac y se descarga el instalador correcto.",
     note: function (tag, mb) { return tag + ", " + mb + ". Gratis y de código abierto (MIT). Windows 10 y 11, y macOS 11 o posterior."; },
     release: function (tag, date) { return ["Última versión: " + tag + (date ? ", publicada el " + date : "") + ". Las notas de la versión están ", "en GitHub", "."]; },
     locale: "es-CL",
   } : {
-    closeMenu: "Close menu", openMenu: "Open menu", play: "Play the tour", pause: "Pause the tour",
-    started: "<strong>Your download has started.</strong> ",
+    play: "Play the tour", pause: "Pause the tour",
     runWin: function (f) { return "Run <code>" + f + "</code> when it finishes."; },
     smartscreen: 'The Windows installer is unsigned. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">Check your download</a> before opening it.',
     mac: "Open the disk image and drag Anvil into Applications. The developer signs the app with Developer ID. Apple notarizes it.",
     dlWin: "Download for Windows", dlMac: "Download for macOS", sendLink: "Send the link to your computer",
     handheldNote: "Anvil is a desktop app for Windows 10 and 11 and macOS 11 or later. Free and open source (MIT).",
     shareText: "Anvil, a free desktop app for running local AI models",
-    copied: "<strong>Link copied.</strong> ", openOn: "Open <code>anvil.neorgon.com/download</code> on your Windows PC or Mac and the right installer starts.",
+    copied: "<strong>Link copied.</strong> ", openOn: "Open <code>anvil.neorgon.org/download</code> on your Windows PC or Mac and the right installer starts.",
     note: function (tag, mb) { return tag + ", " + mb + ". Free and open source (MIT). Windows 10 and 11, and macOS 11 or later."; },
     release: function (tag, date) { return ["Latest release: " + tag + (date ? ", published " + date : "") + ". Release notes are ", "on GitHub", "."]; },
     locale: "en-GB",
   };
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  var darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
   // The Pages build supplies the same rows as /feed/v1.json. Check UTC dates at
   // reading time so scheduling and expiry work between deployments.
   var today = new Date().toISOString().slice(0, 10);
   document.querySelectorAll("[data-pilot-until]").forEach(function (link) {
-    if (today >= link.dataset.pilotUntil) link.hidden = true;
+    if (today >= link.dataset.pilotUntil) {
+      link.hidden = true;
+      document.getElementById("pilot-closed").hidden = false;
+    }
   });
   document.querySelectorAll(".feed-columns ul").forEach(function (list) {
     var current = Array.from(list.children).filter(function (row) {
@@ -65,71 +63,35 @@
     list.after(toggle);
   });
 
-  // ---- Theme: system by default, the toggle stores an explicit choice. ----
-  function effectiveTheme() {
-    return root.dataset.theme || (darkQuery.matches ? "dark" : "light");
-  }
-  // Screenshots come in light and dark. <picture> handles the system theme without JS; when the
-  // visitor overrides it, point both the <source> and the <img> at the chosen variant.
-  function syncShots() {
-    var t = effectiveTheme();
-    document.querySelectorAll("img.shot[data-shot]").forEach(function (img) {
-      var file = BASE + "screenshots/" + img.dataset.shot + "-" + t + ".png";
-      var src = img.parentElement && img.parentElement.querySelector("source");
-      if (src) src.srcset = file;
-      if (img.getAttribute("src") !== file) img.setAttribute("src", file);
-    });
-  }
-  var toggle = document.getElementById("theme-toggle");
-  if (toggle) {
-    toggle.addEventListener("click", function () {
-      var next = effectiveTheme() === "dark" ? "light" : "dark";
-      root.dataset.theme = next;
-      try { localStorage.setItem("anvil-theme", next); } catch (e) {}
-      syncShots();
-    });
-  }
-  darkQuery.addEventListener && darkQuery.addEventListener("change", function () { if (!root.dataset.theme) syncShots(); });
-  if (root.dataset.theme) syncShots();
-
   // The EN/ES switch remembers the choice, so a Spanish browser isn't sent back to es/.
   document.querySelectorAll("a.lang[hreflang]").forEach(function (a) {
     a.addEventListener("click", function () { try { localStorage.setItem("anvil-lang", a.getAttribute("hreflang")); } catch (e) {} });
   });
 
-  // ---- Nav: shadow once scrolled, a menu on narrow screens, the current section highlighted. ----
-  var nav = document.getElementById("nav");
-  var menuBtn = document.getElementById("menu-btn");
-  function onScroll() { nav.classList.toggle("scrolled", window.scrollY > 8); }
-  window.addEventListener("scroll", onScroll, { passive: true });
-  onScroll();
-  function setMenu(open) {
-    nav.classList.toggle("open", open);
-    menuBtn.setAttribute("aria-expanded", String(open));
-    menuBtn.setAttribute("aria-label", open ? T.closeMenu : T.openMenu);
+  // Only request the simulator dataset when the visitor opens the estimate.
+  // Its fallback links work even if the optional module cannot be loaded.
+  var estimates = document.getElementById("simulator").closest("details");
+  function loadEstimates() {
+    if (!estimates.open) return;
+    estimates.removeEventListener("toggle", loadEstimates);
+    import("./simulator/teaser.js").catch(function () {
+      estimates.addEventListener("toggle", loadEstimates);
+    });
   }
-  menuBtn.addEventListener("click", function () { setMenu(!nav.classList.contains("open")); });
-  document.querySelectorAll(".nav-links a").forEach(function (a) { a.addEventListener("click", function () { setMenu(false); }); });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && nav.classList.contains("open")) { setMenu(false); menuBtn.focus(); } });
-  document.addEventListener("click", function (e) { if (nav.classList.contains("open") && !nav.contains(e.target)) setMenu(false); });
-  window.matchMedia("(min-width: 961px)").addEventListener("change", function (m) { if (m.matches) setMenu(false); });
+  estimates.addEventListener("toggle", loadEstimates);
+  loadEstimates();
 
-  if ("IntersectionObserver" in window) {
-    var links = {};
-    document.querySelectorAll('.nav-links a[href^="#"]').forEach(function (a) { links[a.getAttribute("href").slice(1)] = a; });
-    var spy = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        var a = links[en.target.id];
-        if (!a) return;
-        if (en.isIntersecting) {
-          Object.keys(links).forEach(function (k) { links[k].classList.remove("active"); });
-          a.classList.add("active");
-        }
-      });
-    }, { rootMargin: "-45% 0px -50% 0px" });
-    Object.keys(links).forEach(function (id) { var s = document.getElementById(id); if (s) spy.observe(s); });
-
+  // Preserve older deep links into sections in the reference library.
+  function revealSection() {
+    var target = document.getElementById(location.hash.slice(1));
+    var group = target && target.closest("details.library");
+    if (group && !group.open) {
+      group.open = true;
+      target.scrollIntoView();
+    }
   }
+  window.addEventListener("hashchange", revealSection);
+  revealSection();
 
   // ---- Product tour: a carousel. Tabs are its pagination (WAI-ARIA tabs, arrow keys move between
   // them); it advances on its own every few seconds while it is on screen, and pauses on hover, on
@@ -141,7 +103,7 @@
   var playBtn = document.getElementById("tour-play");
   var current = 0;
   var SLIDE_MS = 7000;
-  var userPaused = reduceMotion.matches; // no autoplay for people who asked for less motion
+  var userPaused = true; // The visitor starts the optional tour.
   var hover = false, focusIn = false, onScreen = false;
 
   function panelOf(i) { return document.getElementById(tabs[i].getAttribute("aria-controls")); }
@@ -246,7 +208,7 @@
   }
   if (docs) {
     document.querySelectorAll("[data-open-docs]").forEach(function (a) {
-      a.addEventListener("click", function (e) { if (openDocs()) { e.preventDefault(); setMenu(false); } });
+      a.addEventListener("click", function (e) { if (openDocs()) e.preventDefault(); });
     });
     docs.querySelectorAll("[data-close-docs]").forEach(function (b) { b.addEventListener("click", closeDocs); });
     docs.addEventListener("cancel", function (e) { e.preventDefault(); closeDocs(); });
@@ -304,24 +266,23 @@
   var nextBox = document.getElementById("dl-next");
   var note = document.getElementById("primary-note");
   function say(html) { if (!nextBox) return; nextBox.innerHTML = html; nextBox.hidden = false; }
-  // What happens after the click: the download has started, and what the first launch will ask.
+  // What happens after the click: how to verify or open the installer.
   function afterDownload(kind) {
     if (kind === "windows") {
-      say(T.started + (signed ? T.runWin(winFile) : T.smartscreen));
+      say(signed ? T.runWin(winFile) : T.smartscreen);
     } else if (kind === "macos") {
-      say(T.started + T.mac);
+      say(T.mac);
     }
   }
-  var card = document.querySelector('.dl-card[data-os="' + os + '"]');
-  if (card) card.classList.add("current");
   var primary = document.getElementById("primary-download");
   var primaryLabel = primary.querySelector("span") || primary;
   // The hero button downloads this system's installer straight away (no stop at /download/):
   // the plain-name file of the latest release, replaced below by the exact file when the API
   // answers.
   var STABLE = "https://github.com/" + REPO + "/releases/latest/download/";
-  var SHORT = "https://anvil.neorgon.com/download/";
+  var SHORT = "https://anvil.neorgon.org/download/";
   if (os === "windows") {
+    document.getElementById("verify-win").hidden = signed;
     primaryLabel.textContent = T.dlWin;
     primary.href = STABLE + "Anvil-windows-x64-setup.exe";
   } else if (os === "macos") {

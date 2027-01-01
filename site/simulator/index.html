@@ -6,30 +6,31 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <script src="/domain.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Speed simulator: how fast local AI models run on Macs and PCs | Anvil</title>
   <meta name="description" content="Reference speeds for local AI models: decode and prefill tokens per second for 14 popular models and sizes on 74 Macs, PC GPU builds, shared-memory PCs and CPU-only machines, with llama.cpp, LM Studio, Ollama, MLX and vLLM. Measured cells link their source; the rest are labelled estimates." />
-  <link rel="canonical" href="https://anvil.neorgon.com/simulator/" />
+  <link rel="canonical" href="https://anvil.neorgon.org/simulator/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Anvil" />
-  <meta property="og:url" content="https://anvil.neorgon.com/simulator/" />
+  <meta property="og:url" content="https://anvil.neorgon.org/simulator/" />
   <meta property="og:title" content="Anvil speed simulator: how fast will a local model run on your machine?" />
   <meta property="og:description" content="Tokens per second for 14 popular models and sizes on 74 Macs and PC builds, engine by engine. Measured where someone ran it, labelled estimates everywhere else." />
-  <meta property="og:image" content="https://anvil.neorgon.com/screenshots/site-simulator-og.png" />
+  <meta property="og:image" content="https://anvil.neorgon.org/screenshots/site-simulator-og.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="The Anvil speed simulator table: machines as rows, engines as columns, tokens per second in each cell" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Anvil speed simulator: how fast will a local model run on your machine?" />
   <meta name="twitter:description" content="Tokens per second for 14 popular models and sizes on 74 Macs and PC builds, engine by engine. Measured where someone ran it, labelled estimates everywhere else." />
-  <meta name="twitter:image" content="https://anvil.neorgon.com/screenshots/site-simulator-og.png" />
+  <meta name="twitter:image" content="https://anvil.neorgon.org/screenshots/site-simulator-og.png" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "Dataset",
     "name": "Anvil speed simulator: local LLM tokens per second by machine and engine",
     "description": "Reference speeds for local AI models: decode and prefill tokens per second for 14 popular models and sizes on Macs from M1 to M5, PC GPU builds, shared-memory PCs and CPU-only machines, with llama.cpp, LM Studio, Ollama, MLX and vLLM. Measured cells link their source; the rest are estimates shown as ranges.",
-    "url": "https://anvil.neorgon.com/simulator/",
+    "url": "https://anvil.neorgon.org/simulator/",
     "keywords": ["local LLM", "tokens per second", "LLM inference speed", "llama.cpp", "MLX", "Ollama", "LM Studio", "vLLM", "Apple Silicon", "GPU"],
     "license": "https://opensource.org/licenses/MIT",
     "isAccessibleForFree": true,
@@ -38,22 +39,21 @@
     "distribution": {
       "@type": "DataDownload",
       "encodingFormat": "application/json",
-      "contentUrl": "https://anvil.neorgon.com/simulator/simulator.json"
+      "contentUrl": "https://anvil.neorgon.org/simulator/simulator.json"
     }
   }
   </script>
-  <meta name="theme-color" content="#f3f3f1" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#0b0a12" />
   <link rel="icon" href="../favicon.ico" sizes="48x48" />
   <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
   <link rel="manifest" href="../site.webmanifest" />
-  <link rel="preload" href="../fonts/D-DIN-Bold.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="../family/jost-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="../styles.css" />
   <link rel="stylesheet" href="simulator.css" />
   <link rel="modulepreload" href="sim.js" />
   <script>
-    // Before first paint: the saved theme (shared with the landing page) and the scripted layout flag.
+    // Before first paint: the saved reading theme and the scripted layout flag.
     (function () {
       var d = document.documentElement;
       d.classList.add("js");
@@ -71,7 +71,7 @@
         <span class="brand-word">Anvil</span>
       </a>
       <nav class="nav-links" id="nav-links" aria-label="Main">
-        <a href="../#features">Features</a>
+        <a href="../#how">First benchmark</a>
         <a href="./" class="active" aria-current="page">Simulator</a>
         <a href="#quality">Quality</a>
         <a href="#feel">Speed feel</a>
@@ -99,21 +99,13 @@
     <section class="sim-hero" aria-labelledby="sim-title">
       <div class="hero-glow" aria-hidden="true"></div>
       <div class="wrap">
-        <p class="pill reveal"><span class="dot"></span>Speed simulator<span class="pill-sep" aria-hidden="true"></span><span>Data from <time id="sim-updated" datetime="">the latest dataset</time></span></p>
-        <h1 id="sim-title" class="reveal" style="--d:1">How fast will a local model run <span class="hot">on your machine?</span></h1>
-        <p class="lead reveal" style="--d:2">Expected writing (decode) and reading (prefill) speed for popular model sizes on <span data-count="machines">74</span> Macs and PC builds, engine by engine. Measured cells link the run they come from; everything else is an estimate, shown as a range and labelled as one.</p>
-        <ul class="sim-facts reveal" style="--d:3" aria-label="How to read these numbers">
-          <li><strong>Pseudo metrics, for reference.</strong> Estimates land within about ±30% for decode and ±35% for prefill.</li>
-          <li><strong><span data-count="measured">52</span> measured cells.</strong> Each one links the run it comes from.</li>
-          <li><strong>One request, short prompt.</strong> Long context and many users change the picture.</li>
-        </ul>
-        <div class="cta reveal" style="--d:3">
-          <a class="btn primary" href="../#download">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
-            <span>Get your real numbers: download Anvil</span>
-          </a>
-          <a class="btn ghost" href="#method">How the estimate works</a>
-        </div>
+        <h1 id="sim-title">How fast could your model run?</h1>
+        <p class="lead">Pick a model and machine to compare engines. Measured speeds link to a run. Estimates show a range for one short request.</p>
+        <details class="sim-notes">
+          <summary>How to read the estimates</summary>
+          <p>Data from <time id="sim-updated">the latest dataset</time> covers <span data-count="machines">multiple</span> machines and <span data-count="measured">multiple</span> measured results. Allow about ±30% for writing speed and ±35% for prompt processing. Long prompts and parallel requests change both.</p>
+          <a href="#method">How the estimates work ›</a>
+        </details>
       </div>
     </section>
 
@@ -208,7 +200,7 @@
             <h3>These are reference numbers. Yours are one click away.</h3>
             <p>Anvil benchmarks the models you actually have, on your own PC, with the same tests for every engine, and shows the result next to this table.</p>
           </div>
-          <a class="btn primary" href="../#download">Get your real numbers: download Anvil</a>
+          <a class="btn primary" href="../#download">Download Anvil</a>
         </div>
       </div>
     </section>
@@ -290,7 +282,7 @@
       <div class="wrap">
         <div class="cta-card">
           <img src="../favicon.svg" alt="" width="56" height="56" />
-          <h2 id="cta-title">Get your real numbers</h2>
+          <h2 id="cta-title">Measure your own machine</h2>
           <p>Anvil installs the engines, finds models that fit, and benchmarks them on your own PC. Free, open source, no account.</p>
           <div class="cta">
             <a class="btn primary" href="../#download">Download Anvil</a>
