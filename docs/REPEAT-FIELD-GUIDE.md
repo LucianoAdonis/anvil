@@ -11,6 +11,8 @@ Try this when you already run a local model and plan to change the **llama.cpp b
 3. **Open the original result → Repeat this test.** Check the reported setup and choose **Run repeat**. In **What changed**, compare the median wait for the first token (TTFT) and writing speed (decode) separately for short chat and the 4K prompt. Quick targets five measurements for each scenario on each side.
 4. **Decide whether to keep the change.** Report slower, unchanged and inconclusive runs too. Keep all warnings. A cache hit, a cut prompt, an early stop or too few samples can explain an apparent win. Mark unknowns explicitly. If requested or observed thinking differs, slots differ, or a key setting is unverified, treat the pair as inconclusive. If practical, return to the original build for a third run and keep all attempts.
 
+**Fictional example.** You compare two llama.cpp builds on the same computer with the same model. You request thinking off and verify it stayed off in both runs. The second build looks slightly faster, but the measurements overlap and one run warns about background load. You also used one parallel slot on the first build and two on the second. The result is **inconclusive** because the build and slot count both changed. Rerun both with one slot, thinking off and similar background load. Keep every other setting fixed so only the build changes.
+
 [Measurement details](BENCHMARKS.md#reading-the-numbers-honestly) · [Repeat from the terminal](REPEAT-CLI.md) · [Report an Anvil problem](https://github.com/LucianoAdonis/anvil/issues/new?template=bug_report.yml)
 
 ## Share a result if you want to
