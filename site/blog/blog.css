@@ -84,3 +84,19 @@
   .bar-value { grid-area: value; }
   .bar-track { grid-area: track; }
 }
+
+/* Keep paired charts on a common scale and show both when printed. */
+.run-series { min-width: 0; padding: 0; border: 0; }
+.run-series legend { margin-bottom: 8px; font-weight: 600; font-size: 15px; }
+.run-series input { position: absolute; opacity: 0; }
+.run-series label { display: inline-block; margin: 0 4px 6px 0; padding: 9px 14px; border: 1px solid var(--rule); font-size: 15px; font-weight: 600; cursor: pointer; }
+.run-series input:checked + label { background: var(--text); color: var(--bg); }
+.run-series input:focus-visible + label { outline: 2px solid var(--text); outline-offset: 3px; }
+.run-series .bars { margin-top: 10px; }
+@media screen {
+  .run-series #first:checked ~ .repeat-series,
+  .run-series #repeat:checked ~ .first-series { display: none; }
+}
+@media print {
+  .run-series label, .run-series input { display: none; }
+}

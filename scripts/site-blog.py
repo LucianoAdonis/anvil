@@ -28,7 +28,7 @@ switch and hreflang). A post can exist in one language only.
 
 Bar charts: write a block like this anywhere in the body and the script turns it into a ruled chart.
 `mark` draws that bar in ink (use it for the result the post is about); the rest are grey. Values are
-plain numbers; the unit is printed after each one.
+plain numbers. Use an optional positive integer `scale` for charts that share an upper bound.
 
     <!-- bars
     title: Chat decode, Qwen3.6-35B-A3B
@@ -179,6 +179,7 @@ def parse_post(path: Path) -> Post:
 
 def render_bars(block: str, where: str, lang: str = "en") -> str:
     title = unit = note = ""
+    scale = None
     rows: list[tuple[str, float, bool]] = []
     for raw in block.strip().splitlines():
         line = raw.strip()
@@ -191,6 +192,8 @@ def render_bars(block: str, where: str, lang: str = "en") -> str:
                 title = v.strip()
             elif k == "unit":
                 unit = v.strip()
+            elif k == "scale" and v.strip().isdecimal() and int(v) > 0:
+                scale = int(v)
             elif k == "note":
                 note = v.strip()
             else:
@@ -204,7 +207,9 @@ def render_bars(block: str, where: str, lang: str = "en") -> str:
         rows.append((parts[0], value, len(parts) > 2 and parts[2] == "mark"))
     if not rows:
         sys.exit(f"{where}: empty bars block")
-    top = max(v for _, v, _ in rows) or 1
+    if scale is not None and any(not 0 <= value <= scale for _, value, _ in rows):
+        sys.exit(f"{where}: a bar falls outside the chart scale")
+    top = scale or max(v for _, v, _ in rows) or 1
     out = ['<figure class="bars">']
     if title:
         out.append(f"  <figcaption>{esc(title)}</figcaption>")

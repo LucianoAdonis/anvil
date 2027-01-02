@@ -19,6 +19,8 @@ Try this when you already run a local model and plan to change the **llama.cpp b
 
 Publish in your own words where you normally write, or use the [benchmark submission form](https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml). One public link is enough. You retain control of the conclusion. Mention any relationship to the project. The form is for review. A data pull request has a separate [llmbench protocol](https://github.com/LucianoAdonis/local-llm-benchmarks/blob/main/CONTRIBUTING.md).
 
+With both llama.cpp builds available, use [guided verification](GUIDED-VERIFICATION.md) in v0.15.0. [See both four-run sequences](https://anvil.neorgon.org/blog/anvil-0-15-0/) or [download the worksheet](https://anvil.neorgon.org/blog/anvil-0-15-0/comparison.md) with the [v0.15.0 DOI](https://doi.org/10.5281/zenodo.25888338).
+
 In Anvil v0.13.0 or later, copy the citation in **Settings → About → Cite this version of Anvil**. Check that it matches the version used for both runs. For v0.14.0, [download the two-run worksheet](https://anvil.neorgon.org/blog/anvil-0-14-0/comparison.md) with the [version DOI](https://doi.org/10.5281/zenodo.25865040). For other versions use their own DOI when available. For earlier builds, link the [GitHub release](https://github.com/LucianoAdonis/anvil/releases) you tested.
 
 Fill in hardware and versions once. Put one pair per scenario in **Metrics**. Label timings as client or engine measurements. Give TTFT its own name and units. If the form requests TTFC or another measure you did not capture, write “not measured.” Use **Evidence** for the steps, settings and any safe public source link.
@@ -47,6 +49,8 @@ How to reproduce / what I kept or reverted and why =
 2. Cambia solo la versión de llama.cpp. Mantén el mismo equipo, versión de Anvil, archivo del modelo, cuantización, contexto, configuración de GPU, caché, muestreo, cupos en paralelo y razonamiento. El razonamiento viene desactivado por defecto.
 3. Abre el resultado inicial y elige **Repetir esta prueba → Ejecutar la repetición**. En **Qué cambió**, compara la mediana de la espera hasta el primer token (ms) y la velocidad de generación (tokens/s) por separado para el chat corto y la entrada de 4K.
 4. Si cambian los cupos o el razonamiento solicitado u observado, o faltan datos clave, marca el resultado como inconcluso. Incluye las advertencias aunque no haya mejora.
+
+Si tienes ambas versiones de llama.cpp, usa la [verificación guiada](GUIDED-VERIFICATION.md#en-español) en la v0.15.0. [Consulta las dos series de cuatro pruebas](https://anvil.neorgon.org/es/blog/anvil-0-15-0/) o [descarga la plantilla](https://anvil.neorgon.org/es/blog/anvil-0-15-0/comparison.md) con el [DOI de la v0.15.0](https://doi.org/10.5281/zenodo.25888338).
 
 Desde Anvil v0.13.0, copia la cita en **Ajustes → Acerca de → Cita esta versión de Anvil**. Comprueba que corresponda a las dos pruebas. Para la v0.14.0, [descarga la plantilla para las dos pruebas](https://anvil.neorgon.org/es/blog/anvil-0-14-0/comparison.md) con el [DOI de esa versión](https://doi.org/10.5281/zenodo.25865040). Para otras versiones, usa su propio DOI si está disponible.
 

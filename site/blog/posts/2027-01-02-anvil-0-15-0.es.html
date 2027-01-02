@@ -1,0 +1,59 @@
+---
+slug: anvil-0-15-0
+title: ¿Mejoró llama.cpp? Anvil v0.15.0 lo comprueba dos veces
+description: La nueva versión respondió 1,56 segundos antes en la primera comparación. Al invertir el orden cambió el resultado. Explora las ocho mediciones y prueba la verificación guiada.
+date: 2027-01-02
+tags: lanzamiento, benchmarks, llama.cpp
+---
+<p class="tldr"><strong>No pudimos reproducir la mejora.</strong> En nuestro Apple M4, la versión nueva de llama.cpp empezó a responder antes en el primer par y después en el segundo. Anvil detectó ruido en dos ejecuciones. Repetimos la prueba completa con menos actividad en el equipo.</p>
+<p><a href="/es/#download">Descargar Anvil</a> · <a href="https://github.com/LucianoAdonis/anvil/releases/tag/v0.15.0">Notas de la versión</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/releases/0.15.0-verification.md">Verificación de instaladores y hashes</a></p>
+
+<h2>¿Qué pasó al invertir el orden?</h2>
+<p>Probamos la versión original (A) y luego la actualización (B). Después probamos B primero y volvimos a A. Cada barra muestra la mediana de la espera hasta el primer token en cinco solicitudes de 4K. Una barra más corta indica una espera menor. Cambia de serie para ver qué ocurrió.</p>
+<fieldset class="run-series">
+  <legend>Espera hasta el primer token con 4K · escala de 0 a 10 s</legend>
+  <input id="first" type="radio" name="series" checked /><label for="first">Primer intento</label>
+  <input id="repeat" type="radio" name="series" /><label for="repeat">Con menos carga</label>
+  <div class="first-series">
+<!-- bars
+title: Inconcluso · dos ejecuciones con ruido
+unit: ms
+scale: 10000
+A1 · b13368 · con ruido | 6833.5
+B1 · b13865 | 5270.2 | mark
+B2 · b13865 · con ruido | 9079.2 | mark
+A2 · b13368 | 6934.9
+note: B respondió 1,56 s antes en el primer par y 2,14 s después al invertir el orden. Hubo tareas de desarrollo en el equipo durante esta serie.
+-->
+  </div>
+  <div class="repeat-series">
+<!-- bars
+title: Dentro del ruido · cuatro ejecuciones válidas
+unit: ms
+scale: 10000
+A1 · b13368 | 5083.6
+B1 · b13865 | 4908.7 | mark
+B2 · b13865 | 4953.3 | mark
+A2 · b13368 | 4877.8
+note: Terminada la compilación, B respondió 175 ms antes en el primer par y 76 ms después al invertir el orden. Ambas diferencias quedaron dentro de la variación normal.
+-->
+  </div>
+</fieldset>
+<p>Al repetir la prueba, la espera con B fue un 3,4 % menor en un par y un 1,5 % mayor en el otro. Anvil compara cada diferencia con el doble del mayor coeficiente de variación del par. Los umbrales fueron del 8,9 % y del 8,1 %. Ninguna diferencia superó su umbral.</p>
+<p>Consulta los informes del <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/releases/0.15.0/first.md">primer intento</a> y de la <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/releases/0.15.0/repeat.md">repetición</a>. Incluyen las ocho medianas, su dispersión y las pausas reales.</p>
+
+<h2>Prueba la verificación guiada en tu equipo</h2>
+<ol>
+  <li>Inicia un modelo de chat local con llama.cpp y guarda un resultado de <strong>Benchmarks → Prueba de velocidad → Quick</strong>. Reserva al menos 4.646 tokens de contexto por solicitud. También sirve una prueba anterior compatible.</li>
+  <li>Elige <strong>Verificar un cambio de versión</strong> y selecciona ese resultado. Anvil usa su configuración y solo evalúa las cuatro ejecuciones nuevas.</li>
+  <li>Carga cada versión en el orden A, B, B, A. Pulsa <strong>Actualizar la configuración</strong> tras cada cambio. Confirma la versión, el modelo, el contexto, los cupos en paralelo y el razonamiento antes de cada ejecución. La pausa predeterminada es de tres minutos.</li>
+  <li>Elige <strong>Copiar o guardar el informe de verificación</strong> y revisa el Markdown. Omite los nombres de modelos, las direcciones locales y los identificadores de resultados. Tú decides dónde compartirlo.</li>
+</ol>
+<aside class="note"><strong>Nuestro equipo.</strong> Un Mac con Apple M4 y 24 GB de memoria, conectado a la corriente. Usamos el mismo archivo Qwen 2.5 1.5B Instruct Q4_K_M, contexto de 8.192 tokens, un cupo, caché KV f16 y flash attention. Confirmamos que el razonamiento estuviera desactivado. Reiniciamos el servidor en cada ejecución. No había datos de carga de la GPU. Esta prueba mide la espera con 4K en este equipo. La velocidad de escritura y la calidad de las respuestas se evalúan por separado.</aside>
+<p><a href="comparison.md" download>Descarga la plantilla para cuatro pruebas</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/GUIDED-VERIFICATION.md#en-español">Guía completa</a> · <a href="/es/blog/llama-cpp-update/">Participa en el piloto</a></p>
+<p>Si pruebas en otro equipo, puedes <a href="https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml">publicar una comparación</a> o <a href="https://github.com/LucianoAdonis/anvil/blob/main/CONTRIBUTING.md#first-contribution-without-an-installation">proponer una instrucción más clara</a>. Los resultados inconclusos también sirven. Evita publicar rutas privadas, prompts o registros.</p>
+
+<h2>Cómo instalar la v0.15.0</h2>
+<p>Haz clic en la versión de Anvil en la barra lateral para buscar actualizaciones. Confirma la instalación y el reinicio. Ambas imágenes de disco para Mac están firmadas y notarizadas. Los instaladores y la CLI de Windows siguen sin firma. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">Verifica la descarga para Windows</a>.</p>
+<p>En Inicio o Motores, elige <strong>Actualizar novedades</strong> para reemplazar el anuncio de la v0.14.0 incluido en la aplicación. Las noticias y la aplicación se actualizan por separado. Compartir está desactivado por defecto. Si administras tu propio servidor de Comunidad, <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/COMMUNITY.md#deploying-your-own">habilita los permisos de un solo uso</a> para la v0.15.0.</p>
+<p>Para mediciones con Anvil v0.15.0, cita a <a href="https://orcid.org/0009-0008-8239-8011">Luciano Adonis Villarroel (ORCID)</a>, 2027, <a href="https://doi.org/10.5281/zenodo.25888338">DOI de Zenodo 10.5281/zenodo.25888338</a>. Incluye ambas versiones de llama.cpp.</p>

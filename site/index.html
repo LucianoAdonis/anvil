@@ -143,6 +143,7 @@
           </li>
           <li><h3>Change one thing and repeat</h3>
             <p>Update the engine, then open the saved result and choose <strong>Repeat this test → Run repeat</strong>.</p>
+            <p>Have both llama.cpp builds? In <strong>Benchmarks → Verify a build change</strong>, run each twice in opposite orders.</p>
             <details><summary>What makes a fair comparison?</summary>
               <p>Use the same computer, model file, settings and parallel slots. Leave thinking off. If slots or requested or observed thinking differ, treat the result as inconclusive.</p>
               <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md">Full comparison guide ↗</a>
@@ -150,15 +151,16 @@
           </li>
         </ol>
         <figure class="readout">
-          <figcaption>Time to first token</figcaption>
-          <p>Apple M4 · llama.cpp · 4K prompt</p>
+          <figcaption>Did the update help?</figcaption>
+          <p>Apple M4 · llama.cpp · 4K time to first token</p>
           <div class="timings">
-            <span>Original</span><meter aria-hidden="true" min="0" max="7" value="4.88"></meter><b>4.88 s</b>
-            <span>Update</span><meter aria-hidden="true" min="0" max="7" value="5.31"></meter><b>5.31 s</b>
-            <span>Original again</span><meter aria-hidden="true" min="0" max="7" value="6.87"></meter><b>6.87 s</b>
+            <span>A1 · b13368</span><meter aria-hidden="true" min="0" max="6" value="5.0836"></meter><b>5.08 s</b>
+            <span>B1 · b13865</span><meter aria-hidden="true" min="0" max="6" value="4.9087"></meter><b>4.91 s</b>
+            <span>B2 · b13865</span><meter aria-hidden="true" min="0" max="6" value="4.9533"></meter><b>4.95 s</b>
+            <span>A2 · b13368</span><meter aria-hidden="true" min="0" max="6" value="4.8778"></meter><b>4.88 s</b>
           </div>
-          <p>The original build varied more than the gap between builds. We couldn’t tell which was faster.</p>
-          <a href="https://github.com/ggml-org/llama.cpp/discussions/36451">See all six runs ↗</a>
+          <p><strong>Within noise.</strong> The newer build started faster in the first pair and slower in the second. Neither gap stood out from normal variation.</p>
+          <a href="blog/anvil-0-15-0/">Explore all eight runs ›</a>
           <a class="pilot-link" href="#pilot">Benchmark pilot ›</a>
         </figure>
       </div>
@@ -169,7 +171,7 @@
         <h2 id="pilot-title">The llama.cpp benchmark pilot</h2>
         <p>Compare two builds on your own computer. A slowdown or an inconclusive result helps too.</p>
         <a href="blog/llama-cpp-update/">Read the pilot guide ›</a>
-        <a href="blog/anvil-0-14-0/comparison.md" download>Get the worksheet ↓</a>
+        <a href="blog/anvil-0-15-0/comparison.md" download>Get the worksheet ↓</a>
       </div>
       <div class="volunteer" data-pilot-until="2027-01-29">
         <h3>Join the five-person pilot</h3>
@@ -535,9 +537,9 @@
       <div class="wrap">
         <header class="section-head">
           <h2 id="updates-title">From Anvil</h2>
-          <a class="link" href="blog/anvil-0-14-0/"><strong>v0.14.0</strong> <span>What’s new and how to take part</span> ›</a>
+          <a class="link" href="blog/anvil-0-15-0/"><strong>v0.15.0</strong> <span>Guided verification with llama.cpp</span> ›</a>
         </header>
-        <p class="fine" id="cite">Publishing a benchmark? Include your Anvil version and both engine builds. <a href="https://doi.org/10.5281/zenodo.25865040">Cite v0.14.0 on Zenodo</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/CITATION.cff">Citation file</a> · <a href="https://orcid.org/0009-0008-8239-8011">Author ORCID</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md">How to report a comparison</a></p>
+        <p class="fine" id="cite">Publishing a benchmark? Include your Anvil version and both engine builds. <a href="https://doi.org/10.5281/zenodo.25888338">Cite v0.15.0 on Zenodo</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/CITATION.cff">Citation file</a> · <a href="https://orcid.org/0009-0008-8239-8011">Author ORCID</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md">How to report a comparison</a></p>
         <div class="feed-columns">
           <div>
             <h3>News and articles</h3>

@@ -55,7 +55,7 @@ for (const page of ["index.html", "es/index.html"]) {
       const links = [...document.querySelectorAll("#cite a")].map((link) => new URL(link.href));
       assert.ok(links.some((url) => url.href === source + "CITATION.cff"));
       assert.ok(links.some((url) => url.href === "https://orcid.org/0009-0008-8239-8011"));
-      assert.ok(links.some((url) => url.href === "https://doi.org/10.5281/zenodo.25865040"));
+      assert.ok(links.some((url) => url.href === "https://doi.org/10.5281/zenodo.25888338"));
       assert.ok(links.some((link) => link.origin + link.pathname === source + "docs/REPEAT-FIELD-GUIDE.md"));
       assert.match(document.querySelector("#sign-note").textContent, /Code signing policy/);
     });
@@ -101,7 +101,7 @@ for (const page of ["index.html", "es/index.html"]) {
       assert.match(guide.textContent, /thinking|razonamiento/);
       const pilot = document.getElementById("pilot");
       assert.ok(pilot.querySelector('a[href="blog/llama-cpp-update/"]'));
-      assert.ok(pilot.querySelector('a[download][href="blog/anvil-0-14-0/comparison.md"]'));
+      assert.ok(pilot.querySelector('a[download][href="blog/anvil-0-15-0/comparison.md"]'));
       assert.ok(pilot.querySelector('[data-pilot-until] a[href="https://github.com/LucianoAdonis/anvil/issues/new?template=benchmark-pilot.yml"]'));
     } finally {
       window.close();
@@ -140,3 +140,46 @@ test("the shared download page never sends a desktop installer to iPadOS", () =>
     window.close();
   }
 });
+
+// Use the reports exported by Anvil as the source of truth for both translations.
+for (const lang of ["en", "es"]) {
+  test(lang + " shows both guided sequences on the same scale and keeps their verdicts separate", () => {
+    const prefix = lang === "es" ? "es/" : "";
+    const post = new JSDOM(read(prefix + "blog/anvil-0-15-0/index.html"));
+    const home = new JSDOM(read(prefix + "index.html"));
+    try {
+      const article = post.window.document;
+      const landing = home.window.document.querySelector(".readout");
+      assert.ok(landing.querySelector('a[href="blog/anvil-0-15-0/"]'));
+      for (const name of ["first", "repeat"]) {
+        const path = "docs/releases/0.15.0/" + name + ".md";
+        const report = readFileSync(new URL("../" + path, import.meta.url), "utf8");
+        const rows = report.split("\n").filter((line) => /^\| [AB][12] \| b/.test(line));
+        assert.equal(rows.length, 4);
+        assert.ok(article.querySelector(`a[href="${source + path}"]`));
+        const chart = article.querySelector("." + name + "-series");
+        const bars = chart.querySelectorAll(".bars li");
+        assert.equal(bars.length, rows.length);
+        assert.match(chart.querySelector("figcaption").textContent, name === "first" ? /Inconclusive|Inconcluso/ : /Within noise|Dentro del ruido/);
+        rows.forEach((row, i) => {
+          const [, step, build, , , , n, median, , validity] = row.split("|").map((s) => s.trim());
+          const label = bars[i].querySelector(".bar-label").textContent;
+          assert.equal(n, "5");
+          assert.ok(label.startsWith(step + " · " + build.split("-")[0]));
+          assert.equal(/noisy|con ruido/.test(label), validity === "Noisy");
+          const shown = bars[i].querySelector(".bar-value").textContent.replace(/\D/g, "");
+          assert.equal(Number(shown), Math.round(Number(median)));
+          const width = parseFloat(bars[i].querySelector(".bar-fill").style.width);
+          assert.ok(Math.abs(width - Number(median) / 100) <= 0.051);
+          if (name === "repeat") {
+            assert.equal((landing.querySelectorAll("meter")[i].value * 1000).toFixed(1), median);
+            assert.equal(landing.querySelectorAll(".timings b")[i].textContent.replace(",", "."), (Number(median) / 1000).toFixed(2) + " s");
+          }
+        });
+      }
+    } finally {
+      post.window.close();
+      home.window.close();
+    }
+  });
+}
