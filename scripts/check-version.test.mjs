@@ -2,12 +2,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { citationVersion, problems, versions } from "./check-version.mjs";
 
+const root = fileURLToPath(new URL("..", import.meta.url));
 const files = (v, w = v, x = v) => ({ "src-tauri/tauri.conf.json": v, "package.json": w, "Cargo.toml": x });
 
 test("the repo's four version files agree", () => {
-  const v = versions(new URL("..", import.meta.url).pathname);
+  const v = versions(root);
   assert.ok(v["CITATION.cff"]);
   assert.deepEqual(problems(v), [], JSON.stringify(v));
 });
@@ -37,7 +39,7 @@ test("a final tag must match exactly and be in the notes", () => {
 
 test("release notes link the signing and privacy policies and citation for this build", () => {
   const notes = readFileSync(new URL("../.github/release-notes.md", import.meta.url), "utf8");
-  const prefix = "https://github.com/LucianoAdonis/anvil/blob/v" + versions(new URL("..", import.meta.url).pathname)["package.json"] + "/";
+  const prefix = "https://github.com/LucianoAdonis/anvil/blob/v" + versions(root)["package.json"] + "/";
   for (const [label, path] of [
     ["Code signing policy", "CODE_SIGNING_POLICY.md"],
     ["Privacy and safety", "docs/PRIVACY-AND-SAFETY.md"],
