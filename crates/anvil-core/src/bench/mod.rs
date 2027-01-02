@@ -27,6 +27,7 @@ pub mod check_study;
 pub mod suite;
 pub mod targets;
 pub mod toolcheck;
+pub mod verification;
 #[cfg(test)]
 pub(crate) mod testserver;
 pub mod thinking;

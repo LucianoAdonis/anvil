@@ -3096,3 +3096,20 @@ pub fn chat_suggest(app: AppHandle, state: State<'_, AppState>, req: ChatSuggest
     });
     Ok(job)
 }
+
+/// Re-read the exact four local results. No inference or network access.
+#[tauri::command]
+pub fn verification_review(
+    state: State<'_, AppState>,
+    template: String,
+    runs: [anvil_core::bench::verification::Run; 4],
+    pause: u32,
+) -> Result<anvil_core::bench::verification::Review> {
+    let load = |i: usize| state.store.result(&runs[i].id);
+    Ok(anvil_core::bench::verification::review(
+        &state.store.result(&template)?,
+        [&load(0)?, &load(1)?, &load(2)?, &load(3)?],
+        &runs,
+        pause,
+    ))
+}

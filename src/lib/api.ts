@@ -1645,6 +1645,22 @@ export interface CompareRow {
 }
 
 /** Ephemeral identity and observed setup returned by local detection. */
+export interface VerificationRun {
+  id: string;
+  wait_s: number;
+  battery: boolean | null;
+  low_power: boolean | null;
+  cpu_cores: number | null;
+  gpu_pct: number | null;
+  high_impact: number | null;
+}
+export interface VerificationReview {
+  trend: RepeatReview["measures"][number]["trend"];
+  pairs: [VerificationReview["trend"], VerificationReview["trend"]];
+  reasons: ("order" | "setup" | "thinking" | "workload" | "conditions" | "timing" | "disagreement")[];
+  markdown: string;
+}
+
 export interface RepeatTarget {
   base_url: string;
   model: string;
@@ -1739,6 +1755,8 @@ import type { CheckStudyReport } from "./checkStudy";
 export const benchApi = {
   checkStudy: (id: string, limit: number, cleanOnly: boolean) =>
     invoke<CheckStudyReport>("check_study", { id, limit, cleanOnly }),
+  verificationReview: (template: string, runs: VerificationRun[], pause: number) =>
+    invoke<VerificationReview>("verification_review", { template, runs, pause }),
   repeatPreview: (id: string) => invoke<RepeatPreview>("bench_repeat_preview", { id }),
   repeatStart: (id: string, target: RepeatTarget) => invoke<number>("bench_repeat_start", { id, target }),
   runTypes: () => invoke<RunTypeInfo[]>("bench_run_types"),

@@ -14,6 +14,8 @@ Direct downloads of the newest release: [Windows installer](https://anvil.neorgo
 2. Change one thing, such as the engine build. Load the same model file and open the original result. Choose [**Repeat this test**](docs/BENCHMARKS.md#repeat-this-test).
 3. Check the build, context, parallel slots and thinking setting. Choose **Run repeat**. Anvil saves a new result and opens **What changed**. Check the wait for the first token separately from writing speed. If a change falls within noise, repeat before deciding.
 
+**Testing two llama.cpp builds in the v0.15.0 candidate?** [Verify a build change](docs/GUIDED-VERIFICATION.md) runs Quick in both orders and lets you review a redacted report before sharing it.
+
 Updating llama.cpp? [Try a before-and-after check and share what you found](docs/REPEAT-FIELD-GUIDE.md) · [Guía en español](docs/REPEAT-FIELD-GUIDE.md#en-español). Regressions and unchanged results are welcome. Sharing is optional.
 
 On [one reference PC](docs/RESULTS-exia.md#a-qwen38-27b-fully-on-the-gpu), a short chat and a 4K prompt both generated about 72 tokens per second. The wait for the first token went from 0.25 to 1.16 seconds. [How Anvil measures a run](docs/BENCHMARKS.md).

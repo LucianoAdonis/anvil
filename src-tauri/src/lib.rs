@@ -210,6 +210,7 @@ pub fn run() {
             commands::bench_run_typed,
             commands::bench_repeat_preview,
             commands::bench_repeat_start,
+            commands::verification_review,
             commands::capability_probe,
             commands::capabilities_list,
             commands::result_compare,

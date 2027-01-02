@@ -1,66 +1,41 @@
-# Roadmap
+# Anvil roadmap
 
-Status on 2026-12-15: v0.6.1 runs on Windows and macOS (installers, desktop app, CLI, auto-update); the desktop app compiles on Linux in CI but is not released there. Milestones marked shipped may still have open items; their GitHub milestones and each release's notes say what landed. Each milestone below has a GitHub milestone with the same name; issues carry area labels (`engine`, `models`, `benchmarks`, `profiles`, `ui`, `cli`, `hardware`, `packaging`) and `local-model` when the task suits the local-model loop in [AGENTS.md](AGENTS.md).
+Updated January 2027. [v0.14.0](https://github.com/LucianoAdonis/anvil/releases/tag/v0.14.0) is the latest published release at this writing. The v0.15.0 work below is a candidate.
 
-The design behind most of this is the full plan in [local-llm-benchmarks/docs/PLAN.md](https://github.com/LucianoAdonis/local-llm-benchmarks/blob/main/docs/PLAN.md).
+## The decision we want to help with
 
-## v0.2: Community results and better defaults (shipped)
+After a local model or engine update, should I keep it, roll back or collect more evidence? Anvil should make that question easy to test on the same machine. A result that rules out an apparent regression is useful too.
 
-- Opt-in result sharing to a public Convex endpoint: signed submissions, server-side validation, rate limits, moderation (see [docs/COMMUNITY.md](docs/COMMUNITY.md)).
-- Community page: shared results, filter by model, sorted by decode speed, thinking state always shown.
-- Settings: default suite, default thinking state, sharing opt-in, community server URL.
-- Starter profiles: one click from a loaded model on the Engines page.
-- Decode-speed chart on the Benchmarks page.
-- CLI: `anvil share <id>` and default suite from settings.
+## v0.15.0 candidate
 
-## v0.3: macOS and releases (shipped)
+[Guided benchmark verification](docs/GUIDED-VERIFICATION.md) is the main change. In a [community replication](https://github.com/ggml-org/llama.cpp/discussions/36451#discussioncomment-20999348), repeating a test in both orders with a pause changed how we interpreted an apparent slowdown. Those measurements came from the maintainer's Mac. Independent attempts are welcome.
 
-- Build, sign and notarize the macOS app (Developer ID); the CI already compiles it.
-- Unified-memory fit estimate on Apple Silicon (GPU can wire about 75% of RAM by default, not all of it).
-- Engine paths on macOS checked on a real Mac: LM Studio, Ollama, llama.cpp (Metal build), Strata. Checked 2026-12-05 on a MacBook Air M4 (#7).
-- `release.yml` with tauri-action: Windows NSIS/MSI signing through SignPath Foundation, wired and waiting for the application ([docs/SIGNING.md](docs/SIGNING.md); Azure Artifact Signing kept as an alternative, [docs/WINDOWS-SIGNING.md](docs/WINDOWS-SIGNING.md)), macOS DMG, draft GitHub Release, updater feed.
-- Auto-update (Tauri updater plugin, signed `latest.json`).
+| Goal | How we check it |
+|---|---|
+| Verify a llama.cpp build change | Reuse a local Quick test as a recipe. Collect four new results in A, B, B, A order, with an explicit start and a configurable minimum pause. |
+| Explain a result | Compare the median 4K wait in both orders. Show uncertainty, differences in measured settings, power and optional background activity. Keep the individual results in history. |
+| Share safely | Preview the Markdown before copying or saving. Keep the public Community submission, local export and shareable card workflows separate. Exercise older result formats and both card domains. |
+| Prepare a release | Run the [cross-platform checks](.github/workflows/ci.yml), review the security and license findings, then verify fresh installs and upgrades from v0.14.0 before announcing the release. |
 
-## v0.4: Engines, managed end to end (shipped)
+## After the pilot
 
-- Start, stop and restart from profiles for every engine, with logs in the app.
-- LM Studio headless (`lms daemon`), llama.cpp side-by-side versions and rollback, Ollama Modelfile import.
-- Strata: version pinning and side-by-side installs (some models only run on older releases).
-- Engine capability table filled by measurement: schema enforcement, parallel gain, thinking switch honoured.
-- Detect engines on other machines by URL, with API keys kept in the OS keychain.
+The [five-person Windows and macOS pilot](https://anvil.neorgon.org/blog/llama-cpp-update/) accepts applications through January 28, 2027 UTC while places remain. Measurements can stay private. We track applications, completed comparisons, decisions and later independent use separately in the [growth plan](docs/GROWTH.md).
 
-## v0.5: Model library (shipped)
+1. Find where people first struggle to save a baseline, switch builds or interpret a result. Fix the most common obstacle and ask a reporter to check the fix.
+2. Evaluate whether users also need a second verdict for generation speed or a longer prompt. Keep each measurement separate. Review hardware and language accessibility with testers before expanding the workflow.
+3. Keep a small contributor task available. Start with the [Spanish guide example](https://github.com/LucianoAdonis/anvil/issues/160) or [report a blocked step](CONTRIBUTING.md).
 
-- One shared library with hard links into each engine; adopt existing engine folders without copying.
-- Download queue with resume, parallel chunks for large files, and disk-space checks.
-- Split GGUF downloads and mmproj files handled as one model.
-- Hybrid-attention aware fit estimate (Qwen3.6-style models need far less KV than the current estimate says).
-- Model cards: license, context, quant comparison, "will it fit" for every quant in a repo.
+## Maintenance and open decisions
 
-## v0.6: One llama.cpp router, then benchmarks that answer real questions
+- **Security.** Review Dependabot alerts, CodeQL findings and [dependency audits](.github/workflows/audit.yml). Check release privileges and [third-party notices](docs/licensing/README.md) when dependencies or packaging change.
+- **Windows signing.** The Windows app, installers and CLI remain unsigned. Gather independent usage and contribution evidence, then revisit the [signing checklist](docs/SIGNING.md#owner-checklist). Approval and timing remain open.
+- **Platforms.** Windows and macOS are release targets. Linux packaging needs a maintainer and installation and upgrade testing on actual distributions. CI currently validates Linux builds.
+- **Further work.** Consider user-defined tasks with reviewed answers, broader keyboard and screen-reader testing, and translations of remaining runtime messages after the pilot. These have no release date.
 
-- Router-first llama.cpp (shipped in 0.6.0, [docs/LLAMACPP-ROUTER.md](docs/LLAMACPP-ROUTER.md)): one llama-server in router mode built from the llama.cpp profiles, one URL for every tool, models loaded and unloaded on demand from Anvil. Profiles can keep a server of their own; benchmarks always do.
-- Still open: task benchmarks: the user's own prompts, timed end to end with an accuracy check against reviewed answers.
-- Shipped: thinking on/off pair runs as one click; parallel-slot sweeps (1, 2, 4, 8).
-- Still open: a noise-aware A/B view: before/after a settings or hardware change, with confidence ranges.
-- Shipped: import results from `llmbench` (local-llm-benchmarks) and export to its format.
-- Shipped: live GPU sampling during runs (VRAM, utilization, temperature, shared-memory spill).
+## Already available
 
-## v0.7: Hardware view and upgrade advice
+- [Local engine management](docs/LLAMACPP-ROUTER.md), [model discovery](docs/MODEL-HUB.md), [profiles](docs/OPTIMIZE.md) and [hardware checks](docs/HARDWARE.md).
+- [Repeat this test](docs/BENCHMARKS.md#repeat-this-test), [offline CLI comparisons](docs/REPEAT-CLI.md), [community results](docs/COMMUNITY.md) and [the English and Spanish interface](docs/LANGUAGES.md).
+- [Chat](docs/CHAT.md), [the opt-in MCP server](docs/MCP-SERVER.md), [news and engine listings](docs/FEED.md), and [verified v0.14.0 installers, upgrades and archive](docs/releases/0.14.0-verification.md).
 
-- Procedural 3D view of the PC (react-three-fiber) from detected parts. First version in 0.5.0 (docs/HARDWARE.md).
-- Rule-based upgrade advisor with evidence for each suggestion (VRAM pressure, RAM speed, slot placement, power plan). First version in 0.5.0; slot placement for drives lives in the Storage section.
-- Motherboard, M.2 slot and PCIe link detection on Windows; `system_profiler` on macOS.
-
-## Later
-
-- Community leaderboards per GPU and model on a small website reading the same Convex data.
-- Linux packages (AppImage, deb) once someone tests them; the app already compiles on Linux in CI.
-- Translations of the app (the website is in Spanish already); strings are kept in components today, so they need extracting.
-- Accessibility pass (keyboard shortcuts and the command palette shipped).
-- Chat: audio generation (text to speech, and speech in) with local models.
-- Chat: a small desktop widget for quick questions to the running engine, outside the main window.
-
-## Not planned
-
-Fine-tuning, cloud model providers, and bundling engines or models (Anvil always downloads from the official source).
+See the [release history](https://github.com/LucianoAdonis/anvil/releases) for older milestones.

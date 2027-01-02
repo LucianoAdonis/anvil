@@ -13,6 +13,8 @@ import Preflight from "../components/bench/Preflight";
 import CompareView from "../components/bench/CompareView";
 import { HistoryLinks, HistoryTools, HistoryPager } from "../components/bench/history/HistoryTools";
 import { useRunHistory } from "../components/bench/history/useRunHistory";
+import { GuidedVerification } from "../components/bench/GuidedVerification";
+import { guidedJob, useVerification } from "../lib/verification";
 import { RepeatTest } from "../components/bench/RepeatTest";
 import LiveProgress, { EMPTY_LIVE, type LiveState } from "../components/bench/LiveProgress";
 import CardDialog from "../components/bench/CardDialog";
@@ -79,6 +81,8 @@ export default function Benchmarks() {
   const [capRefresh, setCapRefresh] = useState(0);
 
   // View state
+  const [verifying, setVerifying] = useState(false);
+  const verification = useVerification();
   const [repeat, setRepeat] = useState<BenchResult | null>(null);
   const [activeRepeat, setActiveRepeat] = useState<BenchResult | null>(null);
   const [requestedResult, setRequestedResult] = useState<{ id: string; repeat: boolean } | null>(null);
@@ -92,7 +96,8 @@ export default function Benchmarks() {
   // Share state
   const [carding, setCarding] = useState<BenchResult[] | null>(null);
   const [shareInfo, setShareInfo] = useState<{ available: boolean; enabled: boolean }>({ available: false, enabled: false });
-  const [shareStatuses, setShareStatuses] = useState<Map<string, "Shared" | "Already shared" | string>>(new Map());
+  const [shareStatuses, setShareStatuses] = useState<Map<string, { message: string; failed?: boolean; sent?: boolean }>>(new Map());
+  const sharingNow = useRef(new Set<string>());
 
   // The guide can also open over this page. Keep the suite and thinking choices, but a
   // profile or hosted target from the previous form must not override a new shortcut.
@@ -150,7 +155,7 @@ export default function Benchmarks() {
       }
     }
     load();
-    benchApi.runTypes().then((item) => !cancelled && item.length && setRunTypes(item)).catch(() => {});
+    benchApi.runTypes().then((item) => !cancelled && item.length && setRunTypes(item)).catch(() => undefined);
     return () => { cancelled = true; };
   }, []);
 
@@ -287,7 +292,7 @@ export default function Benchmarks() {
       // Resolve only IDs returned by this specific job. A pair may link its second result.
       api.resultsList().then((res) => {
         setResults(res);
-        if (!e.ok || !e.value || getQueue().items.some((i) => i.job === e.job)) return;
+        if (!e.ok || !e.value || guidedJob(e.job) || getQueue().items.some((i) => i.job === e.job)) return;
         const saved = e.value.split(",").map((id) => res.find((r) => r.id === id));
         const linked = saved.find((r) => r?.repeat_of && res.some((x) => x.id === r.repeat_of));
         if (linked?.repeat_of) openComparison(linked.repeat_of, linked.id);
@@ -307,7 +312,7 @@ export default function Benchmarks() {
         setJobId(id);
         setLogLines([t("A benchmark started earlier is still running; following it again.")]);
       })
-      .catch(() => {});
+      .catch(() => undefined);
     return () => { live = false; };
   }, []);
 
@@ -485,14 +490,29 @@ export default function Benchmarks() {
   // Sharing always goes through the dialog (the exact payload, the public name, a count for
   // several), unless the user chose to skip the preview for this session.
   const [sharing, setSharing] = useState<BenchResult[] | null>(null);
-  const loadResults = () => api.resultsList().then(setResults).catch(() => {});
+  // The guide can finish a step while this page is unmounted or before the
+  // ordinary job listener attaches. Resolve its exact IDs on return.
+  useEffect(() => {
+    if (!verification.plan) return;
+    let live = true;
+    api.resultsList().then((rows) => { if (live) setResults(rows); })
+      .catch((e) => { if (live) setError(errorText(e)); });
+    return () => { live = false; };
+  }, [verification.plan]);
+
+  const loadResults = () => api.resultsList().then(setResults).catch((e) => setError(errorText(e)));
   const sendShares = async (list: BenchResult[], model: string | null) => {
     for (const r of list) {
+      if (sharingNow.current.has(r.id)) continue;
+      sharingNow.current.add(r.id);
+      setShareStatuses((prev) => new Map(prev).set(r.id, { message: t("Sending…"), sent: true }));
       try {
         const outcome = await api.resultShare(r.id, list.length === 1 ? model : null);
-        setShareStatuses((prev) => new Map(prev).set(r.id, outcome.status === "duplicate" ? t("Already shared") : outcome.status === "queued" ? t("Shared (waiting for review)") : t("Shared")));
+        setShareStatuses((prev) => new Map(prev).set(r.id, { sent: true, message: outcome.status === "duplicate" ? t("Already shared") : outcome.status === "queued" ? t("Shared (waiting for review)") : t("Shared") }));
       } catch (err: unknown) {
-        setShareStatuses((prev) => new Map(prev).set(r.id, errorText(err)));
+        setShareStatuses((prev) => new Map(prev).set(r.id, { failed: true, message: errorText(err) }));
+      } finally {
+        sharingNow.current.delete(r.id);
       }
     }
     void loadResults();
@@ -508,15 +528,15 @@ export default function Benchmarks() {
     e.stopPropagation();
     try {
       await api.resultWithdraw(r.id);
-      setShareStatuses((prev) => new Map(prev).set(r.id, "Withdrawn"));
+      setShareStatuses((prev) => new Map(prev).set(r.id, { message: t("Withdrawn"), sent: true }));
     } catch (err: unknown) {
-      setShareStatuses((prev) => new Map(prev).set(r.id, errorText(err)));
+      setShareStatuses((prev) => new Map(prev).set(r.id, { failed: true, message: errorText(err) }));
     }
     void loadResults();
   };
 
   // Results that can go to the community: see canShare; not shared in this session either.
-  const shareable = (r: BenchResult) => canShare(r) && !shareStatuses.has(r.id);
+  const shareable = (r: BenchResult) => canShare(r) && !shareStatuses.get(r.id)?.sent;
   const checkedShareable = results.filter((r) => checkedIds.has(r.id) && shareable(r));
 
   const handleShareSelected = () => setSharing(checkedShareable);
@@ -542,6 +562,9 @@ export default function Benchmarks() {
         title={t("Benchmarks")}
         description={showGuidance ? t("Measure how fast a model replies on this computer. Repeat a saved test after a change to see what improved or regressed.") : undefined}
         actions={<>
+          <Button icon="benchmarks" variant={verification.plan ? "primary" : "secondary"} onClick={() => setVerifying(true)}>
+            {verification.plan?.runs.length === 4 ? t("Verification report") : verification.plan || verification.job != null ? t("Resume verification") : t("Verify a build change")}
+          </Button>
           {latestBaseline && <Button icon="refresh" disabled={repeatBusy} onClick={() => setRepeat(latestBaseline)}>{t("Repeat a test")}</Button>}
           {latestCard && <Button icon="image" onClick={() => setCarding([latestCard])} title={t("Start with the latest eligible run, then choose results to include")}>
             {t("Make a card")}
@@ -836,6 +859,14 @@ export default function Benchmarks() {
           </>
         }
       >
+        {results.length > 0 && <details className="queue-plan">
+          <summary>{t("How can I share results?")}</summary>
+          <p>{t("Make a card for a chat or a post. Check the model and hardware shown. Anyone with the link can read it. A short link stores the card online.")}</p>
+          <p>{t("Export saves local files. JSON and Markdown may include private details. Use llmbench files for compatible tools. For a public comparison, preview the redacted Markdown in Compare or Verification report.")}</p>
+          <p>{shareInfo.available
+            ? t("Community sharing sends eligible results to the configured server. Review a single result to change its public model name. Imports, code checks and tool checks stay local.")
+            : t("This build cannot submit to Community. You can still export files and copy a card link.")}</p>
+        </details>}
         {showGuidance && shareInfo.available && !shareInfo.enabled && results.some((r) => r.validity !== "invalid") && (
           <Notice tone="info">
             <span>{t("Sharing with the community is off, so results have no Share button. Settings lists what sharing sends.")}</span>{" "}
@@ -927,9 +958,9 @@ export default function Benchmarks() {
                     const prefillTpsMedian = chatScenario?.prefill_tps.median ?? null;
                     const item = marks.get(r.id);
                     const slots = slotsOf(r);
-                    const shareStatus = shareStatuses.get(r.id);
+                    const shareStatus = shareStatuses.get(r.id)?.message;
                     const showShare = shareInfo.available && shareInfo.enabled && shareable(r);
-                    const shareFailed = !!shareStatus && ![t("Shared"), t("Already shared"), t("Withdrawn"), t("Shared (waiting for review)")].includes(shareStatus);
+                    const shareFailed = shareStatuses.get(r.id)?.failed;
                     const meta = engineMeta(r.engine);
                     return (
                       <tr
@@ -1015,10 +1046,10 @@ export default function Benchmarks() {
                                 )}
                               </>
                             )}
-                            {shareStatus && !r.shared && (
+                            {shareStatus && (!r.shared || shareFailed) && (
                               // Errors stay in the tooltip, so a long server message never widens the table.
-                              <span className="small" title={shareFailed ? shareStatus : undefined} style={{ color: shareFailed ? "var(--bad)" : shareStatus === "Shared" ? "var(--ok)" : "var(--text-2)" }}>
-                                {shareFailed ? t("Share failed") : shareStatus}
+                              <span className="small" title={shareFailed ? shareStatus : undefined} style={{ color: shareFailed ? "var(--bad)" : shareStatus === t("Shared") ? "var(--ok)" : "var(--text-2)" }}>
+                                {shareFailed ? r.shared ? t("Withdrawal failed") : t("Share failed") : shareStatus}
                               </span>
                             )}
                             {canMakeCard(r) && (
@@ -1070,6 +1101,7 @@ export default function Benchmarks() {
         />
       )}
 
+      {verifying && <GuidedVerification results={results} busy={repeatBusy} onClose={() => setVerifying(false)} onStart={startJob} />}
       {repeat && (
         <RepeatTest
           baseline={repeat}

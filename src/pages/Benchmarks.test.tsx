@@ -270,6 +270,25 @@ describe("Benchmarks", () => {
     expect((screen.getByLabelText(/^thinking/i) as HTMLSelectElement).value).toBe("default");
   });
 
+  it("explains local and online options and allows a failed community submission to retry", async () => {
+    vi.mocked(api.resultsList).mockResolvedValue([f.results[0]]);
+    vi.mocked(api.resultShare).mockRejectedValueOnce(new Error("offline"));
+    render(<Benchmarks />);
+    fireEvent.click(await screen.findByText("How can I share results?"));
+    expect(screen.getByText(/JSON and Markdown may include/)).toBeVisible();
+    expect(screen.getByText(/A short link stores the card online/)).toBeVisible();
+    for (const attempt of [1,2]) {
+      fireEvent.click(await screen.findByRole("button", {name:"Share"}));
+      const dialog = await screen.findByRole("dialog");
+      await within(dialog).findByText(/server keeps only a hash/);
+      expect(api.resultShare).toHaveBeenCalledTimes(attempt-1);
+      fireEvent.click(within(dialog).getByRole("button", {name:"Share"}));
+      expect(await screen.findByText(attempt === 1 ? "Share failed" : "Shared")).toBeVisible();
+    }
+    expect(api.resultShare).toHaveBeenCalledTimes(2);
+    vi.mocked(api.resultsList).mockResolvedValue(f.results);
+  });
+
   it("shares a valid result when sharing is on", async () => {
     render(<Benchmarks />);
     await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
@@ -282,6 +301,10 @@ describe("Benchmarks", () => {
     expect(within(dialog).getAllByText(/RTX 5090/).length).toBeGreaterThan(0);
     // The public name can be changed before sending.
     const name = within(dialog).getByLabelText(/public model name/i);
+    await userEvent.clear(name);
+    expect(within(dialog).getByRole("button", { name: /^share$/i })).toBeDisabled();
+    fireEvent.change(name, {target: {value: "/private/model.gguf"}});
+    expect(within(dialog).getByRole("button", { name: /^share$/i })).toBeDisabled();
     await userEvent.clear(name);
     await userEvent.type(name, "my-model");
     await userEvent.click(within(dialog).getByRole("button", { name: /^share$/i }));

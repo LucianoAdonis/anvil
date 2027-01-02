@@ -78,7 +78,11 @@ export default function ShareDialog({ results, onShare, onClose }: { results: Be
     };
   }, [one]);
 
-  const shown = preview ? { ...preview, model: model.trim() || preview.model } : null;
+  // Never silently fall back to the original model if the user clears a private name.
+  const name = model.trim();
+  const invalidName = !!preview && (!name || name.includes("\\") || name.startsWith("/") || name.includes(":/") ||
+    (name.includes("/") && name.toLowerCase().endsWith(".gguf")));
+  const shown = preview ? { ...preview, model: name } : null;
   const renamed = preview && model.trim() && model.trim() !== preview.model ? model.trim() : null;
   const confirm = () => {
     setSkip(skip);
@@ -99,7 +103,7 @@ export default function ShareDialog({ results, onShare, onClose }: { results: Be
             </label>
           )}
           <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
-          <Button variant="primary" icon="share" disabled={!!one && !preview} onClick={confirm} data-autofocus>
+          <Button variant="primary" icon="share" disabled={!!one && (!preview || invalidName)} onClick={confirm} data-autofocus>
             {one ? t("Share") : t("Share {n} results", { n: results.length })}
           </Button>
         </>
@@ -111,6 +115,7 @@ export default function ShareDialog({ results, onShare, onClose }: { results: Be
         <>
           <p className="muted">{t("This is everything sent to the community list. You can withdraw it later from the result's row.")}</p>
           <TextInput label={t("Public model name")} hint={t("Rename it if the name says more than you want public (a private fine-tune's tag, say).")} value={model} onChange={(e) => setModel(e.target.value)} maxLength={200} />
+          {invalidName && <Notice tone="warn">{t("Enter a public model name without a file path.")}</Notice>}
           <table className="share-fields">
             <tbody>
               {shareFields(shown).map(([k, v]) => (
