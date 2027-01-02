@@ -15,6 +15,23 @@ MSI = b"__TAURI_BUNDLE_TYPE_VAR_MSI"
 
 
 class DistributionTests(unittest.TestCase):
+    def test_windows_app_and_setup_share_the_reviewed_multiscale_icon(self):
+        config = json.loads((dist.ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+        bundle = config["bundle"]
+        icon = "icons/icon.ico"
+        self.assertEqual([p for p in bundle["icon"] if p.endswith(".ico")], [icon])
+        for key in ("installerIcon", "uninstallerIcon"):
+            self.assertEqual(bundle["windows"]["nsis"][key], icon)
+        ico = (dist.ROOT / "src-tauri" / icon).read_bytes()
+        frames = dist.icon_frames(ico)
+        self.assertTrue({16, 20, 24, 28, 32, 36, 40, 48, 64, 96, 128, 256} <= frames.keys())
+        fixture = b"MZ" + b"".join(frames.values())
+        dist.verify_app_icon(fixture, ico)
+        with self.assertRaisesRegex(ValueError, "32 px"):
+            dist.verify_app_icon(fixture.replace(frames[32], b"old"), ico)
+        with self.assertRaises(ValueError):
+            dist.icon_frames(ico[:-1])
+
     def test_one_slot_can_change_even_with_debug_lookup_strings(self):
         dist.compare_app(b"identical signed app", b"identical signed app")
         for prefix in (b"start", NSIS + MSI):

@@ -11,11 +11,10 @@ Outputs:
   site/favicon.svg, favicon.ico (16/32/48), apple-touch-icon.png (180),
   site/icon-192.png, icon-512.png, site/site.webmanifest
   public/favicon.svg, public/favicon-32.png   (the desktop app's own page icon)
-  src-tauri/icons/icon.ico            Windows icon: the tile drawn edge to edge at 16 to 48 px so it
-                                      fills the taskbar, the app icon (with margin) at 64 and 256 px
+  src-tauri/icons/icon.ico            Windows app, shortcuts and installer artwork
 
-Order: run this, then `pnpm tauri icon assets/anvil-icon-1024.png` (delete its android/ and ios/
-output), then this again: the Tauri command writes its own icon.ico, which is tiny at taskbar sizes.
+After `pnpm tauri icon assets/anvil-icon-1024.png`, restore the platform-specific artwork with
+`python scripts/brand.py --windows-only` and `bash scripts/macos-icon.sh` on macOS.
 
 Rendering uses Playwright's Chromium (no Pillow or cairo needed). The ICO is written by hand with
 PNG-encoded frames, which every browser and Windows since Vista read.
@@ -40,16 +39,24 @@ PUBLIC = ROOT / "public"
 TAURI_ICONS = ROOT / "src-tauri" / "icons"
 
 
-def render(page, svg: Path, size: int, bg: str | None = None, square: bool = False) -> bytes:
+def render(page, svg: Path, size: int, bg: str | None = None, square: bool = False, *, windows: bool = False) -> bytes:
     """Draw an SVG file at size x size CSS pixels and return PNG bytes. square drops the corner radius."""
     markup = svg.read_text(encoding="utf-8")
     if square:
         markup = markup.replace('rx="7"', 'rx="0"').replace('rx="6.5"', 'rx="0"')
+    if windows:
+        # Keep one silhouette across Explorer, Start and taskbar scaling levels.
+        # The unpadded artwork leaves a small white rim even at 16 px.
+        markup = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+            '<rect width="64" height="64" rx="14" fill="#fff"/>'
+            f'<g transform="translate(2 2) scale(.9375)">{markup}</g></svg>'
+        )
     background = bg or "transparent"
     page.set_viewport_size({"width": size, "height": size})
     page.set_content(
         "<!doctype html><html><head><style>html,body{margin:0;padding:0;background:%s}"
-        "svg{display:block;width:%dpx;height:%dpx}</style></head><body>%s</body></html>"
+        "body>svg{display:block;width:%dpx;height:%dpx}</style></head><body>%s</body></html>"
         % (background, size, size, markup)
     )
     return page.locator("svg").first.screenshot(omit_background=bg is None)
@@ -71,6 +78,7 @@ def write_ico(path: Path, frames: list[tuple[int, bytes]]) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--channel", default=None, help="browser channel, e.g. msedge (default: Playwright Chromium)")
+    ap.add_argument("--windows-only", action="store_true", help="only rebuild the Windows ICO")
     args = ap.parse_args()
 
     fav = ASSETS / "favicon.svg"
@@ -86,6 +94,13 @@ def main() -> None:
                 browser = p.chromium.launch(channel="msedge")
         page = browser.new_page(device_scale_factor=1)
 
+        sizes = (16, 20, 24, 28, 32, 36, 40, 48, 64, 96, 128, 256)
+        write_ico(TAURI_ICONS / "icon.ico", [(s, render(page, fav, s, windows=True)) for s in sizes])
+        if args.windows_only:
+            browser.close()
+            print("brand: wrote src-tauri/icons/icon.ico")
+            return
+
         (ASSETS / "anvil-icon-1024.png").write_bytes(render(page, icon, 1024))
 
         write_ico(SITE / "favicon.ico", [(s, render(page, fav, s)) for s in (16, 32, 48)])
@@ -95,10 +110,6 @@ def main() -> None:
         (SITE / "icon-192.png").write_bytes(render(page, icon, 192))
         (SITE / "icon-512.png").write_bytes(render(page, icon, 512))
         (PUBLIC / "favicon-32.png").write_bytes(render(page, fav, 32))
-        write_ico(
-            TAURI_ICONS / "icon.ico",
-            [(s, render(page, fav, s)) for s in (16, 24, 32, 48)] + [(s, render(page, icon, s)) for s in (64, 256)],
-        )
         browser.close()
 
     shutil.copyfile(fav, SITE / "favicon.svg")

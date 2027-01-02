@@ -25,7 +25,7 @@ src-tauri/icons/Square71x71Logo.png,fc76a5e0945dec4d14e6e4ef6a463aa316f3fedc074c
 src-tauri/icons/Square89x89Logo.png,3dc317ff1d4f607f7c296da77d2399706e2931a0021b93c4262533e01aeb4a2a,Anvil artwork
 src-tauri/icons/StoreLogo.png,e4f0cef6e804ca9618409fa4b4133afd705a4280c63f11b1a6c6498667d9fde0,Anvil artwork
 src-tauri/icons/icon.icns,e8ec261fc5eac9422a0e183c53668bb3bf65f9932a0c1fbc80327f9f96aa980d,Anvil artwork
-src-tauri/icons/icon.ico,93fb15c4f51e46127a8c7f09a58f40cee2fb8d838a067579461e32a3b67a589c,Anvil artwork
+src-tauri/icons/icon.ico,1f990f893890f4e3a76d832ffe65c9d23d35cf21f9437a031bb51f2585fd7279,Anvil artwork
 src-tauri/icons/icon.png,81175807b68f3b6778e7a14f20b43a67d2e9c1073448319b5ae79180bd975154,Anvil artwork
 cargo:webview2-com-sys@0.39.1/x64/WebView2LoaderStatic.lib,89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8,"Microsoft.Web.WebView2 1.0.3800.47 static loader, separate SDK license and notice"
 cargo:windows_x86_64_msvc@0.53.1/lib/windows.0.53.0.lib,34b8a86432177dc82c1fe0d34a941502e27a3b3f36bd7e54d6b96a70530bb285,"windows-rs MSVC import library, MIT selected from MIT OR Apache-2.0"
