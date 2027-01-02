@@ -32,24 +32,26 @@ class FeedTests(unittest.TestCase):
     def test_latest_release_leads_the_feed_and_links_to_public_verification(self):
         items = feed.build(feed.read_source(), 42)["items"]
         news, article = items[:2]
-        self.assertEqual((news["kind"], news["id"]), ("news", "anvil-0-14-0-release"))
-        self.assertEqual((article["kind"], article["id"]), ("article", "anvil-0-14-0"))
-        self.assertNotIn("anvil-0-13-1-release", [item["id"] for item in items])
+        self.assertEqual((news["kind"], news["id"]), ("news", "anvil-0-15-0-release"))
+        self.assertEqual((article["kind"], article["id"]), ("article", "anvil-0-15-0"))
+        self.assertNotIn("anvil-0-14-0-release", [item["id"] for item in items])
         for lang, prefix, label in (("en", "", "Refresh feed"), ("es", "es/", "Actualizar novedades")):
             page = (feed.SITE / prefix / "index.html").read_text(encoding="utf-8")
-            self.assertIn('href="blog/anvil-0-14-0/"', page)
-            self.assertIn("v0.14.0", news["title"][lang])
-            self.assertIn("anvil.neorgon.org", news["body"][lang])
-            self.assertIn('href="/' + prefix + 'blog/anvil-0-14-0/"', feed.render_item(article, lang))
-            post = (feed.SITE / prefix / "blog/anvil-0-14-0/index.html").read_text(encoding="utf-8")
+            self.assertIn('href="blog/anvil-0-15-0/"', page)
+            self.assertIn("v0.15.0", news["title"][lang])
+            self.assertIn("llama.cpp", news["body"][lang])
+            self.assertIn('href="/' + prefix + 'blog/anvil-0-15-0/"', feed.render_item(article, lang))
+            post = (feed.SITE / prefix / "blog/anvil-0-15-0/index.html").read_text(encoding="utf-8")
             self.assertIn(label, post)
-            self.assertIn("anvil.neorgon.org", post)
-            self.assertIn("docs/releases/0.14.0-verification.md", post)
-            self.assertIn("/blog/anvil-0-14-0/comparison.md",
+            self.assertIn("b13368", post)
+            self.assertIn("b13865", post)
+            self.assertIn("docs/releases/0.15.0-verification.md", post)
+            self.assertIn("/blog/anvil-0-15-0/comparison.md",
                           (feed.SITE / prefix / "blog/llama-cpp-update/index.html").read_text(encoding="utf-8"))
 
     def test_release_articles_keep_their_own_citations_and_localized_worksheets(self):
-        for version, record in (("0.13.0", "25834240"), ("0.13.1", "25843091"), ("0.14.0", "25865040")):
+        for version, record in (("0.13.0", "25834240"), ("0.13.1", "25843091"), ("0.14.0", "25865040"),
+                                ("0.15.0", "25888338")):
             for lang, prefix in (("en", ""), ("es", "es/")):
                 with self.subTest(version=version, lang=lang):
                     slug = "anvil-" + version.replace(".", "-")

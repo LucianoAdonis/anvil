@@ -210,7 +210,11 @@ Sharing is opt-in (Settings). What is sent, how the Convex endpoint protects its
 
 ## Cite Anvil
 
-For **v0.14.0**, cite [Luciano Adonis Villarroel](https://orcid.org/0009-0008-8239-8011) (2027). *Anvil: A desktop app and CLI for running and benchmarking local language models* (v0.14.0). Zenodo. [https://doi.org/10.5281/zenodo.25865040](https://doi.org/10.5281/zenodo.25865040). [Release verification](docs/releases/0.14.0-verification.md) includes the installer and updater checks, download hashes and archive details.
+For **v0.15.0**, cite [Luciano Adonis Villarroel](https://orcid.org/0009-0008-8239-8011) (2027). *Anvil: A desktop app and CLI for running and benchmarking local language models* (v0.15.0). Zenodo. [https://doi.org/10.5281/zenodo.25888338](https://doi.org/10.5281/zenodo.25888338). [Release verification](docs/releases/0.15.0-verification.md) includes the installer and updater checks, download hashes and archive details.
+
+See the [eight llama.cpp runs](https://anvil.neorgon.org/blog/anvil-0-15-0/) and [repeat the comparison](docs/GUIDED-VERIFICATION.md).
+
+For v0.14.0, use its [version DOI](https://doi.org/10.5281/zenodo.25865040) and [verification report](docs/releases/0.14.0-verification.md).
 
 For v0.13.1, use its [version DOI](https://doi.org/10.5281/zenodo.25843091) and [verification report](docs/releases/0.13.1-verification.md).
 

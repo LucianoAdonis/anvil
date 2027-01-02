@@ -5,8 +5,16 @@
   <link href="https://anvil.neorgon.org/blog/feed.xml" rel="self" />
   <link href="https://anvil.neorgon.org/blog/" />
   <id>https://anvil.neorgon.com/blog/</id>
-  <updated>2027-01-01T00:00:00Z</updated>
+  <updated>2027-01-02T00:00:00Z</updated>
   <author><name>Anvil</name></author>
+  <entry>
+    <title>Did llama.cpp get faster? Anvil v0.15.0 checks twice</title>
+    <link href="https://anvil.neorgon.org/blog/anvil-0-15-0/" />
+    <id>https://anvil.neorgon.com/blog/anvil-0-15-0/</id>
+    <published>2027-01-02T00:00:00Z</published>
+    <updated>2027-01-02T00:00:00Z</updated>
+    <summary>One comparison put the new build 1.56 seconds ahead. Reversing the order changed the answer. Explore all eight runs and try guided verification on your Mac or PC.</summary>
+  </entry>
   <entry>
     <title>Compare two answers in Anvil v0.14.0</title>
     <link href="https://anvil.neorgon.org/blog/anvil-0-14-0/" />
@@ -36,7 +44,7 @@
     <link href="https://anvil.neorgon.org/blog/llama-cpp-update/" />
     <id>https://anvil.neorgon.com/blog/llama-cpp-update/</id>
     <published>2026-12-29T00:00:00Z</published>
-    <updated>2026-12-31T00:00:00Z</updated>
+    <updated>2027-01-02T00:00:00Z</updated>
     <summary>Join five volunteers comparing one engine update on their own computers. Learn how to measure the wait and writing speed separately.</summary>
   </entry>
   <entry>

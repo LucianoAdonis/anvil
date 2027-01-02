@@ -30,6 +30,12 @@
     <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/" />
   </url>
   <url>
+    <loc>https://anvil.neorgon.org/blog/anvil-0-15-0/</loc>
+    <lastmod>2027-01-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/anvil-0-15-0/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/anvil-0-15-0/" />
+  </url>
+  <url>
     <loc>https://anvil.neorgon.org/blog/anvil-0-14-0/</loc>
     <lastmod>2027-01-01</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/anvil-0-14-0/" />
@@ -49,7 +55,7 @@
   </url>
   <url>
     <loc>https://anvil.neorgon.org/blog/llama-cpp-update/</loc>
-    <lastmod>2026-12-31</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/llama-cpp-update/" />
     <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/llama-cpp-update/" />
   </url>
@@ -84,6 +90,12 @@
     <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/basalt-vs-llama-cpp-rtx-5090/" />
   </url>
   <url>
+    <loc>https://anvil.neorgon.org/es/blog/anvil-0-15-0/</loc>
+    <lastmod>2027-01-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/anvil-0-15-0/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/anvil-0-15-0/" />
+  </url>
+  <url>
     <loc>https://anvil.neorgon.org/es/blog/anvil-0-14-0/</loc>
     <lastmod>2027-01-01</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/anvil-0-14-0/" />
@@ -103,7 +115,7 @@
   </url>
   <url>
     <loc>https://anvil.neorgon.org/es/blog/llama-cpp-update/</loc>
-    <lastmod>2026-12-31</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.org/blog/llama-cpp-update/" />
     <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.org/es/blog/llama-cpp-update/" />
   </url>

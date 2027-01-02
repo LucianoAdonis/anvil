@@ -1,0 +1,59 @@
+---
+slug: anvil-0-15-0
+title: Did llama.cpp get faster? Anvil v0.15.0 checks twice
+description: One comparison put the new build 1.56 seconds ahead. Reversing the order changed the answer. Explore all eight runs and try guided verification on your Mac or PC.
+date: 2027-01-02
+tags: release, benchmarks, llama.cpp
+---
+<p class="tldr"><strong>We couldn’t reproduce the speedup.</strong> On our Apple M4, the new llama.cpp build started answering sooner in the first pair and later in the second. Anvil flagged two noisy runs. We repeated the whole test under quieter conditions.</p>
+<p><a href="/#download">Download Anvil</a> · <a href="https://github.com/LucianoAdonis/anvil/releases/tag/v0.15.0">Release notes</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/releases/0.15.0-verification.md">Installer checks and hashes</a></p>
+
+<h2>What changed when we reversed the order?</h2>
+<p>We ran the original build (A), then the update (B). Next we ran B first and returned to A. Each bar shows the median wait for the first token across five 4K prompts. Shorter is faster. Switch between the two sequences to see what happened.</p>
+<fieldset class="run-series">
+  <legend>4K time to first token · same 0 to 10 s scale</legend>
+  <input id="first" type="radio" name="series" checked /><label for="first">First attempt</label>
+  <input id="repeat" type="radio" name="series" /><label for="repeat">Quieter repeat</label>
+  <div class="first-series">
+<!-- bars
+title: Inconclusive · two noisy runs
+unit: ms
+scale: 10000
+A1 · b13368 · noisy | 6833.5
+B1 · b13865 | 5270.2 | mark
+B2 · b13865 · noisy | 9079.2 | mark
+A2 · b13368 | 6934.9
+note: B started 1.56 s sooner in the first pair and 2.14 s later in the reverse pair. Local development work overlapped this attempt.
+-->
+  </div>
+  <div class="repeat-series">
+<!-- bars
+title: Within noise · four valid runs
+unit: ms
+scale: 10000
+A1 · b13368 | 5083.6
+B1 · b13865 | 4908.7 | mark
+B2 · b13865 | 4953.3 | mark
+A2 · b13368 | 4877.8
+note: After local compilation finished, B started 175 ms sooner in the first pair and 76 ms later in the reverse pair. Both gaps were within normal variation.
+-->
+  </div>
+</fieldset>
+<p>On the repeat, the wait with B was 3.4% shorter in the first pair and 1.5% longer in the second. Anvil compares each gap with twice the larger coefficient of variation in its pair. The thresholds were 8.9% and 8.1%. Neither gap cleared its threshold.</p>
+<p>Read the exported reports for the <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/releases/0.15.0/first.md">first attempt</a> and the <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/releases/0.15.0/repeat.md">repeat</a>. They include all eight medians, their spread and the actual pauses.</p>
+
+<h2>Try guided verification on your machine</h2>
+<ol>
+  <li>Start a local llama.cpp chat model and save a <strong>Benchmarks → Speed suite → Quick</strong> result. Allow at least 4,646 context tokens per request. An eligible older result works too.</li>
+  <li>Choose <strong>Verify a build change</strong> and select that result. It supplies the settings. Only the four new runs count.</li>
+  <li>Load each build yourself in A, B, B, A order. Select <strong>Refresh setup</strong> after switching. Confirm the build, model, context, parallel slots and thinking state before each run. The default pause is three minutes.</li>
+  <li>Choose <strong>Copy or save verification report</strong> and review the Markdown. It leaves out model names, local addresses and result IDs. You decide where to share it.</li>
+</ol>
+<aside class="note"><strong>Our setup.</strong> One Apple M4 Mac with 24 GB of memory on AC power. We used the same Qwen 2.5 1.5B Instruct Q4_K_M file, an 8,192-token context, one slot, f16 KV cache and flash attention. Thinking was off and confirmed off. We restarted the server for each run. GPU load was unavailable. This test measures the 4K wait on this machine. Writing speed and answer quality need separate checks.</aside>
+<p><a href="comparison.md" download>Download the four-run worksheet</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/GUIDED-VERIFICATION.md">Full verification guide</a> · <a href="/blog/llama-cpp-update/">Join the benchmark pilot</a></p>
+<p>If you try another machine, <a href="https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml">submit a public comparison</a> or <a href="https://github.com/LucianoAdonis/anvil/blob/main/CONTRIBUTING.md#first-contribution-without-an-installation">suggest a clearer instruction</a>. Inconclusive results help too. Keep private paths, prompts and logs out of public posts.</p>
+
+<h2>Getting v0.15.0</h2>
+<p>Click the version in Anvil’s sidebar to check for updates. Confirm the installation and restart. Both Mac disk images are signed and notarized. Windows installers and the CLI remain unsigned. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">Verify your Windows download</a>.</p>
+<p>On Home or Engines, choose <strong>Refresh feed</strong> to replace the bundled v0.14.0 news. News and app updates are separate. Sharing is off by default. If you host a Community server, <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/COMMUNITY.md#deploying-your-own">enable single-use write tickets</a> for v0.15.0.</p>
+<p>For work measured with Anvil v0.15.0, cite <a href="https://orcid.org/0009-0008-8239-8011">Luciano Adonis Villarroel (ORCID)</a>, 2027, <a href="https://doi.org/10.5281/zenodo.25888338">Zenodo DOI 10.5281/zenodo.25888338</a>. Include both llama.cpp builds.</p>

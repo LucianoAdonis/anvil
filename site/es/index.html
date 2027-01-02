@@ -145,6 +145,7 @@
           </li>
           <li><h3>Cambia una sola cosa y repite</h3>
             <p>Actualiza el motor, abre el resultado guardado y elige <strong>Repetir esta prueba → Ejecutar la repetición</strong>.</p>
+            <p>¿Tienes las dos versiones de llama.cpp? En <strong>Benchmarks → Verificar un cambio de versión</strong>, prueba cada una dos veces en orden inverso.</p>
             <details><summary>¿Cómo hago una comparación justa?</summary>
               <p>Usa el mismo equipo, archivo del modelo, configuración y cupos en paralelo. Deja el razonamiento desactivado. Si cambian los cupos o el razonamiento solicitado u observado, el resultado no es concluyente.</p>
               <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md#en-español">Guía de comparación ↗</a>
@@ -152,15 +153,16 @@
           </li>
         </ol>
         <figure class="readout">
-          <figcaption>Espera hasta el primer token</figcaption>
-          <p>Apple M4 · llama.cpp · entrada de 4K</p>
+          <figcaption>¿Mejoró con la actualización?</figcaption>
+          <p>Apple M4 · llama.cpp · espera hasta el primer token con 4K</p>
           <div class="timings">
-            <span>Original</span><meter aria-hidden="true" min="0" max="7" value="4.88"></meter><b>4,88 s</b>
-            <span>Actualización</span><meter aria-hidden="true" min="0" max="7" value="5.31"></meter><b>5,31 s</b>
-            <span>Otra vez el original</span><meter aria-hidden="true" min="0" max="7" value="6.87"></meter><b>6,87 s</b>
+            <span>A1 · b13368</span><meter aria-hidden="true" min="0" max="6" value="5.0836"></meter><b>5,08 s</b>
+            <span>B1 · b13865</span><meter aria-hidden="true" min="0" max="6" value="4.9087"></meter><b>4,91 s</b>
+            <span>B2 · b13865</span><meter aria-hidden="true" min="0" max="6" value="4.9533"></meter><b>4,95 s</b>
+            <span>A2 · b13368</span><meter aria-hidden="true" min="0" max="6" value="4.8778"></meter><b>4,88 s</b>
           </div>
-          <p>La variación en la versión original superó la diferencia entre versiones. No pudimos determinar cuál era más rápida.</p>
-          <a href="https://github.com/ggml-org/llama.cpp/discussions/36451">Ver las seis pruebas ↗</a>
+          <p><strong>Dentro del ruido.</strong> La versión nueva respondió antes en el primer par y después en el segundo. Ambas diferencias quedaron dentro de la variación normal.</p>
+          <a href="blog/anvil-0-15-0/">Ver las ocho mediciones ›</a>
           <a class="pilot-link" href="#pilot">Prueba piloto ›</a>
         </figure>
       </div>
@@ -171,7 +173,7 @@
         <h2 id="pilot-title">Prueba piloto de llama.cpp</h2>
         <p>Compara dos versiones en tu equipo. También nos sirve saber si el rendimiento bajó o si el resultado no fue concluyente.</p>
         <a href="blog/llama-cpp-update/">Ver la guía del piloto ›</a>
-        <a href="blog/anvil-0-14-0/comparison.md" download>Descargar la plantilla ↓</a>
+        <a href="blog/anvil-0-15-0/comparison.md" download>Descargar la plantilla ↓</a>
       </div>
       <div class="volunteer" data-pilot-until="2027-01-29">
         <h3>Participa en el piloto de cinco personas</h3>
@@ -537,9 +539,9 @@
       <div class="wrap">
         <header class="section-head">
           <h2 id="updates-title">Desde Anvil</h2>
-          <a class="link" href="blog/anvil-0-14-0/"><strong>v0.14.0</strong> <span>Novedades y cómo participar</span> ›</a>
+          <a class="link" href="blog/anvil-0-15-0/"><strong>v0.15.0</strong> <span>Verificación guiada con llama.cpp</span> ›</a>
         </header>
-        <p class="fine" id="cite">¿Publicas un benchmark? Incluye la versión de Anvil y las dos versiones del motor. <a href="https://doi.org/10.5281/zenodo.25865040">Cita la v0.14.0 en Zenodo</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/CITATION.cff">Archivo de cita</a> · <a href="https://orcid.org/0009-0008-8239-8011">ORCID del autor</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md#en-español">Cómo publicar una comparación</a></p>
+        <p class="fine" id="cite">¿Publicas un benchmark? Incluye la versión de Anvil y las dos versiones del motor. <a href="https://doi.org/10.5281/zenodo.25888338">Cita la v0.15.0 en Zenodo</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/CITATION.cff">Archivo de cita</a> · <a href="https://orcid.org/0009-0008-8239-8011">ORCID del autor</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md#en-español">Cómo publicar una comparación</a></p>
         <div class="feed-columns">
           <div>
             <h3>Novedades y artículos</h3>
