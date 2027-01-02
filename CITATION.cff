@@ -4,7 +4,7 @@ message: >-
   For benchmarks, include the Anvil version and the engine build in your methods.
 title: "Anvil: A desktop app and CLI for running and benchmarking local language models"
 type: software
-version: "0.14.0"
+version: "0.15.0"
 authors:
   - given-names: "Luciano"
     family-names: "Adonis Villarroel"
