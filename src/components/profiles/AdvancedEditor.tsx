@@ -118,7 +118,17 @@ export function useCommandPreview(profile: Profile | null, argsText: string | nu
 
 /** Join arguments back into one editable line, quoting the ones with spaces or quotes. */
 export function joinArgs(args: string[] | undefined): string {
-  return (args ?? []).map((a) => (a !== "" && /^[A-Za-z0-9\-_./:=,+@%\\]+$/.test(a) ? a : `"${a.replace(/\\(?=["\\]|$)/g, "\\\\").replace(/"/g, '\\"')}"`)).join(" ");
+  return (args ?? []).map((arg) => {
+    // Match split_args in anvil-core, including a trailing slash before a separator.
+    if (/^[A-Za-z0-9\-_./:=,+@%\\]+$/.test(arg) && !arg.endsWith("\\") && !arg.includes("\\\\")) return arg;
+    let quoted = '"';
+    for (let i = 0; i < arg.length; i++) {
+      const ch = arg[i];
+      if (ch === '"' || (ch === "\\" && (i + 1 === arg.length || arg[i + 1] === '"' || arg[i + 1] === "\\"))) quoted += "\\";
+      quoted += ch;
+    }
+    return quoted + '"';
+  }).join(" ");
 }
 
 function KvEditor({ label, rows, onChange, keyPlaceholder, valuePlaceholder }: {

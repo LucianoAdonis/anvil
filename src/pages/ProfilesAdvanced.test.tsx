@@ -74,6 +74,8 @@ describe("Profiles, advanced options", () => {
   it("helpers quote and parse like the profile file", () => {
     expect(joinArgs(["--alias", "my model", "C:\\m\\a.gguf"])).toBe('--alias "my model" C:\\m\\a.gguf');
     expect(joinArgs(["C:\\my models\\a.gguf", "C:\\my dir\\"])).toBe('"C:\\my models\\a.gguf" "C:\\my dir\\\\"');
+    expect(joinArgs(["C:\\models\\", "--next"])).toBe('"C:\\models\\\\" --next');
+    expect(joinArgs(['a"b"c'])).toBe('"a\\"b\\"c"');
     expect(parseExtraValue("true")).toBe(true);
     expect(parseExtraValue("0.5")).toBe(0.5);
     expect(parseExtraValue("chatml")).toBe("chatml");
