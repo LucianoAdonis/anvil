@@ -243,6 +243,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "change_check": throw new Error("Check a change with complete local measurements in the desktop app.");
     case "trial_study": throw new Error("Use complete saved results in the desktop app to compare trials.");
     case "performance_targets": throw new Error("Use a complete saved benchmark in the desktop app to check targets.");
+    case "verification_review": throw new Error("Use the desktop app to verify four real local runs.");
     case "agent_capacity": throw new Error("Use the desktop app with complete saved agent turns to check capacity.");
     case "check_study": {
       const result = PREVIEW_RESULTS().find(r => r.id === args?.id);

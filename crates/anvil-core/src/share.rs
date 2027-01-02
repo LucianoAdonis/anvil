@@ -1,18 +1,17 @@
 //! Sharing results with the community endpoint (Convex, see `convex/http.ts`).
 //!
 //! Opt-in only. What is sent is a reduced, sanitized copy of a result: no request list, no
-//! endpoint, no model path, no profile details beyond context and parallel slots. Requests are
-//! signed with a key injected into release builds at compile time (`ANVIL_SUBMIT_KEY`), so
-//! builds from source cannot submit unless their builder supplies a key.
+//! endpoint, no model path, no profile details beyond context and parallel slots.
+//! A short-lived, single-use write ticket binds each request to the chosen server, HTTP method,
+//! path and exact body. There is no shared credential in the application.
 //!
 //! Two formats: `anvil-share/1` carries speed scenarios only; `anvil-share/2` adds the run type,
 //! the observed thinking state, quality accuracy and multi-agent levels. The app sends version 2
 //! and falls back to version 1 when a server that predates it refuses the schema and the result
 //! fits version 1 (a plain quick, standard or deep suite). See docs/COMMUNITY.md.
 
-use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 
 use crate::bench::runner::public_model_id;
 use crate::bench::{BenchResult, Validity};
@@ -26,9 +25,6 @@ pub const SHARE_SCHEMA_V1: &str = "anvil-share/1";
 pub const V1_SUITES: [&str; 3] = ["quick", "standard", "deep"];
 /// Run types that can be shared (imported llmbench results are someone else's measurement).
 pub const SHARE_RUN_TYPES: [&str; 5] = ["suite", "thinking-pair", "parallel-sweep", "quality", "multi-agent"];
-
-/// The submit key baked into this build, if any.
-pub const SUBMIT_KEY: Option<&str> = option_env!("ANVIL_SUBMIT_KEY");
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SharedScenario {
@@ -366,7 +362,7 @@ pub fn with_model_name(mut sub: Submission, name: &str) -> Result<Submission> {
     Ok(sub)
 }
 
-/// The signed body of a withdrawal: the install id proves it is the submitter's own row (the
+/// The body of a withdrawal: the install id proves it is the submitter's own row (the
 /// server matches its hash) and the result id names the row.
 pub fn withdraw_body(install_id: &str, result_id: &str) -> String {
     serde_json::json!({"schema": "anvil-withdraw/1", "install_id": install_id, "result_id": result_id}).to_string()
@@ -387,11 +383,11 @@ pub struct CardLink {
     pub made_at: String,
 }
 
-/// Put a card online: a signed `POST /v1/cards`.
-pub async fn make_card_link(base_url: &str, install_id: &str, card: &str, title: &str, key: &str) -> Result<CardLink> {
+/// Put a card online: a ticketed `POST /v1/cards`.
+pub async fn make_card_link(base_url: &str, install_id: &str, card: &str, title: &str) -> Result<CardLink> {
     let server = base_url.trim_end_matches('/');
     let body = serde_json::json!({"schema": "anvil-card/1", "install_id": install_id, "card": card}).to_string();
-    let (status, text) = signed(reqwest::Method::POST, &format!("{server}/v1/cards"), body, key).await?;
+    let (status, text) = write(reqwest::Method::POST, &format!("{server}/v1/cards"), body).await?;
     if status == 404 {
         return Err(Error::Http("this community server does not have short card links yet".into()));
     }
@@ -405,33 +401,64 @@ pub async fn make_card_link(base_url: &str, install_id: &str, card: &str, title:
     Ok(CardLink { id: id.into(), url: url.into(), server: server.into(), card: card.into(), title: title.into(), made_at: chrono::Utc::now().to_rfc3339() })
 }
 
-/// Delete a card from its server: a signed `DELETE /v1/cards/<id>`. A card the server no longer
+/// Delete a card from its server: a ticketed `DELETE /v1/cards/<id>`. A card the server no longer
 /// has counts as deleted.
-pub async fn delete_card_link(link: &CardLink, install_id: &str, key: &str) -> Result<()> {
+pub async fn delete_card_link(link: &CardLink, install_id: &str) -> Result<()> {
     let body = serde_json::json!({"schema": "anvil-card-delete/1", "install_id": install_id, "card_id": link.id}).to_string();
     let url = format!("{}/v1/cards/{}", link.server.trim_end_matches('/'), urlencode(&link.id));
-    let (status, text) = signed(reqwest::Method::DELETE, &url, body, key).await?;
+    let (status, text) = write(reqwest::Method::DELETE, &url, body).await?;
     if (200..300).contains(&status) || (status == 404 && text.contains("not_found")) {
         return Ok(());
     }
     Err(Error::Http(http_error(status, &text).to_string().replacen("sharing failed", "deleting the card failed", 1)))
 }
 
-/// Send a signed body and return the status and the answer.
-async fn signed(method: reqwest::Method, url: &str, body: String, key: &str) -> Result<(u16, String)> {
-    let ts = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|e| Error::Other(e.to_string()))?
-        .as_secs()
-        .to_string();
-    let sig = sign(key, &ts, &body);
-    let resp = reqwest::Client::builder()
+/// Writes carry a private install ID. Never send it over plaintext or follow a redirect,
+/// including a redirect during ticket issuance. Loopback HTTP is for local deployments.
+fn write_url(url: &str) -> Result<reqwest::Url> {
+    let url = reqwest::Url::parse(url).map_err(|_| Error::Invalid("invalid community URL".into()))?;
+    let local = matches!(url.host_str(), Some("127.0.0.1" | "[::1]" | "localhost"));
+    if !(url.scheme() == "https" || (local && url.scheme() == "http"))
+        || url.host_str().is_none() || !url.username().is_empty() || url.password().is_some()
+        || url.query().is_some() || url.fragment().is_some()
+    {
+        return Err(Error::Invalid("community writes require an HTTPS server URL without credentials, query or fragment".into()));
+    }
+    Ok(url)
+}
+
+/// Must match the UTF-8 request digest in convex/http.ts.
+fn write_digest(method: &str, path: &str, body: &str) -> String {
+    crate::library::shared::hex(&Sha256::digest(format!("{method}\n{path}\n{body}").as_bytes()))
+}
+
+async fn write(method: reqwest::Method, url: &str, body: String) -> Result<(u16, String)> {
+    let url = write_url(url)?;
+    let mut endpoint = url.clone();
+    let (base, _) = url.path().rsplit_once("/v1/").ok_or_else(|| Error::Invalid("invalid community API path".into()))?;
+    endpoint.set_path(&format!("{base}/v1/write-ticket"));
+    let client = reqwest::Client::builder()
         .user_agent(concat!("anvil/", env!("CARGO_PKG_VERSION")))
-        .build()?
-        .request(method, url)
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(45))
+        .build()?;
+    let digest = write_digest(method.as_str(), url.path(), &body);
+    let issued = client.post(endpoint).json(&serde_json::json!({ "digest": digest })).send().await?;
+    match issued.status().as_u16() {
+        200 => {}
+        404 | 503 => return Err(Error::Http("this community server needs write tickets enabled for Anvil 0.15 or newer".into())),
+        429 => return Err(Error::Http("too many community requests, try again later".into())),
+        status => return Err(Error::Http(format!("community write ticket refused ({status})"))),
+    }
+    #[derive(Deserialize)]
+    struct Ticket { ticket: String }
+    let ticket = issued.json::<Ticket>().await?.ticket;
+    if !uuid::Uuid::try_parse(&ticket).is_ok_and(|v| v.get_version_num() == 4 && v.to_string() == ticket) {
+        return Err(Error::Http("invalid community write ticket".into()));
+    }
+    let resp = client.request(method, url)
         .header("Content-Type", "application/json")
-        .header("X-Anvil-Timestamp", &ts)
-        .header("X-Anvil-Signature", sig)
+        .bearer_auth(ticket)
         .body(body)
         .send()
         .await?;
@@ -439,12 +466,12 @@ async fn signed(method: reqwest::Method, url: &str, body: String, key: &str) -> 
     Ok((status, resp.text().await.unwrap_or_default()))
 }
 
-/// Withdraw a shared result: a signed `DELETE /v1/results/<result_id>`. The server hides the row
+/// Withdraw a shared result: a ticketed `DELETE /v1/results/<result_id>`. The server hides the row
 /// ("withdrawn"), or says it never had it ("not_found", also a success for the app).
-pub async fn withdraw(base_url: &str, install_id: &str, result_id: &str, key: &str) -> Result<String> {
+pub async fn withdraw(base_url: &str, install_id: &str, result_id: &str) -> Result<String> {
     let body = withdraw_body(install_id, result_id);
     let url = format!("{}/v1/results/{}", base_url.trim_end_matches('/'), urlencode(result_id));
-    let (status, text) = signed(reqwest::Method::DELETE, &url, body, key).await?;
+    let (status, text) = write(reqwest::Method::DELETE, &url, body).await?;
     if status == 404 {
         return Ok("not_found".into());
     }
@@ -458,15 +485,6 @@ fn urlencode(s: &str) -> String {
     s.bytes()
         .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
         .collect()
-}
-
-/// Hex HMAC-SHA256 of `"{timestamp}.{body}"`. Must match `convex/signature.ts`.
-pub fn sign(secret: &str, timestamp: &str, body: &str) -> String {
-    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC takes any key length");
-    mac.update(timestamp.as_bytes());
-    mac.update(b".");
-    mac.update(body.as_bytes());
-    crate::library::shared::hex(&mac.finalize().into_bytes())
 }
 
 /// A random version-4 UUID for this installation (stored in settings, sent only as part of
@@ -496,13 +514,13 @@ pub fn refused_schema(status: u16, body: &str) -> bool {
 
 /// POST a submission to `<base_url>/v1/results`. A version 2 submission refused by a server that
 /// only knows version 1 is sent again as version 1 when it fits (see `Submission::to_v1`).
-pub async fn submit(base_url: &str, sub: &Submission, key: &str) -> Result<SubmitOutcome> {
-    match post(base_url, sub, key).await? {
+pub async fn submit(base_url: &str, sub: &Submission) -> Result<SubmitOutcome> {
+    match post(base_url, sub).await? {
         Ok(out) => Ok(out),
         Err((status, text)) => {
             if sub.schema != SHARE_SCHEMA_V1 && refused_schema(status, &text) {
                 if let Some(v1) = sub.to_v1() {
-                    return match post(base_url, &v1, key).await? {
+                    return match post(base_url, &v1).await? {
                         Ok(out) => Ok(out),
                         Err((status, text)) => Err(http_error(status, &text)),
                     };
@@ -535,11 +553,11 @@ fn http_error(status: u16, text: &str) -> Error {
     Error::Http(format!("sharing failed ({status}): {detail}"))
 }
 
-/// One signed POST. Outer error: transport; inner error: the server's status and body.
-async fn post(base_url: &str, sub: &Submission, key: &str) -> Result<std::result::Result<SubmitOutcome, (u16, String)>> {
+/// One ticketed POST. Outer error: transport; inner error: the server's status and body.
+async fn post(base_url: &str, sub: &Submission) -> Result<std::result::Result<SubmitOutcome, (u16, String)>> {
     let body = serde_json::to_string(sub)?;
     let url = format!("{}/v1/results", base_url.trim_end_matches('/'));
-    let (status, text) = signed(reqwest::Method::POST, &url, body, key).await?;
+    let (status, text) = write(reqwest::Method::POST, &url, body).await?;
     if !(200..300).contains(&status) {
         return Ok(Err((status, text)));
     }
@@ -645,9 +663,38 @@ mod tests {
     }
 
     #[test]
-    fn hmac_matches_the_server_vector() {
-        // Same vector as convex/signature.test.ts.
-        assert_eq!(sign("test-key", "1764360000", r#"{"a":1}"#), "c0d691c2bc2a45feec1f030e4469f91afe99ddfc05ae931c29c84dd9d7d10e99");
+    fn protects_private_write_data() {
+        assert!(write_url("https://example.org/v1/cards").is_ok());
+        assert!(write_url("http://[::1]:3211/v1/cards").is_ok());
+        for server in ["http://example.org", "http://localhost.example.org", "https://me@example.org", "https://example.org?next=", "file:///tmp"] {
+            assert!(write_url(server).is_err(), "{server}");
+        }
+        // Same UTF-8 example as the Convex ticket tests.
+        assert_eq!(write_digest("POST", "/v1/cards", "prueba ñ"), "2c2ecf32a0b43bf7c58c3c217469356f8e138fc4d1acd3d04e26f6bf32006d7b");
+    }
+
+    fn ticket_server(h: impl Fn(&serde_json::Value) -> crate::bench::testserver::Response + Send + Sync + 'static) -> String {
+        crate::bench::testserver::serve_paths(move |path, body| {
+            if path == "/v1/write-ticket" {
+                assert_eq!(body.as_object().unwrap().len(), 1);
+                assert_eq!(body["digest"].as_str().unwrap().len(), 64);
+                (200, "application/json", serde_json::json!({"ticket": new_install_id()}).to_string())
+            } else {
+                h(body)
+            }
+        })
+    }
+
+    #[tokio::test]
+    async fn never_sends_private_data_when_ticket_is_unavailable() {
+        for status in [307, 404, 429, 503] {
+            let url = crate::bench::testserver::serve_paths(move |path, body| {
+                assert_eq!(path, "/v1/write-ticket");
+                assert!(body.get("install_id").is_none());
+                (status, "text/plain", String::new())
+            });
+            assert!(withdraw(&url, "private", "result").await.is_err());
+        }
     }
 
     #[test]
@@ -875,7 +922,7 @@ mod tests {
     #[tokio::test]
     async fn falls_back_to_v1_on_an_old_server() {
         // A server that knows only v1, like the production deployment before the v2 deploy.
-        let url = crate::bench::testserver::serve(|body| {
+        let url = ticket_server(|body| {
             if body["schema"] == "anvil-share/1" {
                 (201, "application/json", r#"{"status":"stored","id":"k1"}"#.into())
             } else {
@@ -883,26 +930,26 @@ mod tests {
             }
         });
         let speed = build_submission(&result(), "x").unwrap();
-        let out = submit(&url, &speed, "k").await.unwrap();
+        let out = submit(&url, &speed).await.unwrap();
         assert_eq!((out.status.as_str(), out.schema.as_deref()), ("stored", Some("anvil-share/1")));
         let quality = build_submission(&quality_result(), "x").unwrap();
-        let err = submit(&url, &quality, "k").await.unwrap_err().to_string();
+        let err = submit(&url, &quality).await.unwrap_err().to_string();
         assert!(err.contains("anvil-share/2"), "{err}");
     }
 
     #[tokio::test]
     async fn sends_v2_to_a_new_server() {
-        let url = crate::bench::testserver::serve(|body| {
+        let url = ticket_server(|body| {
             assert_eq!(body["schema"], "anvil-share/2");
             (201, "application/json", r#"{"status":"stored","id":"k2"}"#.into())
         });
-        let out = submit(&url, &build_submission(&agent_result(), "x").unwrap(), "k").await.unwrap();
+        let out = submit(&url, &build_submission(&agent_result(), "x").unwrap()).await.unwrap();
         assert_eq!(out.schema.as_deref(), Some("anvil-share/2"));
     }
 
     #[tokio::test]
     async fn makes_and_deletes_a_card_link() {
-        let url = crate::bench::testserver::serve(|body| {
+        let url = ticket_server(|body| {
             if body["schema"] == "anvil-card/1" {
                 assert_eq!((body["install_id"].as_str(), body["card"].as_str()), (Some("me"), Some("m=Qwen&t=20")));
                 (201, "application/json", r#"{"status":"stored","id":"AbCdEfGh23","url":"https://x.convex.site/c/AbCdEfGh23"}"#.into())
@@ -911,19 +958,19 @@ mod tests {
                 (404, "application/json", r#"{"status":"not_found"}"#.into())
             }
         });
-        let link = make_card_link(&format!("{url}/"), "me", "m=Qwen&t=20", "Qwen", "k").await.unwrap();
+        let link = make_card_link(&format!("{url}/"), "me", "m=Qwen&t=20", "Qwen").await.unwrap();
         assert_eq!((link.id.as_str(), link.url.as_str()), ("AbCdEfGh23", "https://x.convex.site/c/AbCdEfGh23"));
         assert_eq!(link.server, url.trim_end_matches('/'), "deleted from the server that has it");
-        delete_card_link(&link, "me", "k").await.expect("a card already gone counts as deleted");
+        delete_card_link(&link, "me").await.expect("a card already gone counts as deleted");
     }
 
     #[tokio::test]
     async fn says_when_a_server_has_no_card_links() {
-        let url = crate::bench::testserver::serve(|_| (404, "text/plain", "No matching routes found".into()));
-        let e = make_card_link(&url, "me", "m=Qwen", "Qwen", "k").await.unwrap_err().to_string();
+        let url = ticket_server(|_| (404, "text/plain", "No matching routes found".into()));
+        let e = make_card_link(&url, "me", "m=Qwen", "Qwen").await.unwrap_err().to_string();
         assert!(e.contains("does not have short card links"), "{e}");
         let link = CardLink { id: "a".into(), url: "u".into(), server: url, card: "c".into(), title: "t".into(), made_at: "now".into() };
-        assert!(delete_card_link(&link, "me", "k").await.is_err(), "a server without the route deleted nothing");
+        assert!(delete_card_link(&link, "me").await.is_err(), "a server without the route deleted nothing");
     }
 
     #[test]

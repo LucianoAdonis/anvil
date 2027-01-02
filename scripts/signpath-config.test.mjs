@@ -24,11 +24,18 @@ const configs = Object.fromEntries(
 
 /** Attributes of every <tag ...> element in a (comment-stripped) XML string. */
 function elements(xml, tag) {
-  const body = xml.replace(/<!--[\s\S]*?-->/g, "");
+  // Keep a separator so removing a comment cannot join fragments into a new tag.
+  // Release preflight runs before any npm dependencies are installed.
+  const body = xml.replace(/<!--[\s\S]*?-->/g, " ");
   return [...body.matchAll(new RegExp(`<${tag}\\b([^>]*)>`, "g"))].map((m) =>
     Object.fromEntries([...m[1].matchAll(/([\w-]+)="([^"]*)"/g)].map((a) => [a[1], a[2]])),
   );
 }
+
+test("commented signing rules cannot be read as active XML", () => {
+  assert.deepEqual(elements('<!-- <pe-file name="ignore"/> --><pe-file name="keep"/>', "pe-file"), [{ name: "keep" }]);
+  assert.deepEqual(elements('<pe-<!-- ignored -->file name="joined"/>', "pe-file"), []);
+});
 
 const withVersion = (s) => s.replaceAll("${version}", conf.version);
 

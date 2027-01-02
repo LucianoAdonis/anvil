@@ -1250,7 +1250,7 @@ pub fn settings_save(app: AppHandle, state: State<'_, AppState>, settings: Setti
 
 #[derive(Serialize)]
 pub struct ShareInfo {
-    /// This build carries a submit key (official releases do; builds from source usually not).
+    /// This client supports Community write tickets.
     available: bool,
     enabled: bool,
     community_url: String,
@@ -1259,7 +1259,7 @@ pub struct ShareInfo {
 #[tauri::command]
 pub fn share_info(state: State<'_, AppState>) -> Result<ShareInfo> {
     let s = state.store.settings()?;
-    Ok(ShareInfo { available: anvil_core::share::SUBMIT_KEY.is_some(), enabled: s.share_results, community_url: s.community_url })
+    Ok(ShareInfo { available: true, enabled: s.share_results, community_url: s.community_url })
 }
 
 /// The install id for sharing, made and saved on first use.
@@ -1277,25 +1277,21 @@ fn saved_result(state: &AppState, id: &str) -> Result<anvil_core::bench::BenchRe
     state.store.results()?.into_iter().find(|r| r.id == id).ok_or_else(|| Error::Invalid(format!("no result {id}")))
 }
 
-/// Exactly what Share would send for a saved result, without sending it (the share dialog).
+/// Preview the public fields without generating or revealing the private install ID.
 /// `model` is the public model name the user chose instead of the recorded one.
 #[tauri::command]
 pub fn result_share_preview(state: State<'_, AppState>, id: String, model: Option<String>) -> Result<anvil_core::share::Submission> {
-    let mut settings = state.store.settings()?;
-    let install_id = share_install_id(&state, &mut settings)?;
-    let sub = anvil_core::share::build_submission(&saved_result(&state, &id)?, &install_id)?;
+    let sub = anvil_core::share::build_submission(&saved_result(&state, &id)?, "[private]")?;
     match model {
         Some(m) => anvil_core::share::with_model_name(sub, &m),
         None => Ok(sub),
     }
 }
 
-/// Share one saved result. Requires the setting to be on and a build with a submit key. The
+/// Share one saved result. Requires the setting to be on. The
 /// result remembers that it was shared, so the Shared badge and Withdraw survive a restart.
 #[tauri::command]
 pub async fn result_share(state: State<'_, AppState>, id: String, model: Option<String>) -> Result<anvil_core::share::SubmitOutcome> {
-    let key = anvil_core::share::SUBMIT_KEY
-        .ok_or_else(|| Error::Other("this build cannot share results (no submit key); official releases can".into()))?;
     let mut settings = state.store.settings()?;
     if !settings.share_results {
         return Err(Error::Invalid("turn on result sharing in Settings first".into()));
@@ -1306,7 +1302,7 @@ pub async fn result_share(state: State<'_, AppState>, id: String, model: Option<
     if let Some(m) = model {
         sub = anvil_core::share::with_model_name(sub, &m)?;
     }
-    let out = anvil_core::share::submit(&settings.community_url, &sub, key).await?;
+    let out = anvil_core::share::submit(&settings.community_url, &sub).await?;
     result.shared = Some(anvil_core::share::ShareRecord { at: chrono::Utc::now().to_rfc3339(), server_id: out.id.clone(), model: sub.model.clone() });
     state.store.save_result(&result)?;
     Ok(out)
@@ -1315,26 +1311,22 @@ pub async fn result_share(state: State<'_, AppState>, id: String, model: Option<
 /// Withdraw a shared result: the server hides it, and the result forgets it was shared.
 #[tauri::command]
 pub async fn result_withdraw(state: State<'_, AppState>, id: String) -> Result<String> {
-    let key = anvil_core::share::SUBMIT_KEY
-        .ok_or_else(|| Error::Other("this build cannot reach the community server (no submit key); official releases can".into()))?;
     let settings = state.store.settings()?;
     let install_id = settings.install_id.clone().ok_or_else(|| Error::Invalid("this install has not shared anything".into()))?;
     let mut result = saved_result(&state, &id)?;
-    let status = anvil_core::share::withdraw(&settings.community_url, &install_id, &id, key).await?;
+    let status = anvil_core::share::withdraw(&settings.community_url, &install_id, &id).await?;
     result.shared = None;
     state.store.save_result(&result)?;
     Ok(status)
 }
 
 /// Put a card online behind a short link. Its own button and its own explanation, so it does not
-/// need the results-sharing setting; builds without a submit key cannot do it.
+/// need the results-sharing setting.
 #[tauri::command]
 pub async fn card_link_make(state: State<'_, AppState>, card: String, title: String) -> Result<anvil_core::share::CardLink> {
-    let key = anvil_core::share::SUBMIT_KEY
-        .ok_or_else(|| Error::Other("this build cannot make short links (no submit key); official releases can".into()))?;
     let mut settings = state.store.settings()?;
     let install_id = share_install_id(&state, &mut settings)?;
-    let link = anvil_core::share::make_card_link(&settings.community_url, &install_id, &card, &title, key).await?;
+    let link = anvil_core::share::make_card_link(&settings.community_url, &install_id, &card, &title).await?;
     state.store.add_card_link(link.clone())?;
     Ok(link)
 }
@@ -1348,11 +1340,9 @@ pub fn card_links(state: State<'_, AppState>) -> Result<Vec<anvil_core::share::C
 /// Delete a card from its server, then forget it.
 #[tauri::command]
 pub async fn card_link_delete(state: State<'_, AppState>, url: String) -> Result<()> {
-    let key = anvil_core::share::SUBMIT_KEY
-        .ok_or_else(|| Error::Other("this build cannot delete short links (no submit key); official releases can".into()))?;
     let install_id = state.store.settings()?.install_id.ok_or_else(|| Error::Invalid("this install has not put a card online".into()))?;
     let link = state.store.card_links()?.into_iter().find(|l| l.url == url).ok_or_else(|| Error::Invalid(format!("no card link {url}")))?;
-    anvil_core::share::delete_card_link(&link, &install_id, key).await?;
+    anvil_core::share::delete_card_link(&link, &install_id).await?;
     state.store.remove_card_link(&url)
 }
 
@@ -3095,4 +3085,21 @@ pub fn chat_suggest(app: AppHandle, state: State<'_, AppState>, req: ChatSuggest
         emit_done(&app, job, "suggest", r);
     });
     Ok(job)
+}
+
+/// Re-read the exact four local results. No inference or network access.
+#[tauri::command]
+pub fn verification_review(
+    state: State<'_, AppState>,
+    template: String,
+    runs: [anvil_core::bench::verification::Run; 4],
+    pause: u32,
+) -> Result<anvil_core::bench::verification::Review> {
+    let load = |i: usize| state.store.result(&runs[i].id);
+    Ok(anvil_core::bench::verification::review(
+        &state.store.result(&template)?,
+        [&load(0)?, &load(1)?, &load(2)?, &load(3)?],
+        &runs,
+        pause,
+    ))
 }

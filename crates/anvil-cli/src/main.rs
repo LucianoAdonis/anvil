@@ -490,9 +490,6 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
         Some("repeat") => replay::repeat(&store, &c).await?,
         Some("share") => {
             let id = c.arg(0).ok_or_else(|| invalid("share needs a result id"))?.to_string();
-            let key = anvil_core::share::SUBMIT_KEY.ok_or_else(|| {
-                anvil_core::Error::Other("this build cannot share results (no submit key); official releases can".into())
-            })?;
             let mut settings = store.settings()?;
             if !settings.share_results && !c.has("yes") {
                 return Err(anvil_core::Error::Invalid(
@@ -515,7 +512,7 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 .ok_or_else(|| anvil_core::Error::Invalid(format!("no result {id}")))?;
             let sub = anvil_core::share::build_submission(&result, &install_id)?;
             let url = c.get("url").unwrap_or(settings.community_url);
-            let out = anvil_core::share::submit(&url, &sub, key).await?;
+            let out = anvil_core::share::submit(&url, &sub).await?;
             println!("{} ({})", out.status, url);
         }
         Some("community") => {

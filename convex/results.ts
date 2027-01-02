@@ -17,7 +17,7 @@ export async function bump(ctx: any, key: string, max: number, now: number): Pro
   return true;
 }
 
-/** Called only by the HTTP endpoint after signature and validation checks. */
+/** Called only by the HTTP endpoint after ticket or legacy signature checks and validation. */
 export const insert = internalMutation({
   args: { installHash: v.string(), ipHash: v.optional(v.string()), submission: v.any() },
   handler: async (ctx, { installHash, ipHash, submission: s }) => {
@@ -71,7 +71,7 @@ export const insert = internalMutation({
   },
 });
 
-/** The submitter withdraws one of their own results (signed DELETE in http.ts). */
+/** The submitter withdraws one of their own results (DELETE in http.ts). */
 export const withdraw = internalMutation({
   args: { installHash: v.string(), resultId: v.string() },
   handler: async (ctx, { installHash, resultId }) => {

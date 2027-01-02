@@ -472,18 +472,18 @@ pub(crate) async fn run_scenario(
     client: &reqwest::Client,
     cfg: &RunConfig,
     sc: &Scenario,
-    salt_base: u32,
+    first_request_index: u32,
     cancel: &AtomicBool,
     on_progress: &(dyn Fn(Progress) + Send + Sync),
 ) -> ScenarioResult {
-    run_scenario_sized(client, cfg, sc, salt_base, Sizing::ESTIMATE, cancel, on_progress).await
+    run_scenario_sized(client, cfg, sc, first_request_index, Sizing::ESTIMATE, cancel, on_progress).await
 }
 
 pub(crate) async fn run_scenario_sized(
     client: &reqwest::Client,
     cfg: &RunConfig,
     sc: &Scenario,
-    salt_base: u32,
+    first_request_index: u32,
     sizing: Sizing,
     cancel: &AtomicBool,
     on_progress: &(dyn Fn(Progress) + Send + Sync),
@@ -496,7 +496,7 @@ pub(crate) async fn run_scenario_sized(
     let mut round_tps = Vec::new();
     let mut done = 0u32;
     let extra = suite::length_fields(sc, cfg.engine);
-    // A fresh tag at the very start of every prompt: the fixed salts sent the same text on every
+    // A fresh tag at the very start of every prompt: the fixed request numbers sent the same text on every
     // run, so a repeat run read prefill from the engine's prompt cache (45k tok/s instead of 7k).
     let run_tag = uuid::Uuid::new_v4().simple().to_string()[..10].to_string();
     // The first request of a long prompt is the first batch that large (kernel setup, graph
@@ -504,7 +504,7 @@ pub(crate) async fn run_scenario_sized(
     // unmeasured request of the same shape, under its own tag, goes first.
     let warmed = cfg.warmup && sc.prompt_tokens >= WARM_EACH_FROM && !cancel.load(Ordering::Relaxed);
     if warmed {
-        let text = suite::prompt_sized(sc.prompt_tokens, salt_base + 999, sizing.chars_per_token);
+        let text = suite::prompt_sized(sc.prompt_tokens, first_request_index + 999, sizing.chars_per_token);
         let warm_tag = uuid::Uuid::new_v4().simple().to_string()[..10].to_string();
         let _ = one_request(client, cfg, &format!("[{warm_tag}] {text}"), 8, &serde_json::json!({})).await;
     }
@@ -515,8 +515,8 @@ pub(crate) async fn run_scenario_sized(
         }
         let round_start = Instant::now();
         let futures = (0..sc.concurrency).map(|i| {
-            let salt = salt_base + round * sc.concurrency + i;
-            let text = if sc.fixed_output { suite::long_prompt(sc.prompt_tokens, salt, sc.max_tokens) } else { suite::prompt_sized(sc.prompt_tokens, salt, sizing.chars_per_token) };
+            let request_index = first_request_index + round * sc.concurrency + i;
+            let text = if sc.fixed_output { suite::long_prompt(sc.prompt_tokens, request_index, sc.max_tokens) } else { suite::prompt_sized(sc.prompt_tokens, request_index, sizing.chars_per_token) };
             let p = format!("[{run_tag}] {text}");
             let extra = &extra;
             async move { one_request(client, cfg, &p, sc.max_tokens, extra).await }
@@ -743,8 +743,8 @@ pub async fn run_with(cfg: RunConfig, opts: RunOptions, cancel: Arc<AtomicBool>,
             break;
         }
         on_progress(Progress::Scenario { index: i, total, id: sc.id.clone() });
-        let salt = 1000 * (i as u32 + 1);
-        scenarios.push(run_scenario_sized(&client, &cfg, sc, salt, sizing, &cancel, on_progress.as_ref()).await);
+        let request_index = 1000 * (i as u32 + 1);
+        scenarios.push(run_scenario_sized(&client, &cfg, sc, request_index, sizing, &cancel, on_progress.as_ref()).await);
     }
     let gpu = finish_gpu(sampler);
     let (validity, mut validity_notes) = assess(&scenarios, &cfg.thinking);

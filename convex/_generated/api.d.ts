@@ -18,6 +18,7 @@ import type * as limits from "../limits.js";
 import type * as results from "../results.js";
 import type * as signature from "../signature.js";
 import type * as svgCanvas from "../svgCanvas.js";
+import type * as tickets from "../tickets.js";
 import type * as validate from "../validate.js";
 
 import type {
@@ -37,6 +38,7 @@ declare const fullApi: ApiFromModules<{
   results: typeof results;
   signature: typeof signature;
   svgCanvas: typeof svgCanvas;
+  tickets: typeof tickets;
   validate: typeof validate;
 }>;
 

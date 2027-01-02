@@ -2,6 +2,8 @@
 
 Pick a run type on the Benchmarks page, then an engine, a model and the thinking state. Every run records the thinking it asked for and the thinking it actually saw, the parallel slots of its profile, and (on NVIDIA cards) a GPU timeline.
 
+Use [Verify a build change](GUIDED-VERIFICATION.md) for a four-run llama.cpp comparison in both orders. [Choose what to share](GUIDED-VERIFICATION.md#choose-what-to-share) explains local exports, cards, verification reports and Community submissions.
+
 ## Run types
 
 | Run type | What it does | Read it as |

@@ -8,6 +8,7 @@ If anything here disagrees with what the app does, that is a bug: please open an
 
 - **No telemetry, no analytics, no account.** There is no tracking code in the app.
 - **Community sharing is opt-in.** Turn it on in Settings and press Share to send a result to the [community list](COMMUNITY.md).
+- **Community writes** request a [single-use ticket](COMMUNITY.md#community-write-tickets-in-v0150) using a hash of the request before submitting or withdrawing a result, creating a short link or deleting one. The private install ID is hidden in the preview and used to check ownership. Keep this ID private and use a trusted server.
 - **Performance cards** are created locally. The link and the image’s QR code contain the selected figures and any name or labels you enter. Anyone with a copy can read, change or forward them. Opening the link contacts the Anvil website. The card data follows the # in the address and is read by the page in your browser. Review both sides before sharing. **Get a short link** is a separate button: it stores what the card shows on the community server, public to anyone with the link, until you press Delete ([COMMUNITY.md](COMMUNITY.md#card-links)).
 - **Official sources only.** Engines and models download from their own GitHub releases, Hugging Face, winget or Homebrew. Anvil never bundles or mirrors them.
 - **You see commands first.** Installers show the exact command before they run. Profiles show the exact engine command line (Profiles, Show advanced options) before you press Start.

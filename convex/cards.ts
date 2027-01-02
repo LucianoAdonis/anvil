@@ -1,5 +1,5 @@
 // Cards behind short links. A row is a card its maker chose to put online: written only by the
-// signed POST in http.ts, read by anyone with the link, deleted for good by its maker.
+// POST in http.ts, read by anyone with the link, deleted for good by its maker.
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { LIMITS } from "./limits";

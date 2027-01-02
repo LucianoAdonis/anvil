@@ -52,11 +52,11 @@ function macLinks(page, names) {
 for (const page of ["index.html", "es/index.html"]) {
   test(page + " links to the version DOI, citation metadata, ORCID and the comparison protocol", async () => {
     await downloadPage(page, [], "MacIntel", (document) => {
-      const links = [...document.querySelectorAll("#cite a")].map((link) => link.href);
-      assert.ok(links.includes(source + "CITATION.cff"));
-      assert.ok(links.includes("https://orcid.org/0009-0008-8239-8011"));
-      assert.ok(links.includes("https://doi.org/10.5281/zenodo.25865040"));
-      assert.ok(links.some((link) => link.split("#")[0] === source + "docs/REPEAT-FIELD-GUIDE.md"));
+      const links = [...document.querySelectorAll("#cite a")].map((link) => new URL(link.href));
+      assert.ok(links.some((url) => url.href === source + "CITATION.cff"));
+      assert.ok(links.some((url) => url.href === "https://orcid.org/0009-0008-8239-8011"));
+      assert.ok(links.some((url) => url.href === "https://doi.org/10.5281/zenodo.25865040"));
+      assert.ok(links.some((link) => link.origin + link.pathname === source + "docs/REPEAT-FIELD-GUIDE.md"));
       assert.match(document.querySelector("#sign-note").textContent, /Code signing policy/);
     });
   });

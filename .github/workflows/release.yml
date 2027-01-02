@@ -129,9 +129,6 @@ jobs:
     # SignPath waits up to an hour per approval. Each Mac image has a 30-minute notarization limit.
     timeout-minutes: 180
     env:
-      # Mirrored here only so steps can test whether they are set. ANVIL_SUBMIT_KEY (compiled
-      # into the app and CLI so they can share results, docs/COMMUNITY.md) is set only on the
-      # steps that compile.
       HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
       HAS_AZURE: ${{ secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_SUBSCRIPTION_ID != '' && vars.ARTIFACT_SIGNING_ENDPOINT != '' && vars.ARTIFACT_SIGNING_ACCOUNT != '' && vars.ARTIFACT_SIGNING_PROFILE != '' }}
       HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
@@ -144,10 +141,9 @@ jobs:
         shell: bash
         env:
           HAS_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
-          HAS_SUBMIT_KEY: ${{ secrets.ANVIL_SUBMIT_KEY != '' }}
         run: |
-          if [[ "$HAS_UPDATER_KEY" != true || "$HAS_PASSWORD" != true || "$HAS_SUBMIT_KEY" != true ]]; then
-            echo "::error::Check the updater key, password and Community submit key in the release environment."
+          if [[ "$HAS_UPDATER_KEY" != true || "$HAS_PASSWORD" != true ]]; then
+            echo "::error::Check the updater key and password in the release environment."
             exit 1
           fi
       # A fixed compiler for releases (the CI jobs follow stable). A cold build, no cache: a
@@ -270,7 +266,6 @@ jobs:
         if: (runner.os == 'Windows' && env.WIN_SIGNER != 'signpath') || (runner.os == 'macOS' && env.HAS_APPLE_CERT != 'true')
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ANVIL_SUBMIT_KEY: ${{ secrets.ANVIL_SUBMIT_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with: &bundle-inputs
@@ -288,7 +283,6 @@ jobs:
           APPLE_PASSWORD: ${{ steps.apple.outputs.use_apple_id == 'true' && secrets.APPLE_PASSWORD || '' }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          ANVIL_SUBMIT_KEY: ${{ secrets.ANVIL_SUBMIT_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with: *bundle-inputs
@@ -323,8 +317,6 @@ jobs:
         id: sp-build
         if: env.WIN_SIGNER == 'signpath'
         shell: bash
-        env:
-          ANVIL_SUBMIT_KEY: ${{ secrets.ANVIL_SUBMIT_KEY }}
         run: |
           version=$(node -p "require('./src-tauri/tauri.conf.json').version")
           cargo_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
@@ -436,8 +428,6 @@ jobs:
         # both architectures are built and joined into one universal binary.
         if: runner.os != 'Windows' || env.WIN_SIGNER != 'signpath'
         shell: bash
-        env:
-          ANVIL_SUBMIT_KEY: ${{ secrets.ANVIL_SUBMIT_KEY }}
         run: |
           if [ "$RUNNER_OS" = "macOS" ]; then
             cargo build -p anvil-cli --release --locked --target aarch64-apple-darwin

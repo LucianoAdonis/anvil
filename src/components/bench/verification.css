@@ -1,0 +1,17 @@
+.verification { overflow-wrap: anywhere; }
+.verification p { margin: 0; }
+.verification summary { cursor: pointer; }
+.verification [aria-current="step"] span { color: var(--text); font-weight: 600; }
+.verification input[type="number"] { width: 7em; margin-left: auto; }
+.verification pre { max-height: 24rem; overflow: auto; white-space: pre; }
+.verify-steps { padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; list-style: none; }
+.verify-steps li { border-top: 3px solid var(--line); padding: 10px 0 0; display: flex; flex-direction: column; gap: 3px; }
+.verify-steps span { font-size: 12px; color: var(--text-2); }
+.verify-steps [aria-current] { color: var(--accent); border-color: currentColor; }
+.verify-steps .verified-step { color: var(--ok); border-color: currentColor; }
+.verification .verify-delay { flex-direction: row; justify-content: space-between; }
+.verification .verify-check { font-size: 13px; display: flex; flex-direction: row; align-items: flex-start; gap: 9px; }
+.verify-check input { margin-top: 3px; flex-shrink: 0; }
+.verify-verdict { padding: 16px; border: 1px solid var(--line); border-radius: 12px; display: grid; gap: 10px; }
+.verify-verdict h3 { font-size: 22px; margin: 0; }
+.verify-pairs { display: flex; gap: 8px 20px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }

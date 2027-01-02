@@ -183,18 +183,18 @@ const CORPUS: &[&str] = &[
 /// Characters per token the prompts are sized with when the server cannot count them.
 pub const CHARS_PER_TOKEN: f64 = 4.0;
 
-/// A deterministic prompt of roughly `tokens` tokens. `salt` makes each request distinct so no
+/// A deterministic prompt of roughly `tokens` tokens. `request_index` makes each request distinct so no
 /// engine can serve it from a prompt cache. The text asks for a summary so models answer in prose.
-pub fn prompt(tokens: u32, salt: u32) -> String {
-    prompt_sized(tokens, salt, CHARS_PER_TOKEN)
+pub fn prompt(tokens: u32, request_index: u32) -> String {
+    prompt_sized(tokens, request_index, CHARS_PER_TOKEN)
 }
 
 /// [`prompt`] sized with a measured characters-per-token ratio (from the server's tokenizer).
-pub fn prompt_sized(tokens: u32, salt: u32, chars_per_token: f64) -> String {
+pub fn prompt_sized(tokens: u32, request_index: u32, chars_per_token: f64) -> String {
     let ratio = if chars_per_token.is_finite() && chars_per_token >= 1.0 { chars_per_token.min(12.0) } else { CHARS_PER_TOKEN };
     let target_chars = ((tokens.max(16) as f64) * ratio).round() as usize;
-    let mut s = format!("Request {salt}. Read the notes below, then write a detailed summary of them.\n\n");
-    let mut i = salt as usize;
+    let mut s = format!("Request {request_index}. Read the notes below, then write a detailed summary of them.\n\n");
+    let mut i = request_index as usize;
     while s.len() < target_chars {
         s.push_str(CORPUS[i % CORPUS.len()]);
         s.push(' ');
@@ -210,9 +210,9 @@ pub fn prompt_sized(tokens: u32, salt: u32, chars_per_token: f64) -> String {
 
 /// The prompt of a long-output scenario: the same notes, asking for a long continuation so a
 /// model that cannot be told to ignore the end of text still tends to write to the limit.
-pub fn long_prompt(tokens: u32, salt: u32, max_tokens: u32) -> String {
+pub fn long_prompt(tokens: u32, request_index: u32, max_tokens: u32) -> String {
     let words = (max_tokens as f64 * 0.75).round() as u32;
-    prompt(tokens, salt).replacen(
+    prompt(tokens, request_index).replacen(
         "then write a detailed summary of them.",
         &format!("then continue them with new numbered notes in the same style. Write at least {words} words and do not stop early."),
         1,
