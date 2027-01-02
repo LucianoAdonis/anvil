@@ -52,7 +52,7 @@ const agents = v.object({
 });
 
 export default defineSchema({
-  // Shared benchmark results. Written only by the signed HTTP endpoint in http.ts.
+  // Shared benchmark results. Written only by the Community HTTP endpoint in http.ts.
   results: defineTable({
     installHash: v.string(), // SHA-256 of the install id: never the id itself
     resultId: v.string(),
@@ -118,6 +118,12 @@ export default defineSchema({
   })
     .index("by_slug", ["slug"])
     .index("by_install_card", ["installHash", "card"]),
+
+  writeTickets: defineTable({
+    ticketHash: v.string(),
+    digest: v.string(),
+    expires: v.number(),
+  }).index("by_ticket", ["ticketHash"]).index("by_expiry", ["expires"]),
 
   // Fixed-window submission counters: `key` is "ip:<hash>", "install:<hash>" or "global", and the same with "card-" in front.
   rateLimits: defineTable({

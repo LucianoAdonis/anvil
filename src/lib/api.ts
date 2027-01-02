@@ -826,7 +826,7 @@ export interface Settings {
 }
 
 export interface ShareInfo {
-  /** This build can sign submissions (official releases). */
+  /** This client supports Community writes. */
   available: boolean;
   /** The user turned sharing on in Settings. */
   enabled: boolean;

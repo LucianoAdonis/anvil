@@ -1,10 +1,5 @@
-// HMAC-SHA256 request signatures for result submission.
-//
-// Release builds of Anvil carry a submit key injected at build time (never in the repository).
-// The app signs `${timestamp}.${body}` and sends the hex digest in `X-Anvil-Signature`.
-// Honest limit: the key ships inside the binary, so a determined person can extract it. It stops
-// casual scripted spam and lets us rotate keys per release; validation, rate limits and
-// moderation are what actually protect the data.
+// Legacy request verification for installations through v0.14.0.
+// Retiring an entry in ANVIL_SUBMIT_KEYS disables writes from its older clients.
 
 const enc = new TextEncoder();
 

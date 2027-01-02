@@ -23,7 +23,6 @@ chrono.workspace = true
 zip.workspace = true
 tar = "0.4"
 flate2 = "1"
-hmac.workspace = true
 uuid.workspace = true
 same-file = "1"
 # Walks a folder a chat asks about, with its .gitignore (`source_folder.rs`).

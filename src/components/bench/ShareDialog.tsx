@@ -47,7 +47,7 @@ export function shareFields(s: ShareSubmission): [string, string][] {
   if (s.agents) rows.push(["Multi-agent", t("{levels} agents: throughput, latency, fairness, cache reuse", { levels: s.agents.levels.map((l) => l.agents).join(", ") })]);
   rows.push([t("Validity"), s.validity + (s.settings_not_verified ? t(", settings not verified ({settings_mismatch})", { settings_mismatch: (s.settings_mismatch ?? []).join(", ") }) : "")]);
   rows.push([t("Result"), t("{result_id}, run at {created_at}, Anvil {anvil_version}", { result_id: s.result_id, created_at: s.created_at, anvil_version: s.anvil_version })]);
-  rows.push([t("Install id"), t("{install_id} (random, made for sharing; the server keeps only a hash of it)", { install_id: s.install_id })]);
+  rows.push([t("Install id"), t("Hidden here. Anvil sends a random ID so you can withdraw this result. The server keeps only a hash of it.")]);
   return rows;
 }
 
@@ -82,7 +82,7 @@ export default function ShareDialog({ results, onShare, onClose }: { results: Be
   const name = model.trim();
   const invalidName = !!preview && (!name || name.includes("\\") || name.startsWith("/") || name.includes(":/") ||
     (name.includes("/") && name.toLowerCase().endsWith(".gguf")));
-  const shown = preview ? { ...preview, model: name } : null;
+  const shown = preview ? { ...preview, install_id: "[private]", model: name } : null;
   const renamed = preview && model.trim() && model.trim() !== preview.model ? model.trim() : null;
   const confirm = () => {
     setSkip(skip);
@@ -113,7 +113,7 @@ export default function ShareDialog({ results, onShare, onClose }: { results: Be
       {one && !preview && !error && <p className="muted">{t("Preparing what would be sent...")}</p>}
       {shown && (
         <>
-          <p className="muted">{t("This is everything sent to the community list. You can withdraw it later from the result's row.")}</p>
+          <p className="muted">{t("Review these fields before sharing. Only the private install ID is hidden below.")}</p>
           <TextInput label={t("Public model name")} hint={t("Rename it if the name says more than you want public (a private fine-tune's tag, say).")} value={model} onChange={(e) => setModel(e.target.value)} maxLength={200} />
           {invalidName && <Notice tone="warn">{t("Enter a public model name without a file path.")}</Notice>}
           <table className="share-fields">
@@ -127,7 +127,7 @@ export default function ShareDialog({ results, onShare, onClose }: { results: Be
             </tbody>
           </table>
           <details>
-            <summary>{t("View raw JSON")}</summary>
+            <summary>{t("View JSON with private ID hidden")}</summary>
             <pre className="mono small" style={{ maxHeight: 280, overflow: "auto" }}>{JSON.stringify(shown, null, 2)}</pre>
           </details>
         </>

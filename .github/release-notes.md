@@ -23,6 +23,8 @@ Anvil manages local AI engines, helps you choose models that fit your computer a
 
 Read the [guided verification instructions](https://github.com/LucianoAdonis/anvil/blob/v0.15.0/docs/GUIDED-VERIFICATION.md).
 
+Community sharing remains off by default. Anvil now requests a single-use ticket when you share or withdraw a result, create a short card link or delete one. [Self-hosted servers](https://github.com/LucianoAdonis/anvil/blob/v0.15.0/docs/COMMUNITY.md) need the updated backend with write tickets enabled. The default service continues to support earlier versions.
+
 ## Before you install
 
 If you already use Anvil, click the version in the sidebar to check for updates. Versions 0.4.x require a fresh installer because the updater key changed.

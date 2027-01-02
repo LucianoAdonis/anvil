@@ -281,6 +281,9 @@ describe("Benchmarks", () => {
       fireEvent.click(await screen.findByRole("button", {name:"Share"}));
       const dialog = await screen.findByRole("dialog");
       await within(dialog).findByText(/server keeps only a hash/);
+      fireEvent.click(within(dialog).getByText("View JSON with private ID hidden"));
+      expect(dialog.textContent).not.toContain(f.sharePreview.install_id);
+      expect(dialog.textContent).toContain('"install_id": "[private]"');
       expect(api.resultShare).toHaveBeenCalledTimes(attempt-1);
       fireEvent.click(within(dialog).getByRole("button", {name:"Share"}));
       expect(await screen.findByText(attempt === 1 ? "Share failed" : "Shared")).toBeVisible();
