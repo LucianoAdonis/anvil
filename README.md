@@ -8,13 +8,15 @@ Direct downloads of the newest release: [Windows installer](https://anvil.neorgo
 
 [![Latest release](https://img.shields.io/github/v/release/LucianoAdonis/anvil?label=latest&sort=semver)](https://github.com/LucianoAdonis/anvil/releases/latest) [![ci](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml/badge.svg)](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
+[What’s new in v0.15.1](https://anvil.neorgon.org/blog/anvil-0-15-1/) · [Novedades en español](https://anvil.neorgon.org/es/blog/anvil-0-15-1/)
+
 ## Check one change
 
 1. With a model already running, open **Benchmarks → Speed suite → Quick**. Confirm the model, engine, parallel slots and thinking setting. Run the suite and save the result as your baseline.
 2. Change one thing, such as the engine build. Load the same model file and open the original result. Choose [**Repeat this test**](docs/BENCHMARKS.md#repeat-this-test).
 3. Check the build, context, parallel slots and thinking setting. Choose **Run repeat**. Anvil saves a new result and opens **What changed**. Check the wait for the first token separately from writing speed. If a change falls within noise, repeat before deciding.
 
-**Testing two llama.cpp builds in the v0.15.0 candidate?** [Verify a build change](docs/GUIDED-VERIFICATION.md) runs Quick in both orders and lets you review a redacted report before sharing it.
+**Testing two llama.cpp builds?** [Verify a build change](docs/GUIDED-VERIFICATION.md) runs Quick in both orders and lets you review a redacted report before sharing it.
 
 Updating llama.cpp? [Try a before-and-after check and share what you found](docs/REPEAT-FIELD-GUIDE.md) · [Guía en español](docs/REPEAT-FIELD-GUIDE.md#en-español). Regressions and unchanged results are welcome. Sharing is optional.
 
@@ -210,9 +212,9 @@ Sharing is opt-in (Settings). What is sent, how the Convex endpoint protects its
 
 ## Cite Anvil
 
-For **v0.15.0**, cite [Luciano Adonis Villarroel](https://orcid.org/0009-0008-8239-8011) (2027). *Anvil: A desktop app and CLI for running and benchmarking local language models* (v0.15.0). Zenodo. [https://doi.org/10.5281/zenodo.25888338](https://doi.org/10.5281/zenodo.25888338). [Release verification](docs/releases/0.15.0-verification.md) includes the installer and updater checks, download hashes and archive details.
+For **v0.15.1**, cite [Luciano Adonis Villarroel](https://orcid.org/0009-0008-8239-8011) (2027). *Anvil: A desktop app and CLI for running and benchmarking local language models* (v0.15.1). Zenodo. [https://doi.org/10.5281/zenodo.25901989](https://doi.org/10.5281/zenodo.25901989). [Release verification](docs/releases/0.15.1-verification.md) includes the installer and updater checks, download hashes and archive details.
 
-See the [eight llama.cpp runs](https://anvil.neorgon.org/blog/anvil-0-15-0/) and [repeat the comparison](docs/GUIDED-VERIFICATION.md).
+For v0.15.0, use its [version DOI](https://doi.org/10.5281/zenodo.25888338) and [verification report](docs/releases/0.15.0-verification.md). See the [eight llama.cpp runs](https://anvil.neorgon.org/blog/anvil-0-15-0/) and [repeat the comparison](docs/GUIDED-VERIFICATION.md).
 
 For v0.14.0, use its [version DOI](https://doi.org/10.5281/zenodo.25865040) and [verification report](docs/releases/0.14.0-verification.md).
 

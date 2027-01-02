@@ -55,7 +55,7 @@ for (const page of ["index.html", "es/index.html"]) {
       const links = [...document.querySelectorAll("#cite a")].map((link) => new URL(link.href));
       assert.ok(links.some((url) => url.href === source + "CITATION.cff"));
       assert.ok(links.some((url) => url.href === "https://orcid.org/0009-0008-8239-8011"));
-      assert.ok(links.some((url) => url.href === "https://doi.org/10.5281/zenodo.25888338"));
+      assert.ok(links.some((url) => url.href === "https://doi.org/10.5281/zenodo.25901989"));
       assert.ok(links.some((link) => link.origin + link.pathname === source + "docs/REPEAT-FIELD-GUIDE.md"));
       assert.match(document.querySelector("#sign-note").textContent, /Code signing policy/);
     });
@@ -183,3 +183,36 @@ for (const lang of ["en", "es"]) {
     }
   });
 }
+
+test("v0.15.1 shows the same 18 labeled offline symbols in both languages", () => {
+  const base = "blog/anvil-0-15-1/";
+  const sprite = new JSDOM(read(base + "families.svg"), { contentType: "image/svg+xml" });
+  try {
+    const svg = sprite.window.document;
+    const families = [...svg.querySelectorAll("symbol")].map((symbol) => symbol.id);
+    assert.equal(families.length, 18);
+    assert.equal(new Set(families).size, 18);
+    assert.equal(svg.querySelector("script, image, use, foreignObject, [href]"), null);
+    for (const prefix of ["", "es/"]) {
+      const page = new JSDOM(read(prefix + base + "index.html"));
+      try {
+        const document = page.window.document;
+        const rows = [...document.querySelectorAll(".family-key li")];
+        assert.deepEqual(rows.map((li) => li.textContent.trim().toLowerCase()), families);
+        rows.forEach((li, i) => assert.equal(li.querySelector("use").getAttribute("href"),
+          "/" + base + "families.svg#" + families[i]));
+        const icons = [...document.querySelectorAll(".windows-icons img")];
+        assert.deepEqual(icons.map((img) => img.getAttribute("src")),
+          ["0.15.0", "0.15.1"].map((v) => "/" + base + "windows-" + v + ".png"));
+        for (const img of icons) {
+          assert.ok(img.alt);
+          assert.ok(readFileSync(new URL("../site" + img.getAttribute("src"), import.meta.url)).length);
+        }
+      } finally {
+        page.window.close();
+      }
+    }
+  } finally {
+    sprite.window.close();
+  }
+});
