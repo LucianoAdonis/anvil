@@ -3,8 +3,8 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
-  const { mockApi, mockStorageApi } = await import("../test/mockApi");
-  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), storageApi: mockStorageApi() };
+  const { mockApi, mockStorageApi, mockEngineOpsApi } = await import("../test/mockApi");
+  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), storageApi: mockStorageApi(), engineOpsApi: mockEngineOpsApi() };
 });
 
 import { ExperienceProvider } from "../lib/experience";
@@ -18,10 +18,20 @@ describe("Models", () => {
 
   it("lists library files, hiding vision projectors and extra shards", async () => {
     render(<Models />);
-    expect(await screen.findByText("Qwen3.6-UD-Q4_K_XL.gguf")).toBeInTheDocument();
+    const file = (await screen.findByText("Qwen3.6-UD-Q4_K_XL.gguf")).closest("button")!;
+    expect(file.querySelector(".model-icon")).toHaveAttribute("data-family", "qwen");
+    expect(file).toHaveAccessibleName(/Qwen3.6-UD-Q4_K_XL.gguf/);
     expect(screen.getByText("20.6 GiB")).toBeInTheDocument();
     expect(screen.queryByText("mmproj-F16.gguf")).not.toBeInTheDocument();
     expect(screen.queryByText("Big-Q8_0-00002-of-00002.gguf")).not.toBeInTheDocument();
+  });
+
+  it("uses the same family in the MLX library and the selected GGUF details", async () => {
+    render(<Models />);
+    const mlx = await screen.findByLabelText(f.mlxLocalModels[0].name);
+    expect(mlx.querySelector(".model-icon")).toHaveAttribute("data-family", "qwen");
+    await userEvent.click(await screen.findByText("Qwen3.6-UD-Q4_K_XL.gguf"));
+    expect(screen.getByLabelText("Model details").querySelector(".model-icon")).toHaveAttribute("data-family", "qwen");
   });
 
   it("focuses Run before metadata and keeps it in place when late details arrive", async () => {
@@ -119,7 +129,9 @@ describe("Models", () => {
     const box = await screen.findByPlaceholderText(/search hugging face/i);
     await userEvent.type(box, "qwen3.6{Enter}");
     expect(api.hfSearch).toHaveBeenCalledWith("qwen3.6");
-    await userEvent.click(await screen.findByText("unsloth/Qwen3.6-35B-A3B-GGUF"));
+    const repo = (await screen.findByText("unsloth/Qwen3.6-35B-A3B-GGUF")).closest("button")!;
+    expect(repo.querySelector(".model-icon")).toHaveAttribute("data-family", "qwen");
+    await userEvent.click(repo);
     expect(api.hfFiles).toHaveBeenCalledWith("unsloth/Qwen3.6-35B-A3B-GGUF");
     expect(await screen.findByText("UD-Q4_K_XL")).toBeInTheDocument();
     // Click the download button for the GGUF file (not the suggested model buttons)

@@ -2,6 +2,7 @@
 // running, or load a model when the running engine has none loaded. Both go through the start
 // guard like every other start: a server that already serves it is used (and said so), a refusal
 // offers "Use port N" and "Replace", and a start is ready only when Anvil's own run is.
+import ModelIcon from "../ModelIcon";
 import { t } from "../../lib/i18n";
 import { useEffect, useState } from "react";
 import { api, ENGINE_NAMES, type EngineModel, type EngineStatus, type LibraryFile, type Profile, type StartedEngine } from "../../lib/api";
@@ -116,6 +117,7 @@ export function StartEngine({ onStarted, onOpenEngines }: { onStarted: () => Pro
           <ul className="start-list" aria-label={t("Models in your library")}>
             {files.slice(0, 6).map((f) => (
               <li key={f.path}>
+                <ModelIcon name={f.file_name} repo={f.repo} size={28} />
                 <span className="start-name">
                   <strong className="truncate">{f.file_name}</strong>
                   {f.repo && <span className="small muted truncate">{f.repo}</span>}
@@ -194,6 +196,7 @@ export function LoadModel({ engine, onLoaded, onPick, onOpenEngines }: { engine:
         <ul className="start-list">
           {available.slice(0, 8).map((m) => (
             <li key={m.id}>
+              <ModelIcon name={m.id} size={28} />
               <span className="start-name">
                 <strong className="truncate">{m.id}</strong>
                 <span className="small muted">{[m.quantization, m.context_length ? t("up to {context_length}K context", { context_length: Math.round(m.context_length / 1024) }) : null].filter(Boolean).join(" · ")}</span>

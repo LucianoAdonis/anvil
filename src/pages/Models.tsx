@@ -1,3 +1,4 @@
+import ModelIcon from "../components/ModelIcon";
 import { msg, rich, t } from "../lib/i18n";
 import { FromData } from "../lib/fromData";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -548,6 +549,7 @@ export default function Models() {
               {selectedPath ? (
                 <Card>
                   <div className="card-head" style={{ alignItems: "flex-start" }}>
+                    {selectedFile && <ModelIcon name={selectedFile.file_name} repo={selectedFile.repo} />}
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div className="cell-main" style={{ overflowWrap: "anywhere" }}>{selectedFile?.file_name ?? selectedPath}</div>
                       <div className="small muted">{selectedFile ? t("{selectedFile} on disk{shards}", { selectedFile: bytes(modelBytes(selectedFile)), shards: selectedFile.shards && selectedFile.shards > 1 ? t(" in {shards} parts", { shards: selectedFile.shards }) : "" }) : ""}</div>
@@ -735,8 +737,11 @@ export default function Models() {
                     // A row: name, size class and tier | why | quant, size and engines | fit | action.
                     <Card key={entry.model.id} className="model-card">
                       <div className="model-card-name">
-                        <h3>{entry.model.name}</h3>
-                        <div className="small muted">{entry.model.params} · {t(TIER[entry.model.tier])}</div>
+                        <ModelIcon name={entry.model.name} repo={entry.model.repo} />
+                        <div>
+                          <h3>{entry.model.name}</h3>
+                          <div className="small muted">{entry.model.params} · {t(TIER[entry.model.tier])}</div>
+                        </div>
                       </div>
                       <p className="summary"><FromData text={entry.model.summary} /></p>
                       <div className="model-card-specs">
@@ -829,6 +834,7 @@ export default function Models() {
                     aria-pressed={selectedRepo === m.id}
                     onClick={() => handleHfModelClick(m.id)}
                   >
+                    <ModelIcon name={m.id} size={28} />
                     <span className="repo-id">{m.id}</span>
                     <span className="hf-stats">
                       <span><Icon name="download" size={13} />{num(m.downloads)}</span>
@@ -846,7 +852,7 @@ export default function Models() {
           {selectedRepo && hfFiles.length > 0 && (
             <section>
               <div className="section-head">
-                <h2>{t("Models in {selectedRepo}", { selectedRepo })}</h2>
+                <h2 className="repo-title"><ModelIcon name={selectedRepo} size={28} />{t("Models in {selectedRepo}", { selectedRepo })}</h2>
                 <div className="actions">
                   {projectorPresent && <Chip>{t("Vision projector on disk")}</Chip>}
                   {repoProjector && !projectorPresent && (

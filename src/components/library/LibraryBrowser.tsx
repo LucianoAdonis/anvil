@@ -1,3 +1,4 @@
+import ModelIcon from "../ModelIcon";
 import { t } from "../../lib/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { modelBytes, runnableFile, type Disk, type LibraryFile } from "../../lib/api";
@@ -140,8 +141,11 @@ export default function LibraryBrowser({ models, disks, budget, selectedPath, on
               )}
               <button type="button" className="model-row" title={f.path} aria-pressed={selectedPath === f.path} onClick={() => onSelect(f.path)}>
                 <span className="info">
-                  <span className="name">{f.file_name}</span>
-                  <span className="repo">{f.repo ?? f.root}</span>
+                  <ModelIcon name={f.file_name} repo={f.repo} />
+                  <span className="model-info-text">
+                    <span className="name">{f.file_name}</span>
+                    <span className="repo">{f.repo ?? f.root}</span>
+                  </span>
                 </span>
                 {quant && <Chip accent>{quant}</Chip>}
                 {disk && <Chip title={t("On {disk}", { disk: disk.mount })}>{diskLabel(disk)}</Chip>}
