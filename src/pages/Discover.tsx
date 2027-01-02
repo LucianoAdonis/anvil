@@ -1,5 +1,6 @@
 // Discover: the Model Hub. Popular local models with GGUF downloads, a fit badge per quant, and
 // each model's Artificial Analysis Intelligence Index score, with frontier models on the same scale.
+import ModelIcon from "../components/ModelIcon";
 import { msg, t } from "../lib/i18n";
 import { FromData, fromData } from "../lib/fromData";
 import { useEffect, useMemo, useState } from "react";
@@ -49,7 +50,7 @@ function ScoreBar({ label, value, scale, reference }: { label: string; value: nu
   const width = value == null ? 0 : Math.max(0, Math.min(100, (value / scale) * 100));
   return (
     <div className={`score-row${reference ? " reference" : ""}`}>
-      <span className="score-label">{label}</span>
+      <span className="score-label" title={label}><ModelIcon name={label} size={20} /><span className="truncate">{label}</span></span>
       {value == null ? <span className="score-bar" aria-hidden="true" /> : <div className="score-bar" role="meter" aria-label={t("{label} index score", { label })} aria-valuemin={0} aria-valuemax={scale} aria-valuenow={value}>
         <span style={{ width: `${width}%` }} />
       </div>}
@@ -339,6 +340,7 @@ export default function Discover() {
               <article className="card hub-card" key={m.id} aria-labelledby={`hub-${m.id}`}>
                 <div className="hub-main">
                   <header className="hub-head">
+                    <ModelIcon family={m.family} name={m.name} size={38} />
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <h3 id={`hub-${m.id}`}>{m.name}</h3>
                       <p className="small muted">

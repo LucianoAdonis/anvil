@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -74,6 +75,33 @@ def compare_app(nsis, msi):
                      f"MSI {len(msi)} bytes {digest(msi)}")
 
 
+def icon_frames(ico):
+    """Read the PNG payloads in Anvil's Windows icon directory. Zero means 256 px."""
+    if len(ico) < 6 or ico[:4] != b"\0\0\1\0":
+        raise ValueError("Invalid ICO header")
+    count = struct.unpack_from("<H", ico, 4)[0]
+    if not count or 6 + 16 * count > len(ico):
+        raise ValueError("Invalid ICO directory")
+    frames = {}
+    for i in range(count):
+        w, h, length, start = struct.unpack_from("<BB6xII", ico, 6 + 16 * i)
+        size = w or 256
+        frame = ico[start:start + length]
+        if (w != h or size in frames or len(frame) != length
+                or not frame.startswith(b"\x89PNG\r\n\x1a\n")
+                or frame[16:24] != struct.pack(">II", size, size)):
+            raise ValueError(f"Invalid {size} px icon frame")
+        frames[size] = frame
+    return frames
+
+
+def verify_app_icon(app, ico):
+    # Windows embeds each PNG separately as an RT_ICON resource.
+    for size, frame in icon_frames(ico).items():
+        if frame not in app:
+            raise ValueError(f"Missing current {size} px icon in the installed application")
+
+
 def inspect(nsis, msi, cli, tool):
     # Inspect data without installing either package or launching the application.
     notices = (DOCS / NOTICE).read_bytes()
@@ -87,8 +115,8 @@ def inspect(nsis, msi, cli, tool):
         exe = extract(tool, nsis, root / "nsis")
         cab = extract(tool, msi, root / "msi")
         streams = extract(tool, msi, root / "streams", compound=True)
-        verify("product icon", streams["Icon.ProductIcon"].read_bytes(),
-               digest((ROOT / "src-tauri/icons/icon.ico").read_bytes()))
+        icon = (ROOT / "src-tauri/icons/icon.ico").read_bytes()
+        verify("product icon", streams["Icon.ProductIcon"].read_bytes(), digest(icon))
         support = {k: p for k, p in streams.items() if k.startswith("Binary.")}
         support.update({k: p for k, p in exe.items() if k.startswith("$PLUGINSDIR/")})
         if support.keys() != reference.keys():
@@ -104,7 +132,9 @@ def inspect(nsis, msi, cli, tool):
         apps = [p for p in cab.values() if p.read_bytes() != notices]
         if len(cab) != 2 or len(apps) != 1:
             raise ValueError(f"Expected one MSI notice and one executable, found {sorted(cab)}")
-        compare_app(exe["anvil-app.exe"].read_bytes(), apps[0].read_bytes())
+        app = exe["anvil-app.exe"].read_bytes()
+        compare_app(app, apps[0].read_bytes())
+        verify_app_icon(app, icon)
         for file in (nsis, msi, cli, exe["anvil-app.exe"], *cab.values()):
             print(file.name, digest(file.read_bytes()))
         print(f"Verified notices, both application payloads, product icon and {len(support)} support files.")

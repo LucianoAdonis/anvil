@@ -26,6 +26,7 @@ describe("Discover", () => {
   it("lists hub models with size, quants, fit badges, license and strengths", async () => {
     render(<Discover />);
     const qwen = await card("Qwen3.8 27B");
+    expect(qwen.querySelector(".model-icon")).toHaveAttribute("data-family", "qwen");
     expect(within(qwen).getByText(/27\.8B dense/)).toBeInTheDocument();
     expect(within(qwen).getByText("UD-Q4_K_XL")).toBeInTheDocument();
     expect(within(qwen).getByText("16.4 GiB")).toBeInTheDocument();

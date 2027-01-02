@@ -43,7 +43,9 @@
     "longDescription": "Anvil is a Stability Matrix for local LLMs: it installs and launches engines (LM Studio, llama.cpp, Ollama, Strata), keeps one GGUF model library shared between them, and runs standard benchmarks you can compare and share.",
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
       }
     },
     "macOS": {

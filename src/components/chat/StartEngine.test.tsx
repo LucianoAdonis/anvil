@@ -17,6 +17,7 @@ describe("Chat with no engine running", () => {
     vi.mocked(api.profilesList).mockResolvedValue([]);
     render(<StartEngine onStarted={async () => true} />);
     const list = await screen.findByRole("list", { name: "Models in your library" });
+    expect(list.querySelector(".model-icon")).toHaveAttribute("data-family", "qwen");
     const first = f.library.find((x) => !x.mmproj && !x.extra_shard)!;
     expect(within(list).getByRole("button", { name: `Run ${first.file_name}` })).toBeInTheDocument();
     expect(screen.queryByText(/no profiles yet/i)).toBeNull();

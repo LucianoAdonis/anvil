@@ -1,5 +1,6 @@
 // MLX model folders in the library (<models>/mlx/<owner>/<name>), next to the GGUF files.
 // Shown only when there is at least one. Run picks MLX-LM (anvil-core model_ops::plan_run).
+import ModelIcon from "../ModelIcon";
 import { t } from "../../lib/i18n";
 import { useEffect, useState } from "react";
 import { engineOpsApi, type EngineLocalModel } from "../../lib/api";
@@ -25,8 +26,11 @@ export default function MlxLibrary() {
         {models.map((m) => (
           <div key={m.id} className="model-row" aria-label={m.name}>
             <span className="info">
-              <span className="name">{m.name.split("/").pop()}</span>
-              <span className="repo">{m.name}</span>
+              <ModelIcon name={m.name} />
+              <span className="model-info-text">
+                <span className="name">{m.name.split("/").pop()}</span>
+                <span className="repo">{m.name}</span>
+              </span>
             </span>
             {m.quantization && <Chip accent>{m.quantization}</Chip>}
             {m.size_bytes != null && <span className="size">{bytes(m.size_bytes)}</span>}
