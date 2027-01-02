@@ -9,8 +9,8 @@
       "es": "Ya está disponible Anvil v0.15.1"
     },
     "body": {
-      "en": "Find Anvil on Windows by its new white tile. On Windows and Mac, look for 18 offline icons beside model names in Models, Discover and Chat. To update, select the version number in the sidebar and choose Install v0.15.1 and restart.",
-      "es": "En Windows, busca el nuevo ícono de fondo blanco de Anvil. En Windows y Mac, hay 18 íconos de familias de modelos en Modelos, Descubrir y Chat. Funcionan sin conexión. Para actualizar, elige el número de versión en la barra lateral y luego Instalar v0.15.1 y reiniciar."
+      "en": "Spot 18 model families offline in Models, Discover and Chat. Windows gets a new white Anvil icon. If the taskbar still shows the old one, check the version at the bottom of the sidebar. Select it to check for updates.",
+      "es": "Reconoce 18 familias de modelos sin conexión en Modelos, Descubrir y Chat. Anvil tiene un nuevo ícono de fondo blanco en Windows. Si la barra de tareas aún muestra el anterior, revisa la versión al pie de la barra lateral. Selecciónala para buscar actualizaciones."
     }
   },
   {

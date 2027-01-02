@@ -42,10 +42,12 @@ class FeedTests(unittest.TestCase):
             self.assertIn('href="blog/anvil-0-15-1/"', page)
             self.assertIn("v0.15.1", news["title"][lang])
             self.assertIn("18", news["body"][lang])
+            taskbar = "taskbar" if lang == "en" else "barra de tareas"
+            self.assertIn(taskbar, news["body"][lang])
             self.assertIn('href="/' + prefix + 'blog/anvil-0-15-1/"', feed.render_item(article, lang))
             blog = feed.SITE / prefix / "blog"
             post = (blog / "anvil-0-15-1/index.html").read_text(encoding="utf-8")
-            for text in (label, "releases/tag/v0.15.1", "docs/releases/0.15.1-verification.md",
+            for text in (label, taskbar, "releases/tag/v0.15.1", "docs/releases/0.15.1-verification.md",
                          "https://doi.org/10.5281/zenodo.25901989", "https://orcid.org/0009-0008-8239-8011",
                          'href="/' + prefix + 'blog/anvil-0-15-0/"'):
                 self.assertIn(text, post)
