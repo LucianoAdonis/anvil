@@ -64,6 +64,16 @@ describe("guided verification", () => {
     expect(benchApi.verificationReview).not.toHaveBeenCalled();
   });
 
+  it("identifies a noisy step while the user can still restart the sequence", async () => {
+    render(panel(rows.map(r => r.id === "run0" ? { ...r, validity: "noisy" } : r)));
+    await screen.findByRole("table", { name: "Setup comparison" });
+    fireEvent.click(screen.getByLabelText(/I checked/));
+    fireEvent.click(screen.getByText("Run A1"));
+    await waitFor(() => expect(start).toHaveBeenCalled());
+    act(() => finish(event(73, "run0")));
+    expect(screen.getByRole("rowheader", {name: /A1.*Noisy run/})).toBeVisible();
+  });
+
   it("binds each step to its own job, enforces pauses, resumes and exports exactly the reviewed text", async () => {
     const markdown = "# Quick verification\n\nA1 | B1 | B2 | A2";
     vi.mocked(benchApi.verificationReview).mockResolvedValueOnce({trend:"review", pairs:["improved","regressed"], reasons:["disagreement"], markdown});

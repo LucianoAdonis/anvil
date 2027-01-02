@@ -143,7 +143,11 @@ export function GuidedVerification({ results, busy, onClose, onStart }: Props) {
             <thead><tr><th>{t("Run##noun")}</th><th>{t("Engine build")}</th><th>{t("4K median")}</th><th>{t("Pause##duration")}</th><th>{t("Power source##verification")}</th><th>{t("GPU load")}</th></tr></thead>
             <tbody>{plan.runs.map((s, i) => {
               const ms = saved[i]?.scenarios.find((sc) => sc.id === "prefill-4k")?.ttft_s.median;
-              return <tr key={s.id}><th>{order[i]}</th><td>{saved[i]?.engine_version}</td><td>{ms ? Math.round(ms * 1000) + " ms" : "?"}</td>
+              const validity = saved[i]?.validity;
+              return <tr key={s.id}><th scope="row">{order[i]}
+                {validity === "noisy" && <div className="small">{t("Noisy run")}</div>}
+                {validity === "invalid" && <div className="small">{t("Invalid run")}</div>}
+              </th><td>{saved[i]?.engine_version}</td><td>{ms ? Math.round(ms * 1000) + " ms" : "?"}</td>
                 <td>{i ? s.wait_s + " s" : "–"}</td><td>{s.battery == null ? "?" : s.battery ? t("Battery") : "AC"}</td><td>{s.gpu_pct == null ? "?" : s.gpu_pct + "%"}</td></tr>;
             })}</tbody>
           </table></TableWrap>}

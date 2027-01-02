@@ -233,7 +233,7 @@ fn markdown(review: &Review, results: [&BenchResult; 4], runs: &[Run; 4], pause:
             }
         );
     }
-    text.push_str("\n| Run | Build | Context | Slots | Thinking requested/observed | n | Median ms | CV % |\n|---|---|---|---|---|---|---|---|\n");
+    text.push_str("\n| Run | Build | Context | Slots | Thinking requested/observed | n | Median ms | CV % | Validity |\n|---|---|---|---|---|---|---|---|---|\n");
     let mut conditions = String::from(
         "\n| Run | Pause s | Power | Saver | GPU % | CPU cores | Heavy tasks |\n|---|---|---|---|---|---|---|\n",
     );
@@ -256,12 +256,13 @@ fn markdown(review: &Review, results: [&BenchResult; 4], runs: &[Run; 4], pause:
         );
         let _ = writeln!(
             text,
-            "| {name} | {} | {} | {} | {}/{} | {numbers} |",
+            "| {name} | {} | {} | {} | {}/{} | {numbers} | {:?} |",
             public_build(r),
             show(state.and_then(|e| e.reported_context())),
             show(state.and_then(|e| e.reported_parallel()).map(u64::from)),
             thinking(&r.thinking),
             thinking(r.thinking_observed.as_ref().map_or("", |o| &o.state)),
+            r.validity,
         );
         let _ = writeln!(
             conditions,
@@ -393,6 +394,16 @@ mod tests {
             check(&results(), |s| s[1].high_impact = Some(1)).reasons,
             [Reason::Conditions]
         );
+    }
+
+    #[test]
+    fn report_identifies_the_noisy_step_without_disclosing_its_warnings() {
+        let mut r = results();
+        r[0].validity = Validity::Noisy;
+        let out = check(&r, |_| {});
+        assert_eq!(out.trend, Trend::Review);
+        assert!(out.markdown.lines().any(|line| line.starts_with("| A1 |") && line.ends_with("| Noisy |")));
+        assert!(out.markdown.lines().any(|line| line.starts_with("| B1 |") && line.ends_with("| Valid |")));
     }
 
     #[test]
