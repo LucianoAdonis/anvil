@@ -28,7 +28,7 @@ TEXT: list[tuple[str, str]] = [
      'Por defecto, Anvil busca actualizaciones en GitHub y puede descargarlas en segundo plano. Puedes desactivar las búsquedas en Ajustes. Desde la versión 0.13.0 también puedes hacerlo en la guía de bienvenida. Comunidad espera a que solicites resultados, salvo que hayas elegido el acceso automático.'),
     ('Publishing a benchmark? Include your Anvil version and both engine builds. <a href="https://doi.org/10.5281/zenodo.25901989">Cite v0.15.1 on Zenodo</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/CITATION.cff">Citation file</a> · <a href="https://orcid.org/0009-0008-8239-8011">Author ORCID</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md">How to report a comparison</a>',
      '¿Publicas un benchmark? Incluye la versión de Anvil y las dos versiones del motor. <a href="https://doi.org/10.5281/zenodo.25901989">Cita la v0.15.1 en Zenodo</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/CITATION.cff">Archivo de cita</a> · <a href="https://orcid.org/0009-0008-8239-8011">ORCID del autor</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/REPEAT-FIELD-GUIDE.md#en-español">Cómo publicar una comparación</a>'),
-    ("New Windows icon and 18 model families", "Nuevo ícono de Windows y 18 familias de modelos"),
+    ("See the new icons", "Ver los nuevos íconos"),
     # Editorial feed. scripts/site_feed.py fills the lists at publish time.
     (">From Anvil<", ">Desde Anvil<"),
     (">News and articles<", ">Novedades y artículos<"),
