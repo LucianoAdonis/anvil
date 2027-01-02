@@ -100,3 +100,36 @@
 @media print {
   .run-series label, .run-series input { display: none; }
 }
+
+/* Release notes use the same icon and family labels as the desktop app. */
+.prose .family-key {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+.prose .family-key li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+.family-key svg { width: 36px; height: 36px; stroke: none; fill: initial; stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }
+.windows-icons {
+  display: flex;
+  justify-content: space-evenly;
+  padding: 24px 0;
+  background: #233149;
+  color: white;
+}
+.windows-icons figure { display: grid; justify-items: center; gap: 10px; margin: 0; }
+.windows-icons figcaption { font: 700 16px/1.2 var(--din); }
+@media (max-width: 560px) {
+  .prose .family-key { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; }
+  .prose .family-key li { gap: 6px; font-size: 14px; }
+  .family-key svg { width: 28px; height: 28px; }
+}

@@ -31,23 +31,31 @@ class FeedTests(unittest.TestCase):
 
     def test_latest_release_leads_the_feed_and_links_to_public_verification(self):
         items = feed.build(feed.read_source(), 42)["items"]
-        news, article = items[:2]
-        self.assertEqual((news["kind"], news["id"]), ("news", "anvil-0-15-0-release"))
-        self.assertEqual((article["kind"], article["id"]), ("article", "anvil-0-15-0"))
-        self.assertNotIn("anvil-0-14-0-release", [item["id"] for item in items])
+        news, article, benchmark = items[:3]
+        self.assertEqual((news["kind"], news["id"]), ("news", "anvil-0-15-1-release"))
+        self.assertEqual((article["kind"], article["id"]), ("article", "anvil-0-15-1"))
+        self.assertEqual((benchmark["kind"], benchmark["id"]), ("article", "anvil-0-15-0"))
+        self.assertNotIn("anvil-0-15-0-release", [item["id"] for item in items])
+        self.assertIn("repeat-engine-update", [item["id"] for item in items])
         for lang, prefix, label in (("en", "", "Refresh feed"), ("es", "es/", "Actualizar novedades")):
             page = (feed.SITE / prefix / "index.html").read_text(encoding="utf-8")
-            self.assertIn('href="blog/anvil-0-15-0/"', page)
-            self.assertIn("v0.15.0", news["title"][lang])
-            self.assertIn("llama.cpp", news["body"][lang])
-            self.assertIn('href="/' + prefix + 'blog/anvil-0-15-0/"', feed.render_item(article, lang))
-            post = (feed.SITE / prefix / "blog/anvil-0-15-0/index.html").read_text(encoding="utf-8")
-            self.assertIn(label, post)
-            self.assertIn("b13368", post)
-            self.assertIn("b13865", post)
-            self.assertIn("docs/releases/0.15.0-verification.md", post)
+            self.assertIn('href="blog/anvil-0-15-1/"', page)
+            self.assertIn("v0.15.1", news["title"][lang])
+            self.assertIn("18", news["body"][lang])
+            taskbar = "taskbar" if lang == "en" else "barra de tareas"
+            self.assertIn(taskbar, news["body"][lang])
+            self.assertIn('href="/' + prefix + 'blog/anvil-0-15-1/"', feed.render_item(article, lang))
+            blog = feed.SITE / prefix / "blog"
+            post = (blog / "anvil-0-15-1/index.html").read_text(encoding="utf-8")
+            for text in (label, taskbar, "releases/tag/v0.15.1", "docs/releases/0.15.1-verification.md",
+                         "https://doi.org/10.5281/zenodo.25901989", "https://orcid.org/0009-0008-8239-8011",
+                         'href="/' + prefix + 'blog/anvil-0-15-0/"'):
+                self.assertIn(text, post)
+            prior = (blog / "anvil-0-15-0/index.html").read_text(encoding="utf-8")
+            for text in ("b13368", "b13865", "docs/releases/0.15.0-verification.md", label):
+                self.assertIn(text, prior)
             self.assertIn("/blog/anvil-0-15-0/comparison.md",
-                          (feed.SITE / prefix / "blog/llama-cpp-update/index.html").read_text(encoding="utf-8"))
+                          (blog / "llama-cpp-update/index.html").read_text(encoding="utf-8"))
 
     def test_release_articles_keep_their_own_citations_and_localized_worksheets(self):
         for version, record in (("0.13.0", "25834240"), ("0.13.1", "25843091"), ("0.14.0", "25865040"),

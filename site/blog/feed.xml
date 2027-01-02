@@ -8,6 +8,14 @@
   <updated>2027-01-02T00:00:00Z</updated>
   <author><name>Anvil</name></author>
   <entry>
+    <title>Anvil v0.15.1 makes model families easier to spot</title>
+    <link href="https://anvil.neorgon.org/blog/anvil-0-15-1/" />
+    <id>https://anvil.neorgon.com/blog/anvil-0-15-1/</id>
+    <published>2027-01-02T00:00:00Z</published>
+    <updated>2027-01-02T00:00:00Z</updated>
+    <summary>See all 18 offline model icons, compare the old and new Windows icons, and update Anvil from the sidebar.</summary>
+  </entry>
+  <entry>
     <title>Did llama.cpp get faster? Anvil v0.15.0 checks twice</title>
     <link href="https://anvil.neorgon.org/blog/anvil-0-15-0/" />
     <id>https://anvil.neorgon.com/blog/anvil-0-15-0/</id>

@@ -1,0 +1,53 @@
+---
+slug: anvil-0-15-1
+title: Anvil v0.15.1 makes model families easier to spot
+description: See all 18 offline model icons, compare the old and new Windows icons, and update Anvil from the sidebar.
+date: 2027-01-02
+rank: 1
+tags: release, models, Windows
+---
+<p class="tldr"><strong>Long filenames can look alike.</strong> In Anvil v0.15.1, a small symbol next to the name helps you pick out a Qwen, DeepSeek or Gemma model. Windows also gets a larger Anvil icon on a white tile.</p>
+<p><a href="/#download">Download Anvil</a> · <a href="#update">Update an existing installation</a> · <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/releases/0.15.1-verification.md">Installer checks and hashes</a></p>
+
+<h2>Find your model family</h2>
+<p>Open <strong>Models</strong> to scan your library. The same symbols appear in <strong>Discover</strong>, model suggestions and <strong>Chat</strong>. All 18 ship with the app on Windows and Mac and work offline.</p>
+<ul class="family-key">
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#qwen"/></svg>Qwen</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#gemma"/></svg>Gemma</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#deepseek"/></svg>DeepSeek</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#llama"/></svg>Llama</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#mistral"/></svg>Mistral</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#glm"/></svg>GLM</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#gpt-oss"/></svg>GPT-OSS</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#lfm"/></svg>LFM</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#inkling"/></svg>Inkling</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#nemotron"/></svg>Nemotron</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#phi"/></svg>Phi</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#kimi"/></svg>Kimi</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#muse"/></svg>Muse</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#nanbeige"/></svg>Nanbeige</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#claude"/></svg>Claude</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#gpt"/></svg>GPT</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#gemini"/></svg>Gemini</li>
+  <li><svg aria-hidden="true" width="36" height="36"><use href="/blog/anvil-0-15-1/families.svg#grok"/></svg>Grok</li>
+</ul>
+<p>Two Qwen files can share an icon and still need very different amounts of memory. Check the full name, size and quantization before you run one. Anvil draws these symbols and matches them using model labels and filenames. A generic stack means Anvil couldn’t identify the family. Always check the publisher at the source.</p>
+
+<h2>Look for the white tile on Windows</h2>
+<div class="windows-icons">
+  <figure><img src="/blog/anvil-0-15-1/windows-0.15.0.png" alt="Blue gauge on a transparent background" width="64" height="64"/><figcaption>v0.15.0</figcaption></figure>
+  <figure><img src="/blog/anvil-0-15-1/windows-0.15.1.png" alt="Larger gauge on a white tile" width="64" height="64"/><figcaption>v0.15.1</figcaption></figure>
+</div>
+<p>The white background keeps the dark outline visible on a dark taskbar. Anvil includes 12 sizes from 16 to 256 pixels so Windows can choose a size for your display.</p>
+
+<p class="note"><strong>Still seeing the old taskbar icon?</strong> On one Windows PC, the taskbar kept the previous icon after the update. The app window and both shortcuts showed the new one. Check the version number at the bottom of the sidebar. If it reads <strong>v0.15.1</strong>, the update is installed.</p>
+
+<h2 id="update">Update from v0.15.0</h2>
+<ol>
+  <li>Finish any active jobs. Select the version number at the bottom of the sidebar to check for an Anvil update.</li>
+  <li>When the download finishes, choose <strong>Install v0.15.1 and restart</strong>.</li>
+  <li>Confirm the sidebar shows <strong>v0.15.1</strong>. On Home, choose <strong>Refresh feed</strong> to see the latest news.</li>
+</ol>
+<p class="note">Anvil verifies signed automatic updates. Standalone Windows installers still lack a publisher signature. If Windows shows an unknown publisher, <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">verify the download</a> before running it.</p>
+<p>Want to try a benchmark? <a href="/blog/anvil-0-15-0/">See what happened when we reversed the order of two llama.cpp builds</a>.</p>
+<p><a href="https://github.com/LucianoAdonis/anvil/releases/tag/v0.15.1">Release notes</a> · <a href="https://doi.org/10.5281/zenodo.25901989">Cite v0.15.1 on Zenodo</a> · <a href="https://orcid.org/0009-0008-8239-8011">Author ORCID</a></p>

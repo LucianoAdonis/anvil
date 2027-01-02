@@ -1,16 +1,16 @@
 [
   {
     "kind": "news",
-    "id": "anvil-0-15-0-release",
+    "id": "anvil-0-15-1-release",
     "published": "2027-01-02",
     "expires": "2027-01-23",
     "title": {
-      "en": "Anvil v0.15.0 is out",
-      "es": "Ya está disponible Anvil v0.15.0"
+      "en": "Anvil v0.15.1 is out",
+      "es": "Ya está disponible Anvil v0.15.1"
     },
     "body": {
-      "en": "In Benchmarks, choose Verify a build change. Repeat a saved Quick test with two llama.cpp builds in both orders. On our Mac, the apparent speedup disappeared on the repeat. Open the article to see all eight runs.",
-      "es": "En Benchmarks, elige Verificar un cambio de versión. Repite una prueba Quick guardada con dos versiones de llama.cpp en ambos órdenes. En nuestro Mac, la aparente mejora desapareció al repetir la prueba. Abre el artículo para ver las ocho mediciones."
+      "en": "Spot 18 model families offline in Models, Discover and Chat. Windows gets a new white Anvil icon. If the taskbar still shows the old one, check the version at the bottom of the sidebar. Select it to check for updates.",
+      "es": "Reconoce 18 familias de modelos sin conexión en Modelos, Descubrir y Chat. Anvil tiene un nuevo ícono de fondo blanco en Windows. Si la barra de tareas aún muestra el anterior, revisa la versión al pie de la barra lateral. Selecciónala para buscar actualizaciones."
     }
   },
   {
